@@ -101,10 +101,10 @@ def anexar_arquivo(
 def _anexos_existentes(pagina: dict[str, Any], propriedade: str) -> list[dict[str, Any]]:
     """Extrai os anexos atuais de uma propriedade ``files``, re-referenciáveis.
 
-    Arquivos hospedados pelo Notion (``type: file``) não podem ser reenviados
-    com a URL temporária; a API aceita re-referenciá-los apenas por nome +
-    URL, então preservamos os itens ``external`` e ``file_upload`` e
-    reenviamos os ``file`` como ``external`` com a URL vigente.
+    Itens ``external`` e ``file_upload`` voltam como estão. Arquivos hospedados
+    pelo Notion (``type: file``) voltam como ``file`` com a URL vigente: como
+    ``external``, a API recusa com "cannot contain a Notion hosted file url"
+    (medido em 04/11/2026), e o anexo não entrava.
     """
 
     valor = (pagina.get("properties") or {}).get(propriedade) or {}
@@ -116,11 +116,5 @@ def _anexos_existentes(pagina: dict[str, Any], propriedade: str) -> list[dict[st
         elif tipo == "file":
             url = (item.get("file") or {}).get("url")
             if url:
-                anexos.append(
-                    {
-                        "type": "external",
-                        "name": item.get("name", ""),
-                        "external": {"url": url},
-                    }
-                )
+                anexos.append({"type": "file", "name": item.get("name", ""), "file": {"url": url}})
     return anexos

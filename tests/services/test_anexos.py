@@ -62,8 +62,9 @@ def test_preserva_anexos_existentes_por_padrao(arquivo):
     anexos = cliente.atualizacoes[0][1]["Arquivos e mídia"]["files"]
     assert resumo["total_anexos"] == 3
     assert anexos[0]["external"]["url"] == "https://x"
-    # arquivo hospedado pelo Notion é re-referenciado como external
-    assert anexos[1] == {"type": "external", "name": "notion.png", "external": {"url": "https://tmp"}}
+    # arquivo hospedado pelo Notion volta como type=file com a URL vigente: como external,
+    # a API recusa ("cannot contain a Notion hosted file url"), medido em 04/11/2026
+    assert anexos[1] == {"type": "file", "name": "notion.png", "file": {"url": "https://tmp"}}
     assert anexos[2]["type"] == "file_upload"
 
 
