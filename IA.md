@@ -2202,3 +2202,25 @@ a CLI além de procurar o caminho nas configurações dele (só há histórico e
 "nenhum token carregado" porque olha só o ambiente, embora o perfil ativo funcione, e acusa a porta 8000 ocupada
 por outro processo; nenhum dos dois foi investigado. Para voltar atrás: `python -m pip install
 "notion-automacoes[app]==0.5.0"` (publicado) e apagar os três `.exe` copiados da pasta `Scripts`.
+
+## [2026-11-04] Anexo hospedado volta como `file`, não `external`, ao acrescentar outro; limite real de upload é 5 MB
+
+**Contexto.** Organizando a pasta `J:\Livros` na database Books ("Minha biblioteca virtual"), o segundo PDF de
+uma linha (o original em inglês de *Tampa*, ao lado da tradução) não entrava: `anexar_arquivo` no modo padrão
+(preservar) reenviava o PDF já hospedado como `type: external` com a URL temporária do S3, e a API respondia
+HTTP 400 "A file with type `external` cannot contain a Notion hosted file url. Use type `file`." O teste
+`test_preserva_anexos_existentes_por_padrao` fixava justamente esse formato.
+
+**Decisão.** `services/anexos._anexos_existentes` reenvia o hospedado como
+`{"type": "file", "name", "file": {"url": <url vigente>}}` (commit `454b72c`). Vale para `anexar-arquivo` e para
+o `importar-artigos`, que usa o mesmo serviço.
+
+**Medido.** Na API real, reenviar o anexo existente nesse formato é aceito e o arquivo continua na linha; depois
+da correção, o segundo PDF entrou ao lado do primeiro. O bot do perfil `felipe` informa
+`workspace_limits.max_file_upload_size_in_bytes = 5242880` (`GET /users/me`): o workspace aceita **5 MB** por
+arquivo, não os 20 MB de `NOTION_UPLOAD_MAX_BYTES`. Arquivo maior ficou no Google Drive, com o link na coluna
+`files` como `external`. Suíte: 2202 passaram, 4 ignorados, 1 `xfail`.
+
+**Limitações.** (a) `NOTION_UPLOAD_MAX_BYTES` continua 20 MB: um arquivo entre 5 e 20 MB passa na guarda local e
+só falha na API. Ler o limite do `/users/me` antes do upload fica para outra mudança. (b) A URL do hospedado
+expira em uma hora: o reenvio precisa usar a URL lida logo antes, como o serviço já faz (`obter_pagina` na hora).
