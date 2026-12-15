@@ -75,6 +75,18 @@ class RelatorioValidacao:
     def ok(self) -> bool:
         return not self.problemas and not self.faltando
 
+    def descricao(self, titulos: Mapping[str, str] | None = None) -> str:
+        """Uma linha por arquivo com problema, mais os IDs que faltam (para a mensagem de erro)."""
+
+        titulos = titulos or {}
+        linhas = [f"{len(self.problemas)} arquivo(s) com problema e {len(self.faltando)} faltando:"]
+        for id_, erros in self.problemas.items():
+            linhas.append(f"- {id_} | {titulos.get(id_, '?')[:60]} | {'; '.join(erros)}")
+        if self.faltando:
+            resto = " …" if len(self.faltando) > 10 else ""
+            linhas.append("- faltando: " + ", ".join(self.faltando[:10]) + resto)
+        return "\n".join(linhas)
+
 
 def _em_paralelo(
     itens: list[Any],
