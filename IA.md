@@ -2224,3 +2224,48 @@ arquivo, não os 20 MB de `NOTION_UPLOAD_MAX_BYTES`. Arquivo maior ficou no Goog
 **Limitações.** (a) `NOTION_UPLOAD_MAX_BYTES` continua 20 MB: um arquivo entre 5 e 20 MB passa na guarda local e
 só falha na API. Ler o limite do `/users/me` antes do upload fica para outra mudança. (b) A URL do hospedado
 expira em uma hora: o reenvio precisa usar a URL lida logo antes, como o serviço já faz (`obter_pagina` na hora).
+
+## [2026-12-15] Sinopses da biblioteca viram comandos do pacote; auditoria do que o pipeline gravou
+
+**Contexto.** O agente "Sinópses de livros" gravou a seção `## Sinopse` (o que é a obra, de quando é, quem é o
+autor) no corpo das 898 linhas do Books (818 posts do blog do Akita e 80 outras obras) com scripts que viviam fora
+do repositório, sem testes. Esta sessão ("Organização da biblioteca") conferiu o que ficou gravado, auditou as
+sinopses e promoveu o pipeline a código do pacote.
+
+**Decisão.**
+1. `domain/sinopse.py` (formatos, limites, leitura da seção) e `services/sinopses.py` (`montar_pendentes`,
+   `validar_pasta`, `gravar_pasta`), expostos em `api/cli/biblioteca.py` como `sinopses-pendentes`,
+   `sinopses-validar` e `sinopses-gravar` (commits `ae91bf5` e `c945121`; guia e briefing em
+   `docs/SINOPSES.md`). Nenhuma etapa chama modelo: a redação segue sendo de um agente, entre a primeira e a
+   segunda etapa. Formato A entra no início do corpo; formato B (só Quando/Autor/Contexto) entra depois da
+   `Sinopse` curta que a página já tem. Nada é apagado; a página é relida ao vivo antes e depois de escrever; um
+   log retoma o lote; falha parcial vira `LoteIncompletoError` e o resto fica gravado.
+2. O que mudou em relação aos scripts: a seção é o título de nível 2 igual a "Sinopse" (o script testava a
+   substring `## Sinopse` no Markdown, que aceitaria `## Sinopse da edição`); as colunas de URL, data e autor são
+   opções (padrão: as do Books); os formatos A e B têm dossiês e pastas separados.
+3. Não foi promovido: `corrigir_sinopses.py` (lista de correções pontuais já aplicadas), `montar_dossies_40.py`
+   (rodada específica), o agrupamento de dossiês por afinidade de autor (nomes fixos do Books; o lote agora é por
+   data) e `baixar_corpos_books.py` (o pacote já tem `baixar-corpos`; `sinopses-pendentes` lê ao vivo).
+
+**Medido.** Releitura ao vivo das 898 páginas: todas com exatamente uma `## Sinopse`, com Quando e Autor, nenhum
+erro de leitura. Não deu para provar que o texto antigo das páginas foi preservado (não havia cópia de antes).
+Auditoria das 40 páginas da rodada 2 contra a web e o corpo das páginas: 5 afirmações sem apoio corrigidas
+(*Santo Guerreiro: Império do Leste*, *As Confissões de Santo Agostinho*, *Filhos do Éden: Universo Expandido*,
+*A Batalha do Apocalipse*, *Meus Problemas com as Mulheres*). Triagem automática das 818 sinopses do Akita contra o
+texto dos posts: as datas de Quando bateram com a do post em todos os casos; 303 afirmações numéricas de tempo, 65 datas
+citadas e 97 relações sem número foram conferidos contra o calendário do blog, e as continuações entre posts e
+episódios, contra os textos. Seis páginas tiveram 7 trechos corrigidos por falta de apoio (*Majorana 2*, *LLM
+Benchmarks - Grok 4.3*, *Servindo IA na Nuvem*, *Primeira Vez em São Paulo*, *The Fountainhead*,
+*Metaprogramação em Ruby*). Tudo por `editar-bloco --arquivo`, relido depois. Testes novos: 35, com mutação
+conferida (gravar no fim, perder a idempotência, ignorar a linha Quando e deixar o validador passar derrubam testes
+específicos).
+
+**Limitações.** (a) A auditoria dos 762 posts do Akita foi por triagem e por conferência das afirmações de tempo e
+de relação; não leu cada parágrafo de Contexto contra o texto inteiro. A primeira auditoria (56 posts lidos por
+inteiro) achou extrapolações em cerca de 16%, então erros sutis podem restar. (b) A coluna `Data de lançamento` de
+algumas linhas contradiz a própria página (ex.: *Santo Guerreiro*) e não foi alterada: é da tarefa de metadados.
+(c) As cópias de auditoria do pipeline (`sinopses-final`) divergem do Notion nas páginas corrigidas; são só cópias.
+(d) `sinopses-pendentes` lê cada página ao vivo (~3 req/s) e não tem cache. (e) A suíte inteira tem 5 falhas e 28
+erros que já existiam na `main` (`test_git_historico`, `test_mover_para_camadas`, `test_verificar_links`,
+`test_services_historico_repositorios`; `git init` e identidade do git no ambiente); não foram investigados e não
+mudam com esta entrada.
