@@ -61,6 +61,9 @@ ARQUIVOS_LEGADOS = _enderecos_legados()
 ENV_PERFIL = "NOTION_PROFILE"
 ENV_TOKEN = "NOTION_TOKEN"
 ENV_DATABASE = "NOTION_DATABASE_ID"
+#: Quem entrega a credencial pelo ambiente (o app, no terminal de um agente) liga esta
+#: variável: sem ``--perfil``, o perfil salvo não sobrescreve ``NOTION_TOKEN``.
+ENV_SEM_PERFIL = "NOTION_SEM_PERFIL"
 
 
 def decidir_pasta_configuracao(*, windows: bool, ambiente: Mapping[str, str], home: Path) -> Path:
@@ -147,10 +150,13 @@ class WorkspaceStore:
     perfis: dict[str, WorkspaceProfile]
 
     def publico(self) -> dict[str, Any]:
+        # Com ``NOTION_SEM_PERFIL=1`` nenhum perfil vale sozinho: quem pergunta (o app) descobre
+        # aqui se esta CLI já respeita a variável.
+        ativo = None if os.environ.get(ENV_SEM_PERFIL) == "1" else self.ativo
         return {
-            "ativo": self.ativo or "",
+            "ativo": ativo or "",
             "perfis": [
-                perfil.publico(ativo=alias == self.ativo)
+                perfil.publico(ativo=alias == ativo)
                 for alias, perfil in sorted(self.perfis.items())
             ],
         }
@@ -336,10 +342,15 @@ def resolver_perfil(
     alias: str | None = None,
     caminho: Path | None = None,
 ) -> WorkspaceProfile | None:
-    """Resolve o perfil pedido, o env ``NOTION_PROFILE`` ou o perfil ativo."""
+    """Resolve o perfil pedido, o env ``NOTION_PROFILE`` ou o perfil ativo.
+
+    Com ``NOTION_SEM_PERFIL=1``, só o perfil pedido pelo nome vale.
+    """
 
     store = carregar_store(caminho)
-    escolhido = _texto_opcional(alias) or _texto_opcional(os.environ.get(ENV_PERFIL)) or store.ativo
+    escolhido = _texto_opcional(alias)
+    if not escolhido and os.environ.get(ENV_SEM_PERFIL) != "1":
+        escolhido = _texto_opcional(os.environ.get(ENV_PERFIL)) or store.ativo
     if not escolhido:
         return None
     alias_normalizado = _normalizar_alias(escolhido)

@@ -2224,3 +2224,20 @@ arquivo, não os 20 MB de `NOTION_UPLOAD_MAX_BYTES`. Arquivo maior ficou no Goog
 **Limitações.** (a) `NOTION_UPLOAD_MAX_BYTES` continua 20 MB: um arquivo entre 5 e 20 MB passa na guarda local e
 só falha na API. Ler o limite do `/users/me` antes do upload fica para outra mudança. (b) A URL do hospedado
 expira em uma hora: o reenvio precisa usar a URL lida logo antes, como o serviço já faz (`obter_pagina` na hora).
+
+## [2026-12-22] `NOTION_SEM_PERFIL=1`: a credencial do ambiente vale mesmo com perfil ativo
+
+**Contexto.** No Felixo AI Core, a pessoa envia uma task a um agente usando uma conexão do app, que chega ao
+terminal como `NOTION_TOKEN`. Com um perfil ativo salvo, a CLI trocava esse token pelo do perfil sem avisar: o
+agente podia ler e gravar no workspace errado, e `escolher-database` gravava o database no perfil da pessoa.
+
+**Decisão.** Variável nova, `NOTION_SEM_PERFIL=1`: só um `--perfil` explícito vale; perfil ativo e
+`NOTION_PROFILE` são ignorados. A regra fica em `resolver_perfil`, que cobre os dois casos. `perfis listar`
+devolve `ativo` vazio com ela ligada, e é assim que o app descobre se a CLI instalada já a respeita. Sem a
+variável nada muda. Descartado resolver só no app: isolar a pasta de configuração do terminal desloga o `gh` e
+muda onde o npm e o Python procuram.
+
+**Junto.** A docstring do servidor MCP dizia que o Felixo AI Core o sobe sozinho e pede a confirmação; nenhum dos
+dois é verdade, e o texto foi corrigido.
+
+**Limitações.** Quem tem a versão publicada no PyPI (0.5.0) continua com o comportamento antigo até a próxima.

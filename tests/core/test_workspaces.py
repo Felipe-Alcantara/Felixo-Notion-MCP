@@ -420,3 +420,25 @@ def test_restringir_no_windows_aguenta_stdout_e_stderr_none(monkeypatch, tmp_pat
     workspaces._restringir(alvo, 0o600)
 
     assert "icacls falhou" in capsys.readouterr().err
+
+
+def test_sem_perfil_preserva_o_token_do_ambiente_e_nao_toca_no_perfil_salvo(tmp_path, monkeypatch):
+    arquivo = tmp_path / "perfis.json"
+    workspaces.adicionar_perfil(
+        alias="pessoal", token=TOKEN_1, database_id="db1", ativar=True, caminho=arquivo
+    )
+    salvo = arquivo.read_bytes()
+    monkeypatch.setenv("NOTION_TOKEN", "ntn_do_app")
+    monkeypatch.setenv("NOTION_PROFILE", "pessoal")
+    monkeypatch.setenv("NOTION_SEM_PERFIL", "1")
+
+    assert workspaces.aplicar_perfil(caminho=arquivo) is None
+    assert workspaces.os.environ["NOTION_TOKEN"] == "ntn_do_app"
+    with pytest.raises(workspaces.WorkspaceConfigError, match="Nenhum perfil ativo"):
+        workspaces.definir_database("db-do-bloco", caminho=arquivo)
+    assert arquivo.read_bytes() == salvo
+    publico = workspaces.carregar_store(arquivo).publico()
+    assert publico["ativo"] == ""
+    assert [perfil["ativo"] for perfil in publico["perfis"]] == [False]
+    # ``--perfil`` continua sendo uma escolha explícita de quem roda o comando.
+    assert workspaces.resolver_perfil("pessoal", caminho=arquivo).alias == "pessoal"

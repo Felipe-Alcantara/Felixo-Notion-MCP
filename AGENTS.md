@@ -141,6 +141,10 @@ Requer autenticação: um **perfil ativo** salvo na CLI **ou** `NOTION_TOKEN` (e
    `NOTION_TOKEN` esteja exportado**, silenciosamente;
 3. `NOTION_TOKEN` do ambiente ou `.env` — só é usado quando **nenhum** perfil está ativo.
 
+Com `NOTION_SEM_PERFIL=1` no ambiente, o perfil ativo e o `NOTION_PROFILE` não valem e o
+`NOTION_TOKEN` é o usado (só `--perfil` ainda vence). É o que o Felixo AI Core liga no terminal
+do agente, para a conexão escolhida no app não ser trocada em silêncio.
+
 A CLI gerencia os perfis locais de workspaces/keys com
 `notion-tasks perfis listar/adicionar/usar/mostrar/remover`.
 

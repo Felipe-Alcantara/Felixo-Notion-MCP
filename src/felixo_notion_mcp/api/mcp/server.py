@@ -1,15 +1,16 @@
 """Servidor MCP — expoe as capacidades de Notion como ferramentas MCP.
 
 Cada ferramenta e um involucro fino sobre os casos de uso de
-``services.tarefas``.  O Felixo-AI-Core consome estas ferramentas via MCP
-(stdio) para que agentes leiam e editem tarefas sem acessar o Notion
-diretamente.
+``services.tarefas``.  Um cliente MCP (stdio) usa estas ferramentas para ler e
+editar tarefas sem acessar o Notion diretamente.  O Felixo-AI-Core nao consome
+o servidor por conta propria: ele chega a um agente quando a pessoa o cadastra
+no app (Configuracoes > Integracoes) ou na propria CLI.
 
 Guarda-corpos
 ~~~~~~~~~~~~~
 - Ferramentas de escrita sinalizam ``readOnlyHint=False`` e
-  ``openWorldHint=True`` — o cliente (Felixo-AI-Core) decide se pede
-  confirmacao com base no seu catalogo (``requiresConfirmation``).
+  ``openWorldHint=True``.  Pedir confirmacao fica por conta do cliente MCP
+  (a CLI do agente); em modo sem perguntas (yolo) ninguem pergunta.
 - ``notion.delete_block`` e destrutiva e sinaliza ``destructiveHint=True``;
   o host deve exigir confirmacao antes de executar.
 - Segredos (token, database ID) vem do ambiente, nunca hardcoded.
@@ -20,7 +21,7 @@ que os testes usam.
 
 Uso::
 
-    notion-automacoes-mcp                   # stdio (padrao — Felixo-AI-Core spawna assim)
+    notion-automacoes-mcp                   # stdio (padrao)
     notion-automacoes-mcp --transport streamable-http  # debug HTTP local
     python3 -m felixo_notion_mcp.api.mcp.server        # o mesmo, sem o executavel
 """
