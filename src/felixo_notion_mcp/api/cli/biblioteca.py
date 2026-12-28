@@ -24,6 +24,9 @@ COMANDOS = (
     "ajustar-imagem",
     "blog-para-biblioteca",
     "importar-artigos",
+    "sinopses-pendentes",
+    "sinopses-validar",
+    "sinopses-gravar",
 )
 
 
@@ -104,6 +107,46 @@ def registrar(sub: argparse._SubParsersAction) -> None:
     importar.add_argument("--nao-completar", action="append", default=[], metavar="COLUNA=VALOR")
     importar.add_argument("--paralelo", type=int, default=1)
     importar.add_argument("--dry-run", action="store_true")
+
+    pendentes = sub.add_parser(
+        "sinopses-pendentes",
+        help="separa as linhas sem sinopse e grava os dossiês para os redatores (formatos A e B)",
+    )
+    pendentes.add_argument("database")
+    pendentes.add_argument("--saida", type=Path, required=True)
+    pendentes.add_argument("--repo-blog", type=Path, help="repositório Hugo: usa o texto do post")
+    pendentes.add_argument("--base-url", help="URL base do blog (obrigatória com --repo-blog)")
+    pendentes.add_argument("--coluna-url", default="URL da fonte")
+    pendentes.add_argument("--coluna-data", default="Data de lançamento")
+    pendentes.add_argument("--lote", type=int, default=25, help="dossiês por arquivo de lote")
+    pendentes.add_argument("--paralelo", type=int, default=3)
+
+    validar = sub.add_parser(
+        "sinopses-validar",
+        help="portão de qualidade dos arquivos <id>.md de sinopse, antes de gravar",
+    )
+    validar.add_argument("database")
+    validar.add_argument("pasta", type=Path)
+    validar.add_argument("--complemento", action="store_true", help="arquivos do formato B")
+    validar.add_argument("--coluna-data", default="Data de lançamento")
+    validar.add_argument("--coluna-autor", default="Author")
+    validar.add_argument(
+        "--ids-esperados", type=Path, help="JSON com a lista de IDs que devem ter arquivo"
+    )
+
+    gravar = sub.add_parser(
+        "sinopses-gravar",
+        help="grava as sinopses no corpo das páginas, sem apagar nada (idempotente, retomável)",
+    )
+    gravar.add_argument("pasta", type=Path)
+    gravar.add_argument(
+        "--complemento", action="store_true", help="formato B: depois da Sinopse atual"
+    )
+    gravar.add_argument(
+        "--log", type=Path, help="JSON que guarda o que já foi feito (retoma o lote)"
+    )
+    gravar.add_argument("--paralelo", type=int, default=3)
+    gravar.add_argument("--dry-run", action="store_true")
 
 
 def executar(args: argparse.Namespace, *, client_factory: Callable[[], NotionClient]) -> Any:
@@ -211,6 +254,61 @@ def executar(args: argparse.Namespace, *, client_factory: Callable[[], NotionCli
             nao_completar=biblioteca.ler_pares(args.nao_completar, "--nao-completar"),
             paralelo=args.paralelo,
             dry_run=args.dry_run,
+            progresso=_progresso,
+        )
+
+    if comando == "sinopses-pendentes":
+        from felixo_notion_mcp.services import sinopses
+
+        return sinopses.montar_pendentes(
+            args.database,
+            args.saida,
+            cliente=client_factory(),
+            repo_blog=args.repo_blog,
+            base_url=args.base_url,
+            coluna_url=args.coluna_url,
+            coluna_data=args.coluna_data,
+            lote=args.lote,
+            paralelo=args.paralelo,
+            progresso=_progresso,
+        )
+
+    if comando == "sinopses-validar":
+        import json
+
+        from felixo_notion_mcp.domain import sinopse
+        from felixo_notion_mcp.services import conteudo, sinopses
+
+        linhas = conteudo.listar_linhas(args.database, propriedades=True, cliente=client_factory())
+        esperados = (
+            json.loads(args.ids_esperados.read_text(encoding="utf-8"))
+            if args.ids_esperados
+            else None
+        )
+        relatorio = sinopses.validar_pasta(
+            args.pasta,
+            linhas,
+            formato=sinopse.FORMATO_B if args.complemento else sinopse.FORMATO_A,
+            coluna_data=args.coluna_data,
+            coluna_autor=args.coluna_autor,
+            ids_esperados=esperados,
+        )
+        if not relatorio.ok:
+            raise ValueError(
+                relatorio.descricao({linha["id"]: linha["titulo"] for linha in linhas})
+            )
+        return {"arquivos": relatorio.arquivos, "com_problema": 0, "faltando": 0}
+
+    if comando == "sinopses-gravar":
+        from felixo_notion_mcp.services import sinopses
+
+        return sinopses.gravar_pasta(
+            args.pasta,
+            cliente=client_factory(),
+            complemento=args.complemento,
+            dry_run=args.dry_run,
+            log=args.log,
+            paralelo=args.paralelo,
             progresso=_progresso,
         )
 
