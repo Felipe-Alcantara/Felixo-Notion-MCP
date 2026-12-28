@@ -35,7 +35,7 @@ def test_comando_acao_reabre_start_app_com_acao():
 def test_reexecuta_no_python_do_projeto_quando_venv_difere(monkeypatch):
     chamadas = []
     monkeypatch.setattr(start_app, "_executavel_projeto", lambda: "/tmp/projeto/.venv/bin/python")
-    monkeypatch.setattr(start_app, "_interpretador_importa_o_pacote", lambda executavel: True)
+    monkeypatch.setattr(start_app, "_motivo_da_recusa", lambda executavel: None)
     monkeypatch.setattr(start_app.sys, "executable", "/usr/bin/python3")
     monkeypatch.setattr(
         start_app.os,
@@ -1443,7 +1443,7 @@ def test_status_mostra_de_onde_o_pacote_vem(monkeypatch, tmp_path):
 # --------------------------------------------------------------------------- #
 # Só reexecuta no .venv do projeto se ele consegue importar o pacote           #
 # --------------------------------------------------------------------------- #
-def test_nao_reexecuta_em_venv_que_nao_importa_o_pacote(monkeypatch):
+def test_nao_reexecuta_em_venv_que_nao_importa_o_pacote(monkeypatch, capsys):
     sondados = []
     chamadas = []
     monkeypatch.setattr(start_app, "_VENVS_RECUSADOS", set())
@@ -1451,8 +1451,8 @@ def test_nao_reexecuta_em_venv_que_nao_importa_o_pacote(monkeypatch):
     monkeypatch.setattr(start_app.sys, "executable", "/usr/bin/python3")
     monkeypatch.setattr(
         start_app,
-        "_interpretador_importa_o_pacote",
-        lambda executavel: sondados.append(executavel) or False,
+        "_motivo_da_recusa",
+        lambda executavel: sondados.append(executavel) or "ImportError: DLL load failed",
     )
     monkeypatch.setattr(start_app.os, "execv", lambda *args: chamadas.append(args))
 
@@ -1460,23 +1460,31 @@ def test_nao_reexecuta_em_venv_que_nao_importa_o_pacote(monkeypatch):
 
     assert sondados == [str(start_app.Path("/tmp/projeto/.venv/bin/python").absolute())]
     assert chamadas == []
+    # O aviso traz o motivo real e diz em que Python o Instalar/Setup vai instalar.
+    aviso = capsys.readouterr().err
+    assert "ImportError: DLL load failed" in aviso
+    assert f"{start_app.Path('/usr/bin/python3').absolute()}, que é onde o Instalar/Setup" in aviso
 
 
 def test_sonda_aceita_o_python_que_importa_o_pacote(monkeypatch):
     monkeypatch.setenv("PYTHONPATH", str(RAIZ_DO_CHECKOUT / "src"))
 
-    assert start_app._interpretador_importa_o_pacote(sys.executable) is True
+    assert start_app._motivo_da_recusa(sys.executable) is None
 
 
 def test_sonda_recusa_python_que_nao_existe(tmp_path):
-    assert start_app._interpretador_importa_o_pacote(str(tmp_path / "nao-existe")) is False
+    assert start_app._motivo_da_recusa(str(tmp_path / "nao-existe"))
 
 
-def test_sonda_recusa_python_que_nao_acha_o_modulo(monkeypatch):
+def test_sonda_devolve_a_ultima_linha_do_erro_do_python_recusado(monkeypatch):
     monkeypatch.setenv("PYTHONPATH", str(RAIZ_DO_CHECKOUT / "src"))
     monkeypatch.setattr(start_app, "MODULO_LAUNCHER", "felixo_notion_mcp.api.nao_existe")
 
-    assert start_app._interpretador_importa_o_pacote(sys.executable) is False
+    motivo = start_app._motivo_da_recusa(sys.executable)
+
+    assert "ModuleNotFoundError" in motivo
+    assert "felixo_notion_mcp.api.nao_existe" in motivo
+    assert "\n" not in motivo
 
 
 def test_venv_recusado_pela_sonda_deixa_de_ser_o_python_do_projeto(monkeypatch, tmp_path):
@@ -1487,7 +1495,7 @@ def test_venv_recusado_pela_sonda_deixa_de_ser_o_python_do_projeto(monkeypatch, 
     monkeypatch.setattr(start_app, "RAIZ", tmp_path)
     monkeypatch.setattr(start_app, "MODO_CHECKOUT", True)
     monkeypatch.setattr(start_app, "_VENVS_RECUSADOS", set())
-    monkeypatch.setattr(start_app, "_interpretador_importa_o_pacote", lambda executavel: False)
+    monkeypatch.setattr(start_app, "_motivo_da_recusa", lambda executavel: "não importa")
     monkeypatch.setattr(start_app.sys, "executable", "/usr/bin/python3")
     monkeypatch.setattr(start_app.os, "execv", lambda *args: pytest.fail("não deve reexecutar"))
     assert start_app._executavel_projeto() == str(venv / "python")

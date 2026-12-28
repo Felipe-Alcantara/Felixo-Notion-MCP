@@ -138,8 +138,10 @@ def _exportar_pacote_para_filhos() -> None:
         os.environ["PYTHONPATH"] = os.pathsep.join([pasta, *atuais])
 
 
-def _interpretador_importa_o_pacote(executavel: str) -> bool:
+def _motivo_da_recusa(executavel: str) -> str | None:
     """Confere, com o ambiente que o ``execv`` vai herdar, se ``executavel`` abre o launcher.
+
+    ``None`` quando abre; senão, o motivo em uma linha (a última do stderr da sonda).
 
     É a sonda barata (``python -c "import ..."``, sem dependência de terceiros) que impede o
     menu de trocar para um ``.venv`` recém-criado, sem o pacote nem ``src/`` no ``PYTHONPATH``:
@@ -150,12 +152,18 @@ def _interpretador_importa_o_pacote(executavel: str) -> bool:
         resultado = subprocess.run(
             [executavel, "-c", f"import {MODULO_LAUNCHER}"],
             capture_output=True,
+            text=True,
+            # Erro localizado pode ter byte fora da codepage; nunca derruba o menu.
+            errors="replace",
             timeout=30,
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return resultado.returncode == 0
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return str(exc)
+    if resultado.returncode == 0:
+        return None
+    linhas = resultado.stderr.strip().splitlines()
+    return linhas[-1] if linhas else f"código de saída {resultado.returncode}"
 
 
 def _reexecutar_no_python_do_projeto(argumentos: list[str]) -> None:
@@ -169,11 +177,12 @@ def _reexecutar_no_python_do_projeto(argumentos: list[str]) -> None:
     atual = Path(sys.executable).absolute()
     if destino == atual:
         return
-    if not _interpretador_importa_o_pacote(str(destino)):
+    motivo = _motivo_da_recusa(str(destino))
+    if motivo is not None:
         _VENVS_RECUSADOS.add(str(destino))
         print(
-            f"Aviso: {destino} não importa {MODULO_LAUNCHER} (falta instalar o pacote ali); "
-            f"seguindo com {atual}.",
+            f"Aviso: {destino} não importa {MODULO_LAUNCHER} ({motivo}); "
+            f"seguindo com {atual}, que é onde o Instalar/Setup vai instalar.",
             file=sys.stderr,
         )
         return
