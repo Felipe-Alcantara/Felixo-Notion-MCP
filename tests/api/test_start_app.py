@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import sys
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -989,18 +990,22 @@ def test_iniciar_tudo_instala_o_extra_editavel_so_depois_do_sim(monkeypatch):
 NOME_DA_DISTRIBUICAO = "felixo-notion-mcp"
 #: O que, numa lista de argumentos, manda um gerenciador instalar ou atualizar.
 VERBOS_DE_INSTALACAO = {"install", "upgrade", "--upgrade", "-U"}
+#: Verbos que só instalam junto do programa (``git add`` e ``uv run`` não baixam o nome).
+COMANDOS_DE_INSTALACAO = {("uv", "add"), ("pipx", "run")}
 #: O nome da distribuição como argumento (com extras ou versão: ``nome[app]``, ``nome==1``).
 ARGUMENTO_COM_O_NOME = re.compile(r"felixo-notion-mcp(\[[^\]]*\])?([<>=!~@].*)?$")
 #: Um texto que manda instalar ou atualizar o nome (``pip install nome``, ``pipx upgrade nome``).
-TEXTO_QUE_INSTALA_O_NOME = re.compile(r"\b(?:install|upgrade)\b[^\n]*felixo-notion-mcp")
+TEXTO_QUE_INSTALA_O_NOME = re.compile(
+    r"\b(?:install|upgrade|uv\s+add|pipx\s+run)\b[^\n]*felixo-notion-mcp"
+)
 
 
 def _texto_estatico(no: ast.AST) -> str | None:
-    """Texto de uma string ou f-string; a constante ``DISTRIBUICAO`` vale pelo nome."""
+    """Texto de string, f-string, ``+`` ou ``.format``; ``DISTRIBUICAO`` vale pelo nome."""
 
     if isinstance(no, ast.Constant) and isinstance(no.value, str):
         return no.value
-    if isinstance(no, ast.Name) and no.id == "DISTRIBUICAO":
+    if "DISTRIBUICAO" in (getattr(no, "id", None), getattr(no, "attr", None)):
         return NOME_DA_DISTRIBUICAO
     if isinstance(no, ast.JoinedStr):
         partes = []
@@ -1008,7 +1013,28 @@ def _texto_estatico(no: ast.AST) -> str | None:
             alvo = valor.value if isinstance(valor, ast.FormattedValue) else valor
             partes.append(_texto_estatico(alvo) or "{}")
         return "".join(partes)
+    if isinstance(no, ast.BinOp) and isinstance(no.op, ast.Add):
+        lados = [_texto_estatico(no.left), _texto_estatico(no.right)]
+        return "".join(lado or "{}" for lado in lados) if any(lados) else None
+    if isinstance(no, ast.Call) and getattr(no.func, "attr", None) == "format":
+        modelo = _texto_estatico(no.func.value)
+        posicionais = [_texto_estatico(arg) or "{}" for arg in no.args]
+        nomeados = {k.arg: _texto_estatico(k.value) or "{}" for k in no.keywords if k.arg}
+        try:
+            return modelo and modelo.format(*posicionais, **nomeados)
+        except (LookupError, ValueError, TypeError, AttributeError):
+            return modelo
     return None
+
+
+def _argumentos(no: ast.AST) -> list[str | None]:
+    """Itens de uma lista ou tupla, inclusive montada com ``+``; vazio para o resto."""
+
+    if isinstance(no, (ast.List, ast.Tuple)):
+        return [_texto_estatico(item) for item in no.elts]
+    if isinstance(no, ast.BinOp) and isinstance(no.op, ast.Add):
+        return _argumentos(no.left) + _argumentos(no.right)
+    return []
 
 
 def _achados_de_instalacao_por_nome(codigo: str) -> list[tuple[int, str]]:
@@ -1017,21 +1043,20 @@ def _achados_de_instalacao_por_nome(codigo: str) -> list[tuple[int, str]]:
     Pega o que o nome literal esconde: o comando montado a partir da constante
     ``DISTRIBUICAO`` (``[sys.executable, "-m", "pip", "install", DISTRIBUICAO]``,
     ``["pipx", "upgrade", DISTRIBUICAO]``, ``["uv", "tool", "upgrade", DISTRIBUICAO]``) e a
-    mensagem escrita por extenso, em string, f-string ou lista de argumentos.
+    mensagem escrita por extenso, em string, f-string, ``+``, ``.format`` ou lista de
+    argumentos.
     """
 
     achados: list[tuple[int, str]] = []
     for no in ast.walk(ast.parse(codigo)):
-        if isinstance(no, (ast.List, ast.Tuple)):
-            argumentos = [_texto_estatico(item) for item in no.elts]
-            if VERBOS_DE_INSTALACAO.intersection(argumentos) and any(
-                item and ARGUMENTO_COM_O_NOME.match(item) for item in argumentos
-            ):
-                achados.append((no.lineno, "lista de argumentos que instala o nome"))
-        elif isinstance(no, (ast.Constant, ast.JoinedStr)):
-            texto = _texto_estatico(no)
-            if texto and TEXTO_QUE_INSTALA_O_NOME.search(texto):
-                achados.append((no.lineno, texto.strip().splitlines()[0]))
+        argumentos = _argumentos(no)
+        instala = VERBOS_DE_INSTALACAO.intersection(argumentos)
+        instala = instala or COMANDOS_DE_INSTALACAO.intersection(pairwise(argumentos))
+        if instala and any(item and ARGUMENTO_COM_O_NOME.match(item) for item in argumentos):
+            achados.append((no.lineno, "lista de argumentos que instala o nome"))
+        texto = _texto_estatico(no)
+        if texto and TEXTO_QUE_INSTALA_O_NOME.search(texto):
+            achados.append((no.lineno, texto.strip().splitlines()[0]))
     return achados
 
 
@@ -1047,6 +1072,15 @@ def test_a_varredura_pega_o_comando_montado_pela_constante_e_o_texto_escrito_por
         'x = "pipx upgrade felixo-notion-mcp"',
         'x = f"python -m pip install --upgrade {DISTRIBUICAO}"',
         'x = f"pip install {DISTRIBUICAO}[app]"',
+        'x = "pip install " + DISTRIBUICAO',
+        'x = ["pip", "install"] + [DISTRIBUICAO]',
+        'x = "pip install {}".format(DISTRIBUICAO)',
+        'x = ["pip", "install", "{nome}[app]".format(nome=DISTRIBUICAO)]',
+        'x = ["pipx", "upgrade", launcher.DISTRIBUICAO]',
+        'x = ["uv", "add", DISTRIBUICAO]',
+        'x = ["pipx", "run", DISTRIBUICAO]',
+        'x = "uv add felixo-notion-mcp"',
+        'x = f"pipx run {DISTRIBUICAO}"',
     ]
     for codigo in ruins:
         assert _achados_de_instalacao_por_nome(codigo), codigo
@@ -1056,6 +1090,8 @@ def test_a_varredura_pega_o_comando_montado_pela_constante_e_o_texto_escrito_por
         'x = [sys.executable, "-m", "pip", "install", "-e", ".[app]"]',
         'x = importlib.metadata.version(DISTRIBUICAO)',
         'x = ["uv", "sync", "--all-extras"]',
+        'x = ["uv", "run", DISTRIBUICAO, "doctor"]',
+        'x = "uv run " + DISTRIBUICAO + " doctor"',
         'x = f"pip install -e .[{extras}]"',
         'x = "A distribuição ainda não está publicada no PyPI."',
     ]
