@@ -1,4 +1,15 @@
-# 🤖 AGENTES — Playbook de orquestração multi-agente
+# 🤖 AGENTES — Playbook de orquestração multi-agente (registro histórico)
+
+> ⚠️ **Documento histórico, não siga como instrução.** Este playbook coordenou a construção
+> do projeto em junho de 2026, e os dois ciclos que ele descreve terminaram. Os nomes e
+> caminhos são os da época: `src/notion_starter/`, `server/`, `cli/` e o repositório
+> `Automa-es-do-Notion`. Os prompts prontos também.
+>
+> - Vai trabalhar no código hoje? Siga o [`AGENTS.md`](../AGENTS.md) da raiz.
+> - Quer saber onde um arquivo citado aqui foi parar? Veja a tabela origem → destino de
+>   [ARQUITETURA.md](ARQUITETURA.md#-origem--destino).
+>
+> O texto abaixo foi mantido como estava.
 
 > **O que é**: o guia que o **orquestrador do [Felixo-AI-Core](https://github.com/Felipe-Alcantara/Felixo-AI-Core)**
 > e cada **sub-agente** seguem para construir este projeto em paralelo. Define os papéis,
