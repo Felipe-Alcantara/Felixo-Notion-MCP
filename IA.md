@@ -2323,3 +2323,26 @@ menu (`launcher`) lê o `.env` por conta própria e não olha a variável.
 **Medido** (run `52392506944`): com um `.env` ilegível no checkout, a suíte passa nos três sistemas com Python 3.11
 a 3.13; no Ubuntu com Python 3.13, sem rede e com só o extra `dev`, 2136 passam e 8 são pulados. As duas condições
 ficaram na CI.
+
+## [2026-12-28] CI endurecida: actions por SHA, cache, cancelamento e wheel mais estrito (fecha a pendência da etapa 1)
+
+**Decisão.**
+
+- As actions dos três workflows são fixadas pelo SHA do commit, com a versão em comentário e sem trocar de versão
+  maior. O `pip-audit` do `uvx` usa a versão do `uv.lock` (2.10.1).
+- Na matriz, `astral-sh/setup-uv` substitui o `pip install uv` (o uv continua 0.12.13) e guarda os pacotes, um cache
+  por sistema e versão do Python: sem o `cache-suffix`, 3.11 e 3.12 dividiam a mesma chave no Ubuntu. O job `pacote`
+  passou a usar o cache do npm.
+- Num PR, um push novo cancela a execução anterior. No `main` nada é cancelado, para cada commit ter o seu resultado.
+- `conferir_wheel` reprova `index.html` que não cita nenhum asset da SPA, arquivo que um chunk importa ou pré-carrega e
+  não está no wheel e, sem traceback, diretório ou sdist.
+- A varredura de receitas de instalação dos testes vê `+`, `.format`, atributo, `uv add` e `pipx run`.
+
+**Medido** (três execuções do `main` antes, três do PR depois): total de 203 a 205 s antes e de 194 a 201 s depois;
+instalar o uv e sincronizar no Windows caiu de 16 a 35 s para 7 a 16 s. O ganho veio da `setup-uv`: com o cache cheio
+o tempo foi praticamente o mesmo do cache vazio. O total é dominado pelo `pytest` no Windows (116 a 165 s), que varia
+mais do que o ganho.
+
+**Limitações.** (a) Action fixada por SHA não recebe correção sozinha; `docs/QUALIDADE.md` diz como atualizar. (b) Os
+workflows manuais mudaram só nas linhas `uses:` e não foram executados depois disso. (c) O front não usa `import()`
+hoje: a conferência dos chunks segue o formato do Vite 8.4.5 e é coberta por teste, não por um build real.

@@ -39,7 +39,7 @@ jobs:
           - fedora:42
           - rockylinux:9-minimal
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Baixar o binário e o SHA-256
@@ -55,7 +55,7 @@ jobs:
       - name: Publicar o relatório
         if: always()
         run: cat relatorio.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: relatorio-linux-${{ strategy.job-index }}
@@ -74,7 +74,7 @@ jobs:
           - runner: windows-2025
             imagem: servercore:ltsc2025
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Baixar o binário e o SHA-256
@@ -92,7 +92,7 @@ jobs:
         if: always()
         shell: pwsh
         run: Get-Content relatorio.md -Encoding utf8 | Add-Content $env:GITHUB_STEP_SUMMARY -Encoding utf8
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: relatorio-windows-${{ strategy.job-index }}
@@ -113,7 +113,7 @@ jobs:
           - runner: macos-15-intel
             alvo: macos-x64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Baixar o binário e o SHA-256
@@ -127,7 +127,7 @@ jobs:
       - name: Publicar o relatório
         if: always()
         run: cat relatorio.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: relatorio-macos-${{ strategy.job-index }}

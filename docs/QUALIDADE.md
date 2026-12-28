@@ -57,9 +57,14 @@ O workflow [`ci.yml`](../.github/workflows/ci.yml) roda a cada push no `main` e 
   acusar quem o leia, e no Ubuntu com Python 3.13 roda de novo sem rede e com só o extra `dev`;
 - `npm run lint`, `npm run build` e `npm audit --audit-level=high` no `front/`;
 - construção do wheel e **conferência do conteúdo** (`scripts/empacotamento/conferir_wheel.py`:
-  o bundle da SPA e os assets que o `index.html` cita precisam estar dentro);
+  o bundle da SPA, os assets que o `index.html` cita e os arquivos que os chunks importam ou
+  pré-carregam precisam estar dentro; um `index.html` sem nenhum asset da SPA reprova);
 - `pip-audit` sobre o lock inteiro, em três passos (Python 3.13 e 3.11 no Linux, mais os pins
   que só existem em Windows e macOS).
+
+Num PR, um push novo cancela a execução anterior; no `main`, cada commit termina a sua. As actions
+são fixadas pelo SHA do commit, com a versão em comentário: para atualizar uma, pegue o SHA da tag
+com `gh api repos/<dono>/<action>/commits/<tag> --jq .sha` e troque os dois juntos.
 
 Limites que dependem de um sistema específico ficam registrados em [`IA.md`](../IA.md). Hoje, o
 build do binário nativo só foi exercitado em Linux x64.
