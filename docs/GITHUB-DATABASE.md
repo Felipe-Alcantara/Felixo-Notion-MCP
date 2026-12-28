@@ -7,7 +7,7 @@
 
 Este recurso **já existe** no ecossistema, exposto pela distribuição pública
 `notion-automacoes` (o alias `notion-tasks` também funciona). Não é preciso
-desenvolver nada para usá-lo. O código vive em `notion-tasks-cli`
+desenvolver nada para usá-lo. O código vive em `src/felixo_notion_mcp/`
 (`services/inventario_github.py` + `integrations/github.py`); veja o roteamento no
 [`AGENTS.md`](../AGENTS.md).
 
@@ -83,8 +83,8 @@ quer inventariar um projeto pontual de outra pessoa/organização. A sincroniza�
 - **Inclui privados** do usuário autenticado quando há `GITHUB_TOKEN` cujo login
   bate com a conta consultada.
 
-Pelo menu, é a opção **Usar o Notion (CLI) → atualizar-github** em
-`python start_app.py`, que pergunta as contas e usa o `.env`.
+Pelo menu (`python start_app.py`), é a opção **Para IA e integrações → Atualizar inventário
+GitHub**, que usa o `.env` e só pergunta as contas se `GITHUB_CONTAS` não estiver definida.
 
 A saída é um resumo: repositórios encontrados, páginas criadas/atualizadas, READMEs
 escritos/atualizados e erros. Rode com `--json` para consumir o envelope estável.
@@ -103,11 +103,11 @@ comando (cron/Agendador de Tarefas) apontando para as suas contas.
   a têm; o comando **cria a coluna automaticamente** na primeira sincronização com
   README.
 - **Quero criar a database do zero** — a estrutura (schema) está em
-  `services.inventario_github.construir_schema` / `garantir_database`. Hoje a
-  criação é chamada via serviço; expor isso num subcomando da CLI é uma boa
-  contribuição (veja o `IA.md`).
+  `services/inventario_github.py` (`construir_schema` e `garantir_database`). Hoje a
+  criação com esse schema é chamada por Python; o `criar-database` da CLI é genérico e
+  pede as colunas uma a uma. Expor o schema pronto num subcomando é uma boa contribuição.
 
 ## Referências
 
-- [`AGENTS.md`](../AGENTS.md) — roteamento (o comando vive em `notion-tasks-cli`).
+- [`AGENTS.md`](../AGENTS.md) — roteamento: que arquivo cuida de cada pedido.
 - `notion-automacoes tasks guia` — guia de todos os comandos, escrito para IAs e humanos.

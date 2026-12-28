@@ -7,11 +7,12 @@
 > Veja também: [PLANO.md](PLANO.md) (roadmap e fases) e
 > [PORTABILIDADE.md](PORTABILIDADE.md) (adaptar para outros casos).
 
-> **Estado em 2026-09-04:** biblioteca, CLI, app local, SPA e MCP já estão
-> disponíveis. A instalação pública recomendada é `pipx install
-> "notion-automacoes[app]"`; exemplos com `notion-automacoes` são o fluxo
-> distribuído e exemplos com `python -m cli` representam o checkout de
-> desenvolvimento.
+> **Como instalar hoje:** biblioteca, CLI, app local, SPA e MCP já estão disponíveis. A
+> instalação pública recomendada é `pipx install "notion-automacoes[app]"`, e os exemplos
+> com `notion-automacoes` valem para ela. Num checkout deste repositório o comando é
+> `uv run felixo-notion-mcp`, com os mesmos subcomandos; `notion-tasks` funciona nos dois.
+> O pacote `felixo-notion-mcp` ainda não está no PyPI (veja
+> [DISTRIBUICAO.md](DISTRIBUICAO.md)).
 
 ---
 
@@ -31,7 +32,7 @@ parar em qualquer degrau.
 
 | # | Camada | Como se usa | Quando faz sentido |
 |---|---|---|---|
-| 1 | **Biblioteca** | `from notion_starter import NotionClient, TaskList` | Já existe um script/app seu e você só quer falar com o Notion de forma tipada |
+| 1 | **Biblioteca** | `from felixo_notion_mcp import NotionClient, TaskList` (no pacote publicado hoje, `notion-starter`, o import ainda é `notion_starter`) | Já existe um script/app seu e você só quer falar com o Notion de forma tipada |
 | 2 | **Menu de entrada** | `python start_app.py` no checkout | Quer instalar, configurar o token, escolher database, mapear o workspace ou subir o app sem decorar comando |
 | 3 | **Servidor + front web** | sobe o Django (API) e a SPA **React + Tailwind + Vite** | Quer ver, filtrar e editar suas tarefas reais numa interface própria (grade/lista/kanban) |
 | 4 | **CLI para IA** | `notion-automacoes tasks` (ou `notion-tasks`), borda fina sobre `services/` | Quer que uma IA local ou um script leia/edite/mova tarefas, escolha database e receba JSON estável |
@@ -41,8 +42,10 @@ parar em qualquer degrau.
 > **CLI (4) e MCP (6) são bordas finas sobre os mesmos `services/`** — CLI para uso
 > direto/IA local, MCP para os agentes do Felixo-AI-Core; sem duplicar regra.
 >
-> As camadas 1–4 já existem: biblioteca, menu, API + front React e CLI para IA. As camadas
-> 5–6 seguem como evolução sobre a base já entregue (IA assistida e agentes via MCP).
+> As camadas 1–4 já existem: biblioteca, menu, API + front React e CLI para IA. Da 6, o
+> servidor MCP existe e atende qualquer cliente MCP ([MCP.md](MCP.md)); a orquestração é do
+> Felixo-AI-Core. Da 5, o copiloto existe só por Python ([IA-CAMADA.md](IA-CAMADA.md)):
+> nenhuma tela ou comando o expõe ainda.
 
 Exemplos de CLI para consumo por IA/script:
 
@@ -83,12 +86,14 @@ Em linguagem natural → a IA propõe a tarefa (nome, status, prazo) → você c
 inicial.
 
 ### 3. "Organiza esses arquivos no Notion"
-Aponta uma pasta local; o servidor analisa os arquivos, extrai metadados/resumo e cria
-páginas organizadas (Fase 3 do roadmap).
+Aponta uma pasta local; o projeto lê os arquivos, extrai metadados e uma prévia do texto e
+cria uma página por arquivo. Existe por Python ([INTEGRACOES.md](INTEGRACOES.md)); planilhas
+têm comando próprio, `notion-automacoes tasks importar-planilha`.
 
 ### 4. "Cada projeto do meu GitHub vira uma página + tarefa"
-O conector lê os repositórios e gera, por projeto, uma página descritiva e um tópico no
-todolist (Fase 4 do roadmap).
+`notion-automacoes tasks atualizar-github` lê os repositórios e mantém uma página por projeto
+([GITHUB-DATABASE.md](GITHUB-DATABASE.md)). Criar também a tarefa no todolist é o
+`sincronizar`, por Python ([INTEGRACOES.md](INTEGRACOES.md)).
 
 ### 5. "Vários agentes trabalhando, eu só acompanho"
 O estado-alvo: você lê e adiciona tarefas; agentes orquestrados pelo Felixo-AI-Core

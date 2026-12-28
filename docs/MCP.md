@@ -33,11 +33,11 @@ ferramentas; o Felixo-AI-Core decide qual agente usa qual ferramenta.
 └──────────┬──────────────────────┘
            │ MCP (stdio)
 ┌──────────▼──────────────────────┐
-│  mcp_server.py (este projeto)   │
+│  api/mcp/server.py (este repo)  │
 │  Ferramentas notion.*           │
 │  Invólucros sobre services/     │
 └──────────┬──────────────────────┘
-           │ notion_starter
+           │ integrations/notion_client.py
 ┌──────────▼──────────────────────┐
 │  API do Notion                  │
 └─────────────────────────────────┘
@@ -46,6 +46,11 @@ ferramentas; o Felixo-AI-Core decide qual agente usa qual ferramenta.
 ---
 
 ## Ferramentas expostas
+
+São 30 ferramentas. A tabela traz as 18 de tarefas e conteúdo; as outras 12 estão no fim
+deste documento: [biblioteca](#ferramentas-da-biblioteca-2026-10-20) (7),
+[views e Registro diário](#views-e-registro-diário-2026-10-20) (4) e
+[lote de tarefas](#lote-de-tarefas-2026-10-21) (1).
 
 | Ferramenta | Acesso | Confirmação | O que faz |
 |---|---|---|---|
@@ -61,6 +66,12 @@ ferramentas; o Felixo-AI-Core decide qual agente usa qual ferramenta.
 | `notion.append_content` | write | sim | Anexa conteúdo (Markdown) ao final de uma página; o recuo do Markdown é conteúdo e chega intacto (uma lista recuada por igual não vira lista aninhada); a barra escapa pontuação, como no CommonMark (`\*` é um asterisco no texto, não um marcador) |
 | `notion.edit_block` | write | sim | Substitui o texto de um bloco existente. Lê o bloco antes: texto sem prefixo mantém o tipo, `5. `, `- ` e `> ` de outro tipo são o começo do texto (`5. Desligar` num título grava o título `5. Desligar`), num bloco de código o texto inteiro é o código (com o recuo inicial) e a edição que perderia menção, equação, sublinhado ou cor é recusada |
 | `notion.delete_block` | **delete** | **sim** | Apaga (arquiva) um bloco — **destrutivo** |
+| `notion.update_github_inventory` | write | sim | Sincroniza o inventário de repositórios do GitHub (o `atualizar-github` da CLI; veja [GITHUB-DATABASE.md](GITHUB-DATABASE.md)) |
+| `notion.create_database` | write | sim | Cria um database numa página, com schema tipado |
+| `notion.import_spreadsheet` | write | sim | Importa `.xlsx`/`.csv` local para um database, com upsert por `Origem` (`arquivo:linha`) |
+| `notion.upload_file` | write | sim | Sobe um arquivo local (até 20 MB) e o anexa numa propriedade de arquivos |
+| `notion.move_page` | write | sim | Move uma página para outra página ou database; página que contém databases não se move por aqui |
+| `notion.move_database` | write | sim | Move um database inteiro para outra página |
 
 As ferramentas de tarefas/projetos cobrem as **propriedades**; as de conteúdo
 (`search`, `read_page_content`, `append_content`, `edit_block`, `delete_block`)
@@ -68,29 +79,29 @@ dão acesso ao **corpo** das páginas — qualquer página visível à integraç
 só os databases configurados. Assim a IA pesquisa, lê notas, escreve e edita
 conteúdo, e — com confirmação — apaga blocos.
 
-Cada ferramenta é um invólucro fino sobre os casos de uso de
-`services/tarefas.py`, `services/projetos.py` e `services/conteudo.py` (em
-`src/felixo_notion_mcp/`) — não reimplementa regra de negócio. Entradas
+Cada ferramenta é um invólucro fino sobre os casos de uso de `services/` (em
+`src/felixo_notion_mcp/`), como `tarefas.py`, `projetos.py` e `conteudo.py`, ou sobre o
+`NotionClient` quando a operação é uma chamada só (criar database, mover página ou
+database) — não reimplementa regra de negócio. Entradas
 textuais obrigatórias são validadas na borda MCP e erros internos/upstream são
 sanitizados.
 
 ### Anotações MCP
 
-As ferramentas declaram anotações MCP:
+As ferramentas declaram anotações MCP. Nas 18 da tabela:
 
-- **read** (`notion.list_tasks`): `readOnlyHint=True`, `destructiveHint=False`,
-  `openWorldHint=True`
-- **create** (`notion.create_task`): `readOnlyHint=False`, `destructiveHint=False`,
-  `idempotentHint=False`, `openWorldHint=True`
-- **update** (`notion.move_status`, `notion.conclude_task`,
-  `notion.update_project_page` e `notion.edit_block`):
-  `readOnlyHint=False`, `destructiveHint=False`, `idempotentHint=True`,
-  `openWorldHint=True`
-- **read** (`notion.search`, `notion.read_page_content`,
+- **read** (`notion.list_tasks`, `notion.search`, `notion.read_page_content`,
   `notion.list_database_rows`): `readOnlyHint=True`, `destructiveHint=False`,
   `openWorldHint=True`
-- **create** (`notion.append_content`): `readOnlyHint=False`,
-  `destructiveHint=False`, `idempotentHint=False`, `openWorldHint=True`
+- **create** (`notion.create_task`, `notion.append_content`, `notion.clone_database`,
+  `notion.create_database`, `notion.import_spreadsheet`, `notion.upload_file`):
+  `readOnlyHint=False`, `destructiveHint=False`, `idempotentHint=False`,
+  `openWorldHint=True`
+- **update** (`notion.move_status`, `notion.conclude_task`,
+  `notion.update_project_page`, `notion.update_github_inventory`, `notion.edit_block`,
+  `notion.move_page`, `notion.move_database`):
+  `readOnlyHint=False`, `destructiveHint=False`, `idempotentHint=True`,
+  `openWorldHint=True`
 - **delete** (`notion.delete_block`): `readOnlyHint=False`,
   **`destructiveHint=True`**, `idempotentHint=True`, `openWorldHint=True` — o
   host deve sempre confirmar antes de executar
@@ -149,7 +160,7 @@ O servidor MCP lê do ambiente (ou do `.env` na raiz):
 ### Execução
 
 ```bash
-# Instalação pública: stdio (padrão — o Felixo-AI-Core spawna assim)
+# Instalação pública: stdio (padrão; é o cliente MCP que inicia o processo)
 notion-automacoes mcp start
 
 # Checkout deste repositório:
@@ -175,8 +186,9 @@ subir a API web ou iniciar outras ações em paralelo.
 
 ## Configuração no Felixo-AI-Core
 
-A configuração abaixo representa o contrato esperado para o cliente de servidores MCP
-externos do Felixo-AI-Core:
+O Felixo-AI-Core não inicia este servidor por conta própria: ele chega a um agente quando a
+pessoa o cadastra no app (Configurações > Integrações) ou na CLI do agente. A configuração
+abaixo é o contrato esperado para o cliente de servidores MCP externos:
 
 ```json
 {
@@ -248,8 +260,8 @@ servidor pode ser validado diretamente por `stdio` ou Streamable HTTP.
 
 ## Arquitetura e decisões
 
-1. **Sem Django**: o servidor MCP cria a `TaskList` diretamente do
-   `notion_starter`, lendo token e database ID do ambiente. Não depende do
+1. **Sem Django**: o servidor MCP cria a `TaskList` diretamente de
+   `domain/tasks.py`, lendo token e database ID do ambiente. Não depende do
    Django — é um processo separado do servidor web.
 
 2. **DI dos serviços**: as funções de `services.tarefas` aceitam um parâmetro
@@ -301,7 +313,7 @@ Os testes cobrem:
   queda sem detalhe interno);
 - **o contrato no fio** (`test_mcp_stdio.py`): sobe o servidor por `stdio` e conversa
   em JSON-RPC cru, sem o SDK do lado do cliente. Confere a negociação de um protocolo
-  da era do `initialize`, o `serverInfo`, as instruções, as 18 ferramentas, as
+  da era do `initialize`, o `serverInfo`, as instruções, a lista de ferramentas, as
   anotações em camelCase, os esquemas de entrada, o erro de ferramenta como
   `isError` e a saída limpa ao fechar o stdin. Como não depende da versão do SDK, é
   ele que pega uma troca de versão que mude o que o host recebe.

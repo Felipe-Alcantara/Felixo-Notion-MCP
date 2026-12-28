@@ -2,7 +2,7 @@
 
 Database de referência: **Relatórios** (ID omitido intencionalmente por
 segurança; propriedade **Data**, uma página por dia, corpo idempotente por data
-— ver [`relatorios_diarios.py`](https://github.com/Felipe-Alcantara/notion-starter/blob/main/src/notion_starter/services/relatorios_diarios.py)).
+— ver [`relatorios_diarios.py`](../src/felixo_notion_mcp/services/relatorios_diarios.py)).
 
 ## A regra
 
@@ -20,7 +20,11 @@ saída padrão de quem gera o relatório a partir do git.
 ## Como aplicar
 
 - **Relatório construído a partir de commits** (o caso comum): use
-  `notion_starter.git_historico`. `DiaDeTrabalho.duracao_por_extenso()` calcula
+  `notion-tasks relatorios-do-git`, que publica um relatório por dia com hora e duração por
+  projeto. Por Python, use
+  [`domain/git_historico.py`](../src/felixo_notion_mcp/domain/git_historico.py)
+  (`from felixo_notion_mcp import git_historico`):
+  `DiaDeTrabalho.duracao_por_extenso()` calcula
   a duração entre o primeiro e o último commit do dia (`"1h35"` ou `"35 min"`,
   vazio se houver só um commit) e `resumo_markdown()` já inclui hora e duração
   na linha de resumo:

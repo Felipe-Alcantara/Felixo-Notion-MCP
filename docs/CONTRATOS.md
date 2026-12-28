@@ -12,11 +12,9 @@
 > **Documento vivo**: evolui junto com `README.md` e `IA.md`. Os esboços de
 > [PLANO.md](PLANO.md) (Fase 2) são a origem; este documento os fixa.
 
-> **Localização atual:** a implementação está distribuída entre
-> [`notion-starter`](https://github.com/Felipe-Alcantara/notion-starter),
-> [`notion-tasks-cli`](https://github.com/Felipe-Alcantara/notion-tasks-cli) e
-> [`notion-workspace-app`](https://github.com/Felipe-Alcantara/notion-workspace-app).
-> Os caminhos de código usados nos exemplos apontam para esses repositórios.
+> **Onde está o código:** tudo vive neste repositório, em `src/felixo_notion_mcp/`, e os
+> caminhos abaixo são relativos a essa pasta quando não dizem o contrário. O mapa completo
+> das camadas está em [ARQUITETURA.md](ARQUITETURA.md).
 
 ---
 
@@ -34,9 +32,10 @@
 
 Os objetos de domínio são **simples e estáveis**: a forma que front, IA e integrações
 consomem, sem conhecer o JSON cru do Notion. A tradução entre o Notion e estes objetos é
-responsabilidade da camada `integrations` (`notion_starter`), nunca da API nem do front.
+responsabilidade da camada `domain/` (`tasks.py`, `readers.py`, `properties.py`), nunca da
+API nem do front.
 
-### `Tarefa` (em [`tasks.py`](https://github.com/Felipe-Alcantara/notion-starter/blob/main/src/notion_starter/tasks.py))
+### `Tarefa` (em [`domain/tasks.py`](../src/felixo_notion_mcp/domain/tasks.py))
 
 A unidade central. **Este é o contrato — não redefinir os campos existentes; só estender.**
 
@@ -79,7 +78,7 @@ Os nomes das colunas são **configuráveis por database** via `CamposTarefa`
 (`nome`/`status`/`prazo`/`duracao`/`areas`), porque variam entre workspaces. O caso
 principal hoje é o todolist da home (database "Tarefas — HOME (principal)"), mas a mesma
 `TaskList` atende **outras tabelas** ao receber outro `database_id` + `CamposTarefa`. A
-seleção de qual database alimentar a lista vive no `start_app.py` (grava
+seleção de qual database alimentar a lista vive no menu do `start_app.py` (grava
 `NOTION_DATABASE_ID` no `.env`). Generalizar para qualquer database arbitrário é um ponto
 de extensão futuro — o contrato já nasce configurável para não travar isso.
 
@@ -94,22 +93,26 @@ Saída de `readers.extrair_valores(pagina)` (ver §5): um mapa **`nome_da_coluna
 simples`**, usado por front/IA/integrações para ler qualquer página sem navegar o JSON
 aninhado. Tipos ainda não suportados aparecem com valor `null`.
 
-### Objetos de fases futuras (esboço, ainda não fixados)
+### Outros objetos
 
-Reservados aqui para as fases que os criam; o **Agente** dono de cada fase os fixa quando
-implementar, mantendo a mesma filosofia (objeto simples + tradução isolada):
+Seguem a mesma filosofia (objeto simples + tradução isolada). Os campos estão na definição
+de cada um:
 
-- `RepoInfo` — um repositório do GitHub (Fase 4, Agente Integrações).
-- `ItemColetado` — um item de uma fonte de ingestão (Fase 3, Agente Integrações).
-- `Modelo` — um modelo do catálogo OpenRouter (Fase 5, Agente IA).
+- `RepoInfo` — um repositório do GitHub, em
+  [`integrations/github.py`](../src/felixo_notion_mcp/integrations/github.py).
+- `ItemColetado` — um item de uma fonte de ingestão, em
+  [`services/ingestao.py`](../src/felixo_notion_mcp/services/ingestao.py).
+- `Modelo` — um modelo do catálogo OpenRouter, em
+  [`integrations/openrouter.py`](../src/felixo_notion_mcp/integrations/openrouter.py).
 
 ---
 
 ## 2. Contrato das rotas REST
 
-Base: `/api/`. Corpo e resposta em JSON. As views são **finas** (parse, validação,
-delegação para `services`); a regra de negócio fica nos casos de uso
-(`services/tarefas.py`), que são finos sobre a `TaskList`.
+Base: `/api/`. Corpo e resposta em JSON. As rotas estão em `api/http/rest/urls.py` e as views,
+em `api/http/rest/views.py`, são **finas** (parse, validação, delegação para `services/`); a
+regra de negócio fica nos casos de uso (nas tarefas, `services/tarefas.py`, fino sobre a
+`TaskList`).
 
 Toda rota que lê corpo (`POST` e `PATCH`) exige `Content-Type: application/json` e responde
 `400 validacao` para qualquer outro tipo (texto, formulário ou sem tipo), antes de falar com o
@@ -195,6 +198,50 @@ Notion.
 }
 ```
 
+### `GET /api/health` — servidor de pé
+
+Não toca no Notion.
+
+- **200 OK**: `{ "status": "ok", "service": "automacoes-notion" }`
+
+### `GET /api/databases` — databases visíveis
+
+Alimenta a aba **Explorar** do front. Só leitura.
+
+- **Query string**: `query` (opcional) — filtra pelo título.
+- **200 OK**: `{ "databases": [ { "id": "…", "titulo": "…", "url": "…" } ] }`
+
+### `GET /api/databases/{id}` — um database qualquer como tabela
+
+Descreve colunas e linhas sem pressupor schema; todo valor vem como texto. Só leitura.
+
+- **200 OK**:
+
+```json
+{
+  "id": "<database_id>",
+  "colunas": [{ "nome": "Nome", "tipo": "title" }],
+  "linhas": [{ "id": "…", "url": "…", "valores": { "Nome": "…" } }]
+}
+```
+
+### `POST /api/github/atualizar` — sincronizar o inventário GitHub
+
+O mesmo caso de uso de `notion-tasks atualizar-github` (veja
+[GITHUB-DATABASE.md](GITHUB-DATABASE.md)).
+
+- **Request body** (todos os campos opcionais):
+
+```json
+{ "contas": ["minha-conta"], "database": "<database_id>", "sem_readme": false, "sem_arquivados": false, "apenas_mudancas": false }
+```
+
+  - `contas` aceita lista ou CSV; sem ela vale `GITHUB_CONTAS`. Sem `database` vale
+    `NOTION_DATABASE_ID`.
+- **200 OK**: contadores `repos_encontrados`, `paginas_criadas`, `paginas_atualizadas`,
+  `paginas_puladas`, `readmes_escritos`, `readmes_atualizados`, e `erros`.
+- **400**: nenhuma conta ou nenhum database, nem no corpo nem no ambiente.
+
 > **Confirmação antes de escrever**: criação e mudança de status são operações de
 > **escrita**. Quando acionadas por IA/MCP (Fases 5–6), exigem confirmação humana antes de
 > efetivar (`requiresConfirmation`); o guarda-corpo "copiloto que sugere e a pessoa
@@ -223,29 +270,33 @@ A `mensagem` é legível e **nunca** contém token, ID interno sensível ou cami
 
 ## 4. Estrutura de pastas do servidor
 
-Por camadas, conforme [PLANO.md](PLANO.md) → arquitetura-alvo. A fronteira entre camadas é
-sagrada: **API não tem regra de negócio; regra de negócio não conhece HTTP; integração
-externa fica isolada.**
+Por camadas, conforme [ARQUITETURA.md](ARQUITETURA.md), que é a referência completa. A
+fronteira entre camadas é sagrada: **API não tem regra de negócio; regra de negócio não
+conhece HTTP; integração externa fica isolada.**
 
 ```text
-server/
-├── config/         projeto Django (settings, urls, wsgi/asgi) — só fiação
-├── api/            borda HTTP: views finas + urls (parse/validação/delegação)
-├── services/       casos de uso (orquestram a TaskList, ingestão, sync) — a regra
-├── integrations/   adaptadores externos isolados (notion_starter, github, openrouter)
-├── core/           config por ambiente, logging, token — sem HTTP
-└── operations/     estado operacional em SQLite (Job, Lock) — não é conteúdo
+src/felixo_notion_mcp/
+├── api/
+│   ├── http/config/   projeto Django (settings, urls, wsgi/asgi) — só fiação
+│   ├── http/rest/     borda HTTP: views finas + urls (parse/validação/delegação)
+│   ├── cli/           CLI para IA: borda fina sobre services/ (ler/editar/mover/…)
+│   └── mcp/           servidor MCP: outra borda fina sobre services/
+├── services/          casos de uso (orquestram a TaskList, ingestão, sync) — a regra
+├── domain/            regras puras: propriedades, schema, Markdown ↔ blocos, tarefas
+├── integrations/      adaptadores externos isolados (Notion, GitHub, OpenRouter…)
+├── repositories/      operations/: estado operacional em SQLite (Job, Lock) — não é conteúdo
+└── core/              config por ambiente, perfis, exceções, logging — sem HTTP
 
-cli/                CLI para IA: borda fina sobre services/ (ler/editar/mover/…)
-front/              SPA React + Tailwind + Vite (consome a API REST) — ciclo 2
+front/                 SPA React + Tailwind + Vite, na raiz do repositório (consome a API REST)
 ```
 
-- **`api`** depende de `services`; **`services`** depende de `integrations` e `core`;
-  `integrations` e `core` não dependem de `api`. Sem dependência circular.
-- **`cli/` e a camada MCP** (`server/mcp_server.py`) são **bordas finas** sobre os
-  mesmos `services` — não reimplementam regra. MCP serve os agentes do Felixo-AI-Core;
-  a CLI serve uso direto/scripts e uma IA local. O **front React** (`front/`) consome a
-  mesma API REST; sem regra de negócio no front.
+- Cada camada só importa as que estão à direita dela em
+  `api → services → integrations → domain → core`. A exceção conhecida está em
+  [ARQUITETURA.md](ARQUITETURA.md#️-direção-das-dependências).
+- **`api/cli/` e `api/mcp/`** são **bordas finas** sobre os mesmos `services/` — não
+  reimplementam regra. MCP serve agentes de IA; a CLI serve uso direto/scripts e uma IA
+  local. O **front React** (`front/`) consome a mesma API REST; sem regra de negócio no
+  front.
 - O **conteúdo** (tarefas, páginas) é a fonte da verdade no Notion; o **SQLite** guarda só
   estado de execução (jobs, locks), nunca conteúdo.
 
@@ -253,12 +304,13 @@ front/              SPA React + Tailwind + Vite (consome a API REST) — ciclo 2
 
 ## 5. Helpers de leitura (Fase 0)
 
-Entregues em [`readers.py`](https://github.com/Felipe-Alcantara/notion-starter/blob/main/src/notion_starter/readers.py) — o par de
-**leitura** dos helpers de **escrita** de [`properties.py`](https://github.com/Felipe-Alcantara/notion-starter/blob/main/src/notion_starter/properties.py).
+Vivem em [`domain/readers.py`](../src/felixo_notion_mcp/domain/readers.py) — o par de
+**leitura** dos helpers de **escrita** de
+[`domain/properties.py`](../src/felixo_notion_mcp/domain/properties.py).
 Funções puras (sem rede), cada uma devolvendo um valor simples e tratando o campo vazio.
 
 ```python
-from notion_starter import readers as r
+from felixo_notion_mcp import readers as r
 
 r.ler_title(prop)        -> str          # "" se vazio
 r.ler_rich_text(prop)    -> str
@@ -271,6 +323,10 @@ r.ler_number(prop)       -> float | int | None
 r.ler_checkbox(prop)     -> bool
 r.ler_relation(prop)     -> list[str]    # IDs das páginas relacionadas
 r.ler_people(prop)       -> list[str]    # IDs das pessoas
+r.ler_files(prop)        -> list[str]    # nomes dos arquivos (a URL do Notion expira)
+r.ler_created_time/ler_last_edited_time(prop) -> str | None
+r.ler_created_by/ler_last_edited_by(prop)     -> str | None   # ID da pessoa
+r.ler_unique_id(prop)    -> str | None   # "PRE-12" com prefixo, "12" sem
 
 r.ler_propriedade(prop)  -> Any          # despacha pelo campo "type"
 r.extrair_valores(pagina) -> dict[str, Any]   # { nome_da_coluna: valor_simples }
@@ -278,4 +334,4 @@ r.extrair_valores(pagina) -> dict[str, Any]   # { nome_da_coluna: valor_simples 
 
 `extrair_valores` é o atalho recomendado para front/IA/integrações lerem uma página
 inteira de uma vez. Coberto por testes puros em
-[`tests/test_readers.py`](https://github.com/Felipe-Alcantara/notion-starter/blob/main/tests/test_readers.py).
+[`tests/domain/test_readers.py`](../tests/domain/test_readers.py).

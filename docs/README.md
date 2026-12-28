@@ -15,8 +15,8 @@
 | [📦 DISTRIBUICAO.md](DISTRIBUICAO.md) | Instalação pública, pacotes publicados, binários nativos, smoke, Trusted Publishing e a transição para o pacote único. |
 | [✅ QUALIDADE.md](QUALIDADE.md) | Gate executável do repositório, checklist de documentação e critério de pronto. |
 | [🧱 CONTRATOS.md](CONTRATOS.md) | Contrato dos objetos, rotas REST, erros e fronteiras entre módulos. |
-| [🤖 AGENTES.md](AGENTES.md) | Playbook histórico/operacional de orquestração multi-agente. |
-| [🗺️ PLANO.md](PLANO.md) | Visão final, estado entregue e roadmap de contribuição. |
+| [🤖 AGENTES.md](AGENTES.md) | **Histórico:** o playbook multi-agente de junho de 2026. O roteiro atual para agentes é o [`AGENTS.md`](../AGENTS.md). |
+| [🗺️ PLANO.md](PLANO.md) | Visão final, estado atual e roadmap de contribuição; as fases entregues ficam como registro. |
 | [🎭 MODELOS-DE-USO.md](MODELOS-DE-USO.md) | Quem usa, em quais cenários, e os modos de operação (lib, CLI, servidor, IA, MCP). |
 | [🔗 MCP.md](MCP.md) | Ferramentas MCP, transportes, confirmação e integração com o Felixo-AI-Core. |
 | [🐙 GITHUB-DATABASE.md](GITHUB-DATABASE.md) | Sincronização idempotente de repositórios do GitHub para o Notion. |
@@ -42,8 +42,8 @@
 
 - **Quero instalar e usar** → [DISTRIBUICAO.md](DISTRIBUICAO.md) → [`README.md`](../README.md)
 - **Quero entender a visão** → [PLANO.md](PLANO.md) → [MODELOS-DE-USO.md](MODELOS-DE-USO.md)
-- **Vou implementar uma frente do Ciclo 2 (front React, CLI, API v2)** →
-  [CONTRATOS.md](CONTRATOS.md) (o contrato) → [AGENTES.md](AGENTES.md) → [PLANO.md](PLANO.md) (*Ciclo 2*)
+- **Vou mexer no front ou na API REST** → [CONTRATOS.md](CONTRATOS.md) (o contrato) →
+  [`front/README.md`](../front/README.md) → [INFRA.md](INFRA.md)
 - **Vou validar uma mudança antes de entregar** → [QUALIDADE.md](QUALIDADE.md)
 - **Vou mexer no código** → [`AGENTS.md`](../AGENTS.md) → [ARQUITETURA.md](ARQUITETURA.md)
 - **Quero reaproveitar o projeto** → [PORTABILIDADE.md](PORTABILIDADE.md)
@@ -52,7 +52,7 @@
 - **Quero integrar com o Felixo-AI-Core via MCP** → [MCP.md](MCP.md)
 - **Quero deixar mais rápido/barato** → [OTIMIZACAO.md](OTIMIZACAO.md)
 - **Quero contribuir com algo novo** → [IDEIAS-EXTRAS.md](IDEIAS-EXTRAS.md)
-- **Sou um agente (ou o orquestrador) construindo o projeto** → [AGENTES.md](AGENTES.md)
+- **Sou um agente trabalhando no projeto** → [`AGENTS.md`](../AGENTS.md)
 
 ---
 

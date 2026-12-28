@@ -55,12 +55,9 @@ Fase 5):
 
 Ampliar o que a biblioteca entende do Notion:
 
-- **Mais tipos de propriedade** — `relation`, `rollup`, `people`, `files`, `formula`
-  (escrita e leitura).
-- **Helpers de leitura** — extrair valores de páginas de volta (a Fase 0 do roadmap já
-  começa por aqui).
-- **Suporte a blocos** — ler e escrever o conteúdo de páginas, não só as propriedades de
-  database. Abre caminho para a IA escrever artigos/anotações dentro das páginas.
+- **Mais tipos de propriedade** — ler `rollup` e `formula` em `readers`. `relation`,
+  `people` e `files` já têm leitura e escrita, e o conteúdo das páginas já é lido e escrito
+  como Markdown (`domain/content.py`).
 
 ---
 
@@ -75,10 +72,10 @@ caem no mesmo molde: leituras, hábitos, finanças, CRM leve, conteúdo, estudos
 
 ## 🔗 Mais fontes de dados
 
-Além do GitHub (Fase 4), outras fontes plugáveis que viram páginas/tarefas no Notion:
+Além do GitHub e das planilhas `.xlsx`/`.csv`, que já existem
+([INTEGRACOES.md](INTEGRACOES.md)), outras fontes plugáveis que viram páginas/tarefas no
+Notion:
 
-- **Planilhas / CSV** — já há um exemplo de importação por CSV; dá para virar uma fonte
-  de primeira classe.
 - **APIs externas** — calendários, e-mail, sistemas de issues.
 - **Pastas locais** — a ingestão de arquivos (Fase 3) com mais formatos
   (documentos, PDFs, notas).

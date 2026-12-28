@@ -1,8 +1,12 @@
 # 🔄 Integrações — GitHub e ingestão de arquivos
 
-> **O que é**: referência operacional das Fases 3 e 4 do projeto. Explica como
-> coletar arquivos locais, consultar repositórios públicos/privados do GitHub e
-> sincronizar esses dados com páginas e tarefas no Notion.
+> **O que é**: referência para quem chama por Python a ingestão de fontes, o conector do
+> GitHub e a sincronização de repositórios com páginas e tarefas no Notion.
+>
+> Pela linha de comando, o que existe é o inventário de repositórios
+> (`notion-tasks atualizar-github`, guia em [GITHUB-DATABASE.md](GITHUB-DATABASE.md)) e a
+> importação de planilhas (`notion-tasks importar-planilha`). A ingestão de pastas e o
+> `sincronizar` deste guia não têm comando próprio.
 
 ---
 
@@ -21,13 +25,13 @@
 
 ## 🏛️ Arquitetura
 
-As responsabilidades permanecem separadas:
+As responsabilidades ficam separadas, em `src/felixo_notion_mcp/`:
 
-- `server/integrations/github.py` encapsula HTTP, token, retry, paginação,
+- `integrations/github.py` encapsula HTTP, token, retry, paginação,
   rate limit e normalização em `RepoInfo`.
-- `server/services/ingestao.py` define o protocolo `Fonte` e coordena
-  criação/atualização de páginas por `Origem`.
-- `server/services/sincronizar_github.py` mapeia repositórios para páginas de
+- `services/ingestao.py` define o protocolo `Fonte`, traz as fontes `FonteArquivos`,
+  `FonteGitHub` e `FontePlanilha` e coordena criação/atualização de páginas por `Origem`.
+- `services/sincronizar_github.py` mapeia repositórios para páginas de
   projeto e usa a `TaskList` existente para criar tarefas sem duplicá-las.
 
 Novas origens implementam `Fonte.coletar()` e produzem `ItemColetado`; o núcleo
@@ -46,7 +50,8 @@ GITHUB_TOKEN=
 # Database que recebe as páginas de projetos.
 NOTION_PROJECTS_DATABASE_ID=
 
-# Database de tarefas usado pela TaskList.
+# Database de tarefas usado pela TaskList. É também o destino de ingerir() quando
+# database_id não é informado.
 NOTION_DATABASE_ID=
 ```
 
@@ -62,13 +67,15 @@ comportamento for realmente usado.
 
 | Propriedade | Tipo |
 |---|---|
-| `Nome` | title |
+| `Nome` (ou outro nome: vale a coluna de título do database) | title |
 | `Fonte` | select |
 | `Descrição` | rich_text |
 | `Origem` | rich_text |
 
 `Origem` é a chave de idempotência: se já existir uma página com o mesmo valor,
-a ingestão atualiza essa página em vez de criar outra.
+a ingestão atualiza essa página em vez de criar outra. `Fonte`, `Descrição` e `Origem` só
+são gravadas se a coluna existir com esse tipo; **sem `Origem`, cada execução cria páginas
+novas**.
 
 ### Database de projetos GitHub
 
@@ -86,14 +93,14 @@ a ingestão atualiza essa página em vez de criar outra.
 | `Atualizado em` | date |
 
 Os nomes podem ser alterados com `CamposProjeto`, sem modificar o caso de uso.
-O database de tarefas segue `CamposTarefa`, documentado no contrato principal.
+O database de tarefas segue `CamposTarefa`, documentado em [CONTRATOS.md](CONTRATOS.md).
 
 ---
 
 ## 🐙 Conector GitHub
 
 ```python
-from integrations.github import GitHubClient
+from felixo_notion_mcp.integrations.github import GitHubClient
 
 github = GitHubClient()
 repos = github.listar_repos("usuario")
@@ -112,7 +119,7 @@ de README é aceita e retorna `None`.
 ## 📁 Ingestão de arquivos
 
 ```python
-from services.ingestao import FonteArquivos, ingerir
+from felixo_notion_mcp.services.ingestao import FonteArquivos, ingerir
 
 fonte = FonteArquivos(
     "./documentos",
@@ -131,14 +138,15 @@ A fonte:
 - permite filtrar extensões e desativar a busca recursiva.
 
 O resultado informa quantos itens foram processados, criados, atualizados ou
-rejeitados. Uma falha pontual não interrompe o restante do lote.
+rejeitados, com o motivo de cada falha em `falhas`. Uma falha pontual não interrompe o
+restante do lote. `ingerir(fonte, simular=True)` conta sem gravar nada.
 
 ---
 
 ## 🔁 Sincronização GitHub → Notion
 
 ```python
-from services.sincronizar_github import sincronizar
+from felixo_notion_mcp.services.sincronizar_github import sincronizar
 
 resumo = sincronizar("usuario", status_tarefa="Backlog")
 ```
