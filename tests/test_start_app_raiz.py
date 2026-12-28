@@ -98,11 +98,6 @@ def test_start_app_raiz_chega_ao_launcher_sem_nenhum_terceiro(tmp_path):
         for nome in sys.argv[2:]:
             sys.modules[nome] = None
 
-        # Tira do caminho tudo o que serviria o pacote (o `.pth` do modo editável
-        # e o diretório de trabalho), como num Python recém-baixado.
-        src = (raiz / "src").resolve()
-        sys.path[:] = [p for p in sys.path if Path(p or ".").resolve() != src]
-
         spec = importlib.util.spec_from_file_location("start_app_raiz", raiz / "start_app.py")
         modulo = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(modulo)
@@ -113,15 +108,16 @@ def test_start_app_raiz_chega_ao_launcher_sem_nenhum_terceiro(tmp_path):
 
         from felixo_notion_mcp.api import launcher
 
-        assert Path(launcher.__file__).resolve().is_relative_to(src)
+        assert Path(launcher.__file__).resolve().is_relative_to((raiz / "src").resolve())
         modulo.main(["--help"])
         carregados = sorted(n for n in TERCEIROS if sys.modules.get(n) is not None)
         assert not carregados, carregados
         """
     ).replace("TERCEIROS", repr(TERCEIROS))
 
+    # `-S` tira o site-packages: vale igual com o pacote ausente, editável ou instalado.
     resultado = subprocess.run(
-        [sys.executable, "-c", codigo, str(RAIZ), *TERCEIROS],
+        [sys.executable, "-S", "-c", codigo, str(RAIZ), *TERCEIROS],
         cwd=tmp_path,
         env=_ambiente_sem_pythonpath(),
         capture_output=True,
