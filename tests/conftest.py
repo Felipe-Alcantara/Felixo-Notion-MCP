@@ -7,47 +7,20 @@ do ``pyproject.toml`` já põe ``src`` na frente.
 
 Antes das fixtures, no nível do módulo, está a proteção do ``.env`` do checkout: fixture só
 existe depois da coleta, e ``notion_tasks`` e o servidor MCP carregam o ``.env`` ao serem
-importados, isto é, na coleta.
+importados, isto é, na coleta. Por ser variável de ambiente, ela vale também nos processos
+filhos que os testes abrem.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from pathlib import Path
+import os
 
 import pytest
 
 from felixo_notion_mcp.core import config, workspaces
 from felixo_notion_mcp.services.backups import VARIAVEL_DIRETORIO_BACKUP
 
-
-def _ignorar_o_env_do_checkout(original: Callable[..., None]) -> Callable[..., None]:
-    """Devolve um ``carregar_env_file`` que pula o ``.env`` padrão do checkout.
-
-    O checkout principal tem um ``.env`` de verdade, com ``NOTION_TOKEN`` e
-    ``NOTION_DATABASE_ID``. Se a suíte o carregasse, testes que só queriam um ambiente limpo
-    passariam a falar com a configuração real. Pula só o caminho padrão (``ENV_FILE``, lido
-    na hora da chamada, quer venha omitido ou por extenso); qualquer caminho explícito,
-    como os que os testes do próprio carregador montam em ``tmp_path``, continua carregando.
-
-    Não há gancho no código de produção (variável de ambiente ou opção) que sirva melhor:
-    acrescentar um só para a suíte daria a quem usa o produto um interruptor que ele não
-    pediu, e a única forma de ele valer na coleta seria exportá-lo antes do pytest.
-    """
-
-    def carregar_env_file(caminho: Path | None = None) -> None:
-        if caminho is None or Path(caminho) == config.ENV_FILE:
-            return
-        original(caminho)
-
-    carregar_env_file.ignora_env_do_checkout = True
-    return carregar_env_file
-
-
-# Precisa rodar antes de qualquer teste ser importado: `from ... import carregar_env_file`
-# congela a função que existe naquele instante. Idempotente.
-if not getattr(config.carregar_env_file, "ignora_env_do_checkout", False):
-    config.carregar_env_file = _ignorar_o_env_do_checkout(config.carregar_env_file)
+os.environ[config.ENV_SEM_ENV_FILE] = "1"
 
 
 @pytest.fixture(autouse=True)
