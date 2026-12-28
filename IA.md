@@ -2346,3 +2346,21 @@ mais do que o ganho.
 **Limitações.** (a) Action fixada por SHA não recebe correção sozinha; `docs/QUALIDADE.md` diz como atualizar. (b) Os
 workflows manuais mudaram só nas linhas `uses:` e não foram executados depois disso. (c) O front não usa `import()`
 hoje: a conferência dos chunks segue o formato do Vite 8.4.5 e é coberta por teste, não por um build real.
+
+## [2026-12-28] Guias de `docs/` com os caminhos de hoje (fecha a pendência da etapa 1)
+
+**Contexto.** A etapa 1 reescreveu os documentos principais, mas `CONTRATOS.md`, `PLANO.md`, `INTEGRACOES.md`,
+`IA-CAMADA.md` e outros guias ainda citavam `server/`, `cli/`, `notion_starter` e links para os repositórios antigos.
+
+**Decisão.** Guia em uso foi atualizado para `src/felixo_notion_mcp/`, conferido no código. `AGENTES.md` (playbook de
+junho) não foi reescrito: ganhou um aviso de documento histórico. No `PLANO.md`, a visão, o diagrama e o "Estado atual"
+foram atualizados; as fases entregues ficaram com os caminhos da época e um aviso no topo.
+
+**Corrigido junto, por estar errado no texto.** `CONTRATOS.md` não tinha quatro rotas que existem (`health`,
+`databases`, `databases/{id}` e `github/atualizar`); a tabela do `MCP.md` omitia 6 das 18 ferramentas de tarefas e
+conteúdo; o `INFRA.md` mandava servir `config.wsgi` a partir de `server/`, que não existe; e o `.env.example` dizia
+que o modo debug aceita qualquer host.
+
+**Limitações.** (a) O checklist de deploy do `INFRA.md` foi escrito lendo o código; ninguém subiu o servidor com
+`gunicorn` ou `uvicorn` para conferir. (b) A API REST não tem login: o checklist agora avisa, mas o código não mudou.
+(c) O copiloto de `services/ia.py` só é acessível por Python; nenhuma borda o expõe.
