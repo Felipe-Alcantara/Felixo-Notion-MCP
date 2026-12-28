@@ -523,12 +523,27 @@ def _front_deps_instaladas() -> bool:
     return FRONT_NODE_MODULES.exists()
 
 
-def _instalar_deps_front(console, runtime: FrontRuntime) -> bool:
-    """Instala as dependências da SPA React."""
+def _instalar_deps_front(console, runtime: FrontRuntime, *, perguntar: bool = False) -> bool:
+    """Instala as dependências da SPA React; com ``perguntar``, só depois de um sim.
+
+    Sem terminal (CI, pipe) não há quem responda: não pergunta e não instala. O Instalar/Setup
+    não pergunta, porque escolhê-lo já é pedir a instalação.
+    """
 
     if not (FRONT / "package.json").exists():
         console.print("[red]✗[/red] Pasta front/ sem package.json. Não dá para subir a SPA.")
         return False
+
+    if perguntar:
+        import questionary
+
+        pergunta = "Instalar as dependências do front agora (npm install)?"
+        if not (sys.stdin.isatty() and questionary.confirm(pergunta).ask()):
+            console.print(
+                "[yellow]•[/yellow] As dependências do front não foram instaladas. Use "
+                "[bold]Instalar / Setup[/bold] (--action instalar) ou rode npm install em front/."
+            )
+            return False
 
     console.print(
         f"Instalando dependências do front React com Node {runtime.versao} "
@@ -567,7 +582,7 @@ def _garantir_front_pronto(console) -> FrontRuntime | None:
         )
         return None
 
-    if not _front_deps_instaladas() and not _instalar_deps_front(console, runtime):
+    if not _front_deps_instaladas() and not _instalar_deps_front(console, runtime, perguntar=True):
         return None
     return runtime
 

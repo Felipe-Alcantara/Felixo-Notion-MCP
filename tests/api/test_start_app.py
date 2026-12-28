@@ -11,6 +11,7 @@ import subprocess
 import sys
 from itertools import pairwise
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -979,6 +980,70 @@ def test_iniciar_tudo_instala_o_extra_editavel_so_depois_do_sim(monkeypatch):
     start_app.acao_iniciar_tudo(console)
 
     assert eventos == ["pergunta", "pip:install -e .[app]"]
+
+
+def _front_sem_node_modules(monkeypatch, tmp_path) -> start_app.FrontRuntime:
+    """Checkout com Node compatível em que falta só o ``npm install``."""
+
+    runtime = start_app.FrontRuntime(
+        node=start_app.Path("/usr/bin/node"),
+        npm=start_app.Path("/usr/bin/npm"),
+        versao="v22.12.0",
+    )
+    monkeypatch.setattr(start_app, "MODO_CHECKOUT", True)
+    monkeypatch.setattr(start_app, "FRONT_NODE_MODULES", tmp_path / "node_modules")
+    monkeypatch.setattr(start_app, "_front_empacotado", lambda: False)
+    monkeypatch.setattr(start_app, "_resolver_runtime_front", lambda: runtime)
+    return runtime
+
+
+@pytest.mark.parametrize(
+    ("terminal", "resposta", "instala"),
+    [(True, True, True), (True, False, False), (False, True, False)],
+    ids=["sim", "nao", "sem-terminal"],
+)
+def test_iniciar_so_instala_o_front_com_terminal_e_um_sim(
+    monkeypatch, tmp_path, terminal, resposta, instala
+):
+    """Antes, ``acao_iniciar_tudo`` rodava o ``npm install`` sem perguntar nada."""
+
+    import questionary
+
+    comandos = _espiar_subprocessos(monkeypatch)
+    runtime = _front_sem_node_modules(monkeypatch, tmp_path)
+    perguntas: list[str] = []
+    monkeypatch.setattr(start_app.sys, "stdin", SimpleNamespace(isatty=lambda: terminal))
+    monkeypatch.setattr(
+        questionary,
+        "confirm",
+        lambda mensagem, *a, **k: perguntas.append(mensagem) or _Resposta(resposta),
+    )
+    console, saida = _console_largo()
+
+    pronto = start_app._garantir_front_pronto(console)
+
+    assert pronto == (runtime if instala else None)
+    assert comandos == ([[str(runtime.npm), "install"]] if instala else [])
+    # Sem terminal a pergunta nem é feita: ela ficaria esperando para sempre.
+    assert len(perguntas) == int(terminal)
+    assert ("--action instalar" in saida.getvalue()) != instala
+
+
+def test_instalar_setup_prepara_o_front_sem_perguntar(monkeypatch, tmp_path):
+    """Escolher Instalar/Setup já é o pedido; é também o caminho para usar sem terminal."""
+
+    import questionary
+
+    comandos = _espiar_subprocessos(monkeypatch)
+    runtime = _front_sem_node_modules(monkeypatch, tmp_path)
+    monkeypatch.setattr(start_app, "ENV_FILE", tmp_path / ".env")
+    monkeypatch.setattr(start_app, "ENV_EXEMPLO", tmp_path / ".env.example")
+    monkeypatch.setattr(questionary, "confirm", lambda *a, **k: pytest.fail("não deve perguntar"))
+    console, _ = _console_largo()
+
+    start_app.acao_instalar(console)
+
+    assert comandos[-1] == [str(runtime.npm), "install"]
 
 
 NOME_DA_DISTRIBUICAO = "felixo-notion-mcp"

@@ -78,9 +78,13 @@ python start_app.py     # → "🚀 Iniciar tudo"
 A opção principal usa `127.0.0.1:8000` para a API Django e `127.0.0.1:5173`
 para a SPA React/Vite. Ela pergunta antes de instalar o extra `app` (o Django)
 quando falta, e só instala num checkout; valida o Node do front (Vite exige
-Node 20.19+ ou 22.12+), instala `front/node_modules` quando faltar, aplica as
-migrações e abre o navegador no front React automaticamente. O menu principal permanece disponível; `Ctrl+C` encerra somente
-o app no terminal dedicado. A opção “Subir API Django” permanece para quem quiser
+Node 20.19+ ou 22.12+), pergunta antes de rodar o `npm install` quando falta
+`front/node_modules`, aplica as migrações e abre o navegador no front React
+automaticamente. Sem terminal (CI, pipe), o `npm install` não é perguntado nem
+executado: a ação termina ali e indica o Instalar/Setup (que instala sem
+perguntar, porque escolhê-lo já é o pedido) ou o `npm install` em `front/`.
+O menu principal permanece disponível; `Ctrl+C` encerra somente o app no
+terminal dedicado. A opção “Subir API Django” permanece para quem quiser
 subir só a API ou escolher outro `host:porta`.
 
 Manualmente:
