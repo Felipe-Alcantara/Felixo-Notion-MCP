@@ -76,9 +76,6 @@ jobs:
           --target ${{ matrix.alvo }} --version v0.4.9 --output dist/native
       - name: Smoke do binário deste checkout (inclui o servidor MCP por stdio)
         if: ${{ !cancelled() && inputs.construir }}
-        # No Windows o smoke confere o MCP e depois ainda para no doctor, que não escreve UTF-8
-        # com a saída capturada. Tirar o continue-on-error quando isso for corrigido.
-        continue-on-error: ${{ matrix.alvo == 'windows-x64' }}
         run: >-
           uv run python -m scripts.empacotamento.smoke_native
           --executable "dist/native/${{ matrix.asset }}" --version v0.4.9

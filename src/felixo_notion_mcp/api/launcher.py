@@ -38,6 +38,7 @@ from felixo_notion_mcp.core.config import ENV_FILE, REPO_RAIZ
 from felixo_notion_mcp.core.constants import PYTHON_MINIMO
 from felixo_notion_mcp.core.instalacao import instrucao_de_instalacao, raiz_e_checkout
 from felixo_notion_mcp.core.origem import origem_do_pacote
+from felixo_notion_mcp.core.utils import garantir_saida_utf8
 
 #: Raiz do checkout. É a mesma de ``core.config`` (que também decide a raiz do binário
 #: nativo, sempre dentro de ``_MEIPASS``); o launcher não repete essa conta.
@@ -1886,6 +1887,7 @@ def _menu_loop() -> None:
 def main(argv: list[str] | None = None) -> None:
     """Ponto de entrada: garante a TUI e abre o menu (ou um fallback claro)."""
 
+    garantir_saida_utf8()
     argumentos = sys.argv[1:] if argv is None else argv
     if argumentos in (["--help"], ["-h"]):
         print(

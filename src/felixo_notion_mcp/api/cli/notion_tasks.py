@@ -50,7 +50,7 @@ from felixo_notion_mcp.core.exceptions import (
     PerdaDeFormatacaoError,
     TrechoAmbiguoError,
 )
-from felixo_notion_mcp.core.utils import chave_de_id, normalizar_id
+from felixo_notion_mcp.core.utils import chave_de_id, garantir_saida_utf8, normalizar_id
 from felixo_notion_mcp.domain import properties as starter_properties
 from felixo_notion_mcp.domain import schema as starter_schema
 from felixo_notion_mcp.integrations.github import GitHubClient
@@ -5320,22 +5320,8 @@ def _despachar(
     return dados
 
 
-def _garantir_saida_utf8() -> None:
-    """Evita ``UnicodeEncodeError`` em consoles Windows (cp1252).
-
-    Páginas do Notion trazem setas, emojis e travessões que o cp1252 não
-    representa; reconfigura stdout/stderr para UTF-8 com substituição, para a
-    saída nunca derrubar o comando por causa de um caractere.
-    """
-
-    for fluxo in (sys.stdout, sys.stderr):
-        reconfigure = getattr(fluxo, "reconfigure", None)
-        if reconfigure is not None:
-            reconfigure(encoding="utf-8", errors="replace")
-
-
 def main(argv: Sequence[str] | None = None) -> int:
-    _garantir_saida_utf8()
+    garantir_saida_utf8()
     codigo, saida = executar(argv)
     if isinstance(saida, dict):
         print(_json(saida))
