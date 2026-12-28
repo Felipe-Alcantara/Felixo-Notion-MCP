@@ -329,6 +329,40 @@ def _aplicar_relacao_preflight(
     return relacao
 
 
+def _gravar_edicao_linha(
+    page_id: str,
+    valores: dict[str, str],
+    acrescentos: dict[str, str],
+    preflight: svc_preflight.ResultadoPreflight | None,
+    *,
+    cliente: NotionClient,
+) -> dict[str, Any]:
+    """Grava uma edição, individual ou de lote: as colunas e a relation do preflight.
+
+    ``valores`` são os pedidos por quem chamou. O preflight tira ``Projeto`` deles;
+    quando era a única coluna, não sobra nada para ``editar_linha``, que recusa
+    chamada vazia, e só a relation é gravada.
+    """
+
+    if preflight is None:
+        return svc_propriedades.editar_linha(page_id, valores, acrescentos, cliente=cliente)
+    if valores and not preflight.valores and not acrescentos:
+        if preflight.projeto is None:
+            # Nada a gravar: responder sucesso esconderia que o projeto não foi ligado.
+            raise CLIError(" ".join(preflight.avisos))
+        dados: dict[str, Any] = {"id": page_id, "atualizadas": {}}
+    else:
+        dados = svc_propriedades.editar_linha(
+            page_id, preflight.valores, acrescentos, cliente=cliente
+        )
+    dados["preflight"] = _preflight_dict(preflight)
+    if preflight.projeto is not None:
+        dados["relacao_projeto"] = _aplicar_relacao_preflight(
+            page_id, preflight, cliente=cliente
+        )
+    return dados
+
+
 def _tarefa_dict(tarefa: Any) -> dict[str, Any]:
     return {
         "id": tarefa.id,
@@ -1677,18 +1711,13 @@ def _cmd_editar_linha_lote(
                     dados["preflight"] = _preflight_dict(preflight)
                 estado = "planejado"
             else:
-                dados = svc_propriedades.editar_linha(
+                dados = _gravar_edicao_linha(
                     entrada["page_id"],
-                    valores,
+                    entrada["valores"],
                     entrada["acrescentos"],
+                    preflight,
                     cliente=cliente,
                 )
-                if preflight is not None:
-                    dados["preflight"] = _preflight_dict(preflight)
-                    if preflight.projeto is not None:
-                        dados["relacao_projeto"] = _aplicar_relacao_preflight(
-                            entrada["page_id"], preflight, cliente=cliente
-                        )
                 estado = "sucesso"
             resultado = _resultado_lote(
                 indice,
@@ -1931,30 +1960,20 @@ def cmd_editar_linha(args: argparse.Namespace, *, client_factory: ClientFactory)
             cliente=cliente,
             estrito=estrito,
         )
-        valores = preflight.valores
 
     if dry_run:
         dados_dry_run: dict[str, Any] = {
             "id": page_id,
             "dry_run": True,
             "escrever": False,
-            "propriedades_planejadas": dict(valores),
+            "propriedades_planejadas": dict(preflight.valores if preflight else valores),
             "acrescimos_planejados": dict(acrescentos),
         }
         if preflight is not None:
             dados_dry_run["preflight"] = _preflight_dict(preflight)
         return dados_dry_run
 
-    dados = svc_propriedades.editar_linha(
-        page_id, valores, acrescentos, cliente=cliente
-    )
-    if preflight is not None:
-        dados["preflight"] = _preflight_dict(preflight)
-        if preflight.projeto is not None:
-            dados["relacao_projeto"] = _aplicar_relacao_preflight(
-                page_id, preflight, cliente=cliente
-            )
-    return dados
+    return _gravar_edicao_linha(page_id, valores, acrescentos, preflight, cliente=cliente)
 
 
 def cmd_blocos(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:

@@ -6,6 +6,8 @@ import json
 from copy import deepcopy
 from unittest import mock
 
+import pytest
+
 from felixo_notion_mcp import Tarefa
 from felixo_notion_mcp.api.cli import notion_tasks as cli
 
@@ -263,6 +265,73 @@ def test_editar_por_url_cria_relation_quando_estava_ausente():
     assert cliente.paginas["tarefa"]["properties"]["Projeto"]["relation"] == [
         {"id": PROJETO_ID}
     ]
+
+
+@pytest.mark.parametrize("projeto", [URL_REPO, PROJETO_ID])
+def test_editar_so_com_projeto_grava_a_relation(projeto):
+    """O preflight tira 'Projeto' dos valores: sem outra coluna, sobra só a relation."""
+    cliente = ClientePreflight()
+
+    codigo, saida = _executar(
+        ["--json", "editar-linha", "tarefa", "--set", f"Projeto={projeto}"], cliente
+    )
+
+    assert codigo == 0
+    assert saida["dados"]["atualizadas"] == {}
+    assert saida["dados"]["relacao_projeto"]["acao"] == "ligada"
+    assert cliente.paginas["tarefa"]["properties"]["Projeto"]["relation"] == [
+        {"id": PROJETO_ID}
+    ]
+
+
+@pytest.mark.parametrize("opcoes", [[], ["--strict"]])
+def test_editar_lote_so_com_projeto_grava_a_relation(tmp_path, opcoes):
+    arquivo = tmp_path / "edicoes.json"
+    arquivo.write_text(
+        json.dumps([{"page_id": "tarefa", "propriedades": {"Projeto": URL_REPO}}]),
+        encoding="utf-8",
+    )
+    cliente = ClientePreflight()
+
+    codigo, saida = _executar(
+        ["--json", "editar-linha", "--arquivo", str(arquivo), *opcoes], cliente
+    )
+
+    assert codigo == 0
+    assert saida["dados"]["sucessos"] == 1
+    assert cliente.paginas["tarefa"]["properties"]["Projeto"]["relation"] == [
+        {"id": PROJETO_ID}
+    ]
+
+
+def test_editar_so_com_projeto_nao_catalogado_diz_o_motivo():
+    cliente = ClientePreflight()
+    cliente.paginas["tarefa"] = _pagina_tarefa("tarefa", url=None)
+
+    codigo, saida = _executar(
+        [
+            "--json",
+            "editar-linha",
+            "tarefa",
+            "--set",
+            "Projeto=https://github.com/Felipe/repo-inexistente",
+        ],
+        cliente,
+    )
+
+    assert codigo == 2
+    assert cliente.patches == []
+    assert "não foi encontrada na database GITHUB" in saida["erro"]["mensagem"]
+
+
+def test_editar_strict_sem_nenhuma_coluna_continua_recusado():
+    cliente = ClientePreflight()
+
+    codigo, saida = _executar(["--json", "editar-linha", "tarefa", "--strict"], cliente)
+
+    assert codigo == 2
+    assert cliente.patches == []
+    assert "ao menos uma propriedade" in saida["erro"]["mensagem"]
 
 
 def test_criar_lote_strict_faz_preflight_completo_antes_de_qualquer_criacao(tmp_path):
