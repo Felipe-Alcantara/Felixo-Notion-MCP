@@ -1,12 +1,18 @@
 # 🤖 Camada de IA — OpenRouter e provedores plugáveis
 
 > **O que é**: a camada de inteligência artificial do projeto, plugável por design.
-> Suporta dois mundos: **OpenRouter (pague por uso)** e **assinaturas** que a pessoa
-> já paga (Codex, Claude Code Pro, Cursor; futuramente Gemini CLI e Copilot CLI).
-> Espelha os padrões do [Openia](https://github.com/Felipe-Alcantara/Openia).
+> Hoje há um provedor pronto, o **OpenRouter (pague por uso)**; o contrato aceita outros,
+> como as **assinaturas** que a pessoa já paga (Codex, Claude Code Pro, Cursor), que ainda
+> não foram implementadas. Espelha os padrões do
+> [Openia](https://github.com/Felipe-Alcantara/Openia).
 >
-> **Documento vivo**: evolui junto com `README.md`, `IA.md` e [PLANO.md](PLANO.md)
-> (Fase 5). Entregue pelo **Agente 3 (IA / OpenRouter)** na Onda 2.
+> **Quem usa hoje**: a tradução de Markdown (`notion-tasks traduzir` e a ferramenta MCP
+> `notion.translate_markdown`, em `services/traducao.py`). O copiloto de tarefas deste guia
+> (`services/ia.py`) está pronto e testado, mas só por Python: a CLI, o MCP e a API não o
+> expõem.
+>
+> Os caminhos abaixo são relativos a `src/felixo_notion_mcp/`. **Documento vivo**: evolui
+> junto com `README.md`, `IA.md` e [PLANO.md](PLANO.md) (Fase 5).
 
 ---
 
@@ -78,7 +84,11 @@ resposta = provedor.completar("Resuma esta tarefa.", modelo="anthropic/claude-so
 Espelha o `openia/models.py`: busca, cache e agrupamento por empresa.
 
 ```python
-from integrations.openrouter import carregar_modelos, empresas, modelos_da_empresa
+from felixo_notion_mcp.integrations.openrouter import (
+    carregar_modelos,
+    empresas,
+    modelos_da_empresa,
+)
 
 modelos = carregar_modelos()               # cache 24 h; fallback se sem rede
 emps = empresas(modelos)                   # ["anthropic", "google", "openai", ...]
@@ -98,7 +108,10 @@ O primeiro caso de uso da IA: **linguagem natural → operação de tasklist**, 
 modo **copiloto que sugere e a pessoa confirma**.
 
 ```python
-from services.ia import interpretar_comando, executar_acao
+from felixo_notion_mcp.integrations.openrouter import ProvedorOpenRouter
+from felixo_notion_mcp.services.ia import executar_acao, interpretar_comando
+
+provedor = ProvedorOpenRouter()
 
 # 1. IA interpreta a frase e devolve uma sugestão (sem tocar no Notion)
 acao = interpretar_comando("cria uma tarefa pra revisar o artigo amanhã", provedor=provedor)
@@ -106,15 +119,17 @@ acao = interpretar_comando("cria uma tarefa pra revisar o artigo amanhã", prove
 
 # 2. A camada que chamou apresenta a sugestão ao usuário para confirmação
 
-# 3. Se confirmado, executa (delega para services.tarefas)
-tarefa = executar_acao(acao, tasklist=tasklist)
+# 3. Se confirmado, executa (delega para services/tarefas.py). Sem tasklist=..., usa a do
+#    NOTION_DATABASE_ID configurado
+tarefa = executar_acao(acao)
 ```
 
 **Operações suportadas**: `listar_tarefas`, `criar_tarefa`, `mover_status`,
 `concluir_tarefa`.
 
 **Guarda-corpos**:
-- Nenhuma escrita no Notion sem confirmação explícita.
+- Interpretar nunca escreve no Notion. `executar_acao` não pergunta nada: quem chama
+  mostra a sugestão e só a executa depois da confirmação.
 - A IA não acessa o Notion diretamente — apenas interpreta texto.
 - O provedor é injetável; testes usam mock, sem rede.
 
@@ -129,8 +144,8 @@ A chave do OpenRouter é lida exclusivamente de variáveis de ambiente:
 OPENROUTER_API_KEY=sk-or-...
 ```
 
-Nunca aparece em código, log, repr ou commit. Se o `.env` ainda não foi lido
-pelo Django, o adaptador tenta carregá-lo via `core.config.carregar_env_file()`.
+Nunca aparece em código, log, repr ou commit. Se a variável ainda não estiver no
+ambiente, o adaptador carrega o `.env` por `carregar_env_file()`, de `core/config.py`.
 
 ---
 
@@ -146,8 +161,9 @@ class ProvedorAssinatura:
         ...
 ```
 
-Registrar de forma declarativa (Open/Closed): adicionar é registrar mais um,
-sem mexer no núcleo. Esse é o mesmo padrão do Openia (`interfaces/registry.py`).
+Quem chama passa a instância (`interpretar_comando(..., provedor=ProvedorAssinatura())`),
+sem mexer no núcleo. Ainda não há um registro para escolher o provedor pelo nome; o do
+Openia (`interfaces/registry.py`) é a referência para quando houver mais de um.
 
-Provedores futuros previstos: Codex (OpenAI), Claude Code Pro (Anthropic),
+Provedores abertos a contribuição: Codex (OpenAI), Claude Code Pro (Anthropic),
 Cursor, Gemini CLI (Google), Copilot CLI (GitHub).

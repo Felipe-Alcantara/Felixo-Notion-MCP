@@ -153,9 +153,10 @@ ainda não existe; chega na etapa 4) que:
 - roda `--version`, `--help`, `doctor` e os imports/entry points pertinentes;
 - publica com Trusted Publishing do GitHub Actions, sem token PyPI no repositório.
 
-No app, o job de build roda `npm ci` e `npm run build` antes de `python -m build`.
-O resultado entra em `server/static/frontend/` no wheel, mas o artefato gerado
-continua ignorado no checkout para não virar fonte paralela.
+No repositório do app, o job de build roda `npm ci` e `npm run build` antes de
+`python -m build`. O resultado entra em `server/static/frontend/` no wheel publicado hoje
+(aqui, a mesma SPA vai para `src/felixo_notion_mcp/api/http/static/frontend/`), mas o
+artefato gerado continua ignorado no checkout para não virar fonte paralela.
 
 O primeiro release não inclui binários nativos: o contrato publicado continua
 Python 3.10+ com `pipx`/`uv`. A decisão posterior de distribuição já definiu o

@@ -1,9 +1,12 @@
 # 🗺️ PLANO — Roadmap e visão final do projeto
 
-> **Estado em 2026-09-04:** a modularização e o Ciclo 2 estão entregues, e as
-> versões `0.3.0` de `notion-starter`, `notion-automacoes` e
-> `notion-workspace-app` estão publicadas. As fases e frentes marcadas como
-> concluídas abaixo são referência; o trabalho restante é contribuição aberta.
+> **Como ler este plano:** a visão, a arquitetura e o "Estado atual" descrevem o código de
+> hoje, num pacote único em `src/felixo_notion_mcp/`. As **fases e frentes marcadas com ✅
+> são registro histórico**: os caminhos que elas citam (`src/notion_starter/`, `server/`,
+> `cli/`) são os da época, e a tabela origem → destino de
+> [ARQUITETURA.md](ARQUITETURA.md#-origem--destino) diz onde cada arquivo está agora. As
+> próximas etapas do pacote único (paridade entre CLI e MCP, modo hospedado, distribuição)
+> estão na [spec do monólito](superpowers/specs/2026-10-07-monolito-felixo-notion-mcp-design.md).
 
 > **O que é este documento**: o plano de longo prazo do projeto — para onde ele caminha,
 > como cada peça se encaixa e como fica no final. Cataloga o que já existe, as ideias
@@ -75,32 +78,35 @@ A peça-chave da visão é **não concentrar tudo num lugar só**:
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│  Felixo-AI-Core (projeto irmão) — orquestra agentes, escolhe  │
-│  modelos via OpenRouter, mantém memória. Fala via MCP.        │
+│  Felixo-AI-Core (projeto irmão) — orquestra agentes, escolhe │
+│  modelos via OpenRouter, mantém memória. Fala via MCP.       │
 └───────────────┬──────────────────────────────────────────────┘
                 │ MCP (camada de ferramentas "notion")
 ┌───────────────▼──────────────────────────────────────────────┐
-│  Servidor Django (este repositório)                           │
-│   • api/           rotas REST                                  │
-│   • services/      casos de uso (orquestra tasklist, ingestão)│
-│   • integrations/  notion_starter (cliente), github, openrouter│
-│   • core/          config, logging, token                     │
-│   • SQLite         estado operacional (jobs, locks)           │
-│  Bordas finas sobre services/ (não reimplementam regra):      │
-│   • cli/           CLI completa para IA (ler/editar/mover/…)  │
-│   • mcp_server     ferramentas notion.* (Felixo-AI-Core)      │
-│  Front: SPA React + Tailwind + Vite (consome a API REST)      │
+│  src/felixo_notion_mcp/ (este repositório)                   │
+│  Bordas finas sobre services/ (não reimplementam regra):     │
+│   • api/http/      API REST em Django                        │
+│   • api/cli/       CLI completa para IA (ler/editar/mover/…) │
+│   • api/mcp/       ferramentas notion.*                      │
+│  Miolo:                                                      │
+│   • services/      casos de uso (tarefas, conteúdo…)         │
+│   • domain/        regras puras (propriedades, tarefas…)     │
+│   • integrations/  Notion, GitHub, OpenRouter                │
+│   • repositories/  estado operacional em SQLite (jobs, locks)│
+│   • core/          config, perfis, logging, exceções         │
+│  front/: SPA React + Tailwind + Vite (consome a API REST)    │
 └───────────────┬──────────────────────────────────────────────┘
                 │ API do Notion
 ┌───────────────▼──────────────────────────────────────────────┐
-│  Notion — a fonte da verdade do conteúdo (tarefas, páginas)   │
+│  Notion — a fonte da verdade do conteúdo (tarefas, páginas)  │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-**O que já existe vira a base, nada se descarta.** O pacote atual `notion_starter`
-(cliente, helpers, schema, inventário, tasklist) passa a ser a camada
-`integrations/notion` do servidor. É o princípio "ferramenta antes da solução
-específica": primeiro a ferramenta reutilizável, depois a aplicação concreta por cima.
+O detalhe das camadas e a direção das dependências estão em
+[ARQUITETURA.md](ARQUITETURA.md). A biblioteca (cliente, helpers, schema, inventário,
+tasklist) é a base das três bordas e continua importável sozinha, por
+`from felixo_notion_mcp import …`. É o princípio "ferramenta antes da solução específica":
+primeiro a ferramenta reutilizável, depois a aplicação concreta por cima.
 
 ---
 
@@ -108,19 +114,19 @@ específica": primeiro a ferramenta reutilizável, depois a aplicação concreta
 
 | Peça | Onde | O que faz |
 |---|---|---|
-| **`NotionClient`** | [`client.py`](https://github.com/Felipe-Alcantara/notion-starter/blob/main/src/notion_starter/client.py) | Cliente HTTP tipado: buscar, get/criar database, consultar (paginação), criar/atualizar/arquivar páginas |
-| **Helpers de propriedade (escrita)** | [`properties.py`](https://github.com/Felipe-Alcantara/notion-starter/blob/main/src/notion_starter/properties.py) | Montam os payloads de `title`, `email`, `select`, `status`, `date`… sem decorar o JSON do Notion |
-| **Helpers de leitura** | [`readers.py`](https://github.com/Felipe-Alcantara/notion-starter/blob/main/src/notion_starter/readers.py) | Par de leitura: `ler_title/ler_select/ler_status/ler_date/ler_relation…` e `extrair_valores(pagina)` → mapa coluna→valor simples (Fase 0) |
-| **`comparar_schema`** | [`schema.py`](https://github.com/Felipe-Alcantara/notion-starter/blob/main/src/notion_starter/schema.py) | Valida se um database tem as colunas/tipos esperados antes de escrever |
-| **`construir_inventario` / `assinatura_perfil`** | [`inventory.py`](https://github.com/Felipe-Alcantara/notion-starter/blob/main/src/notion_starter/inventory.py) | Lógica pura: árvore do workspace, duplicatas, órfãos e assinatura de perfil (colunas + opções) para distinguir databases parecidos |
-| **`TaskList` / `Tarefa` / `CamposTarefa`** | [`tasks.py`](https://github.com/Felipe-Alcantara/notion-starter/blob/main/src/notion_starter/tasks.py) | Camada de alto nível sobre um database de tarefas: listar/criar/atualizar_status/concluir |
-| **Menu de entrada** | [`start_app.py`](https://github.com/Felipe-Alcantara/notion-workspace-app/blob/main/start_app.py) | Porta de entrada única: Iniciar/Rodar, Mapear, Instalar/Setup, Configurar, Status |
-| **Exemplos executáveis** | [`examples/`](https://github.com/Felipe-Alcantara/notion-starter/tree/main/examples) | `export_rows`, `check_schema`, `sync_from_csv`, `gerenciar_tarefas`, `listar_paginas`, `coletar_mapa`, `gerar_arvore_html` |
+| **`NotionClient`** | [`integrations/notion_client.py`](../src/felixo_notion_mcp/integrations/notion_client.py) | Cliente HTTP tipado: buscar, ler/criar/mover databases, consultar (paginação), criar/atualizar/mover/arquivar páginas, blocos e envio de arquivos |
+| **Helpers de propriedade (escrita)** | [`domain/properties.py`](../src/felixo_notion_mcp/domain/properties.py) | Montam os payloads de `title`, `email`, `select`, `status`, `date`, `relation`… sem decorar o JSON do Notion |
+| **Helpers de leitura** | [`domain/readers.py`](../src/felixo_notion_mcp/domain/readers.py) | Par de leitura: `ler_title/ler_select/ler_status/ler_date/ler_relation…` e `extrair_valores(pagina)` → mapa coluna→valor simples (Fase 0) |
+| **Conteúdo (blocos)** | [`domain/content.py`](../src/felixo_notion_mcp/domain/content.py) | Markdown ↔ blocos do Notion: `markdown_para_blocos` e `blocos_para_markdown` |
+| **`comparar_schema`** | [`domain/schema.py`](../src/felixo_notion_mcp/domain/schema.py) | Valida se um database tem as colunas/tipos esperados antes de escrever |
+| **`construir_inventario` / `assinatura_perfil`** | [`services/inventory.py`](../src/felixo_notion_mcp/services/inventory.py) | Lógica pura: árvore do workspace, duplicatas, órfãos e assinatura de perfil (colunas + opções) para distinguir databases parecidos |
+| **`TaskList` / `Tarefa` / `CamposTarefa`** | [`domain/tasks.py`](../src/felixo_notion_mcp/domain/tasks.py) | Camada de alto nível sobre um database de tarefas: listar/criar/editar/atualizar_status/concluir |
+| **CLI, MCP e API REST** | [`api/`](../src/felixo_notion_mcp/api/) | As três bordas: `felixo-notion-mcp` e `notion-tasks` ([README](../README.md)), as ferramentas `notion.*` ([MCP.md](MCP.md)) e as rotas de [CONTRATOS.md](CONTRATOS.md) |
+| **Menu de entrada** | [`start_app.py`](../start_app.py) | Porta de entrada única: Iniciar/Rodar, Mapear, Instalar/Setup, Configurar, Status |
+| **Exemplos executáveis** | [`examples/`](../examples/) | `export_rows`, `check_schema`, `sync_from_csv`, `gerenciar_tarefas`, `listar_paginas`, `relatorios_do_git` |
 
-Qualidade atual: **355 testes no starter, 198 na CLI e 279 no app**, `ruff` limpo
-nos três módulos, lint/build do frontend aprovados e CI configurada. A
-distribuição pública `0.3.0` está documentada em
-[DISTRIBUICAO.md](DISTRIBUICAO.md).
+O gate (lint, testes, build do front e CI) está em [QUALIDADE.md](QUALIDADE.md), e o que
+está publicado, em [DISTRIBUICAO.md](DISTRIBUICAO.md).
 
 ---
 
@@ -310,6 +316,10 @@ testado. ✅
 
 ### Fase 5 — Camada de IA: OpenRouter **e assinaturas** (provedor plugável)
 
+> **Entregue em parte:** o contrato `ProvedorIA`, o provedor e o catálogo do OpenRouter e o
+> copiloto linguagem natural → tasklist existem (veja [IA-CAMADA.md](IA-CAMADA.md)). Falta
+> o modo assinatura e expor o copiloto na CLI, no MCP ou no app.
+
 **Objetivo**: a IA lê o estado, decide e atua — começando como copiloto, evoluindo para
 autônoma com limites. A camada **não assume um único provedor**: suporta tanto
 **pague-por-uso (OpenRouter)** quanto **assinaturas/ferramentas que a pessoa já paga**.
@@ -462,10 +472,8 @@ transversal final do ciclo.
 
 Ideias levantadas ao longo do projeto, abertas a quem quiser contribuir:
 
-- **Mais tipos de propriedade do Notion** — `relation`, `rollup`, `people`, `files`,
-  `formula` (escrita e leitura).
-- **Suporte a blocos** — manipular o conteúdo de páginas, não só as propriedades de
-  database.
+- **Mais tipos de propriedade do Notion** — ler `rollup` e `formula` em `readers`
+  (`relation`, `people` e `files` já têm leitura e escrita).
 - **Sincronização bidirecional real** — hoje os fluxos são, em geral, de mão única.
 - **Comando "renomear o pacote"** — automatizar a adaptação para quem usa o projeto como
   template.
@@ -494,11 +502,13 @@ Valem para todas as fases:
 
 ## 📚 Glossário e projetos do ecossistema
 
-- **`notion_starter`** — a biblioteca atual; a camada de dados do Notion deste
-  repositório.
+- **`felixo_notion_mcp`** — o pacote deste repositório; reúne a biblioteca, a CLI, o
+  servidor MCP e o app.
+- **`notion_starter`** — o nome da biblioteca antes do pacote único. O pacote
+  `notion-starter` do PyPI ainda usa esse import (veja [DISTRIBUICAO.md](DISTRIBUICAO.md)).
 - **`TaskList` / assinatura de perfil** — abstrações já prontas em
-  [`tasks.py`](https://github.com/Felipe-Alcantara/notion-starter/blob/main/src/notion_starter/tasks.py) e
-  [`inventory.py`](https://github.com/Felipe-Alcantara/notion-starter/blob/main/src/notion_starter/inventory.py).
+  [`domain/tasks.py`](../src/felixo_notion_mcp/domain/tasks.py) e
+  [`services/inventory.py`](../src/felixo_notion_mcp/services/inventory.py).
 - **OpenRouter** — gateway que dá acesso a vários modelos de IA; lista modelos em
   `https://openrouter.ai/api/v1/models`.
 - **[Openia](https://github.com/Felipe-Alcantara/Openia)** — launcher de CLIs de IA

@@ -1,17 +1,13 @@
 # 🏗️ INFRA — Servidor, configuração e deploy
 
-> **Onde está o código (etapa 1 do monólito, 2026-10-07):** o servidor vive em
-> `src/felixo_notion_mcp/`: o projeto Django e as rotas REST em `api/http/`, o estado
-> operacional em `repositories/operations/` e a configuração em `core/config.py`. Os
-> caminhos `server/` abaixo são os do antigo `notion-workspace-app`; a correspondência
-> está na tabela origem → destino de [ARQUITETURA.md](ARQUITETURA.md). `front/` fica
-> na raiz do repositório. Para uso sem checkout, instale
-> [`notion-automacoes[app]`](DISTRIBUICAO.md).
+> **Onde está o código:** o servidor vive em `src/felixo_notion_mcp/`: o projeto Django e as
+> rotas REST em `api/http/`, o estado operacional em `repositories/operations/` e a
+> configuração em `core/config.py`. `front/` fica na raiz do repositório. Para uso sem
+> checkout, instale [`notion-automacoes[app]`](DISTRIBUICAO.md).
 
 > **O que é**: como o servidor deste projeto roda **local** e como é **hospedado**.
 > Cobre a estrutura de pastas do servidor, a configuração por ambiente, o estado
-> operacional em SQLite e notas de deploy. É a entrega do **Agente Infra**
-> ([AGENTES.md](AGENTES.md) → *Agente Infra*); a visão geral está no [PLANO.md](PLANO.md).
+> operacional em SQLite e notas de deploy. A visão geral está no [PLANO.md](PLANO.md).
 
 ---
 
@@ -21,34 +17,34 @@
   [PLANO.md](PLANO.md) (*Decisões fixadas → Stack do servidor*).
 - **SQLite** apenas para **estado operacional** (jobs, locks). O **conteúdo**
   (tarefas, páginas) continua no **Notion**, a fonte da verdade.
-- Sem dependências extras além do Django: a leitura de `.env` e da config é própria
-  (sem `python-dotenv`), no mesmo espírito enxuto do `notion_starter`.
+- O servidor não pede nada além do Django (extra `app`): a leitura de `.env` e da config é
+  própria (sem `python-dotenv`).
 
 ---
 
-## 📁 Estrutura do servidor (`server/`)
+## 📁 Estrutura do servidor
 
-Por camadas, conforme a arquitetura-alvo do [PLANO.md](PLANO.md):
+As partes de `src/felixo_notion_mcp/` que o servidor usa (o mapa completo está em
+[ARQUITETURA.md](ARQUITETURA.md)):
 
 ```text
-server/
-├── manage.py            # CLI do Django (insere server/ no path)
-├── config/              # projeto Django: settings, urls, wsgi, asgi
-├── core/                # config (ambiente), token — sem HTTP, sem regra de negócio
-│   └── config.py        # carrega .env + resolve Config (SECRET_KEY, DEBUG, token…)
-├── integrations/        # adaptadores externos
-│   └── notion.py        # fábrica fina sobre o notion_starter (cliente/TaskList)
-├── services/            # casos de uso (regra de negócio) — Agente Backend preenche
-├── api/                 # borda HTTP (rotas REST) — Agente Backend preenche
-│   ├── urls.py          # /api/health (pronto); /api/tarefas (Backend)
-│   └── views.py         # views finas: parse, validação, delegação
-└── operations/          # estado operacional em SQLite (jobs/locks) + migrações
+src/felixo_notion_mcp/
+├── api/http/                 # borda HTTP
+│   ├── manage.py             # utilitário do Django; rode como módulo, não pelo caminho
+│   ├── config/               # projeto Django: settings, urls, wsgi, asgi
+│   ├── rest/                 # rotas REST sob /api/ (contrato em CONTRATOS.md)
+│   │   ├── urls.py
+│   │   └── views.py          # views finas: parse, validação, delegação
+│   ├── templates/            # front legado (tarefas.html), servido em / no checkout
+│   └── static/               # estáticos; frontend/ é o build da SPA (fora do git)
+├── services/                 # casos de uso (regra de negócio)
+├── integrations/notion.py    # fábrica fina do NotionClient e da TaskList
+├── repositories/operations/  # estado operacional em SQLite (jobs/locks) + migrações
+└── core/config.py            # carrega .env + resolve Config (SECRET_KEY, DEBUG, token…)
 ```
 
-**Fronteira de camadas** (sagrada, ver [AGENTES.md](AGENTES.md)): `api` não tem regra
-de negócio; `services` não conhece HTTP; o mundo externo fica isolado em `integrations`;
-`core` é só configuração. O `notion_starter` (em `src/`) é a base e é consumido via
-`integrations.notion`.
+**Fronteira de camadas**: `api/` não tem regra de negócio; `services/` não conhece HTTP; o
+mundo externo fica isolado em `integrations/`; `core/` não depende de nenhuma outra camada.
 
 ---
 
@@ -64,7 +60,7 @@ local, ignorado pelo git). Lidas por `core/config.py`:
 | `DJANGO_SECRET_KEY` | Chave secreta do Django | chave de **dev** se `DEBUG`; **exigida** se `DEBUG=0` |
 | `DJANGO_DEBUG` | Liga o modo debug (`1`/`true`) | `0` (produção por padrão) |
 | `DJANGO_ALLOWED_HOSTS` | Hosts permitidos (separados por vírgula) | `localhost,127.0.0.1,[::1]`, com ou sem debug (`*` em debug deixava um site qualquer falar com a API por DNS rebinding) |
-| `OPERATIONAL_DB_PATH` | Caminho do SQLite operacional | `operacional.sqlite3` na raiz |
+| `OPERATIONAL_DB_PATH` | Caminho do SQLite operacional | `operacional.sqlite3` na raiz do checkout; no pacote instalado, no `site-packages` |
 
 > **Guarda de produção**: com `DJANGO_DEBUG=0` e sem `DJANGO_SECRET_KEY`, o servidor
 > **recusa subir** (em vez de usar uma chave insegura). Defina a chave no deploy.
@@ -113,11 +109,20 @@ Checklist mínimo de produção:
 - [ ] `DJANGO_SECRET_KEY` definido (longo e aleatório), fora do repo.
 - [ ] `DJANGO_DEBUG=0` e `DJANGO_ALLOWED_HOSTS` com o domínio real.
 - [ ] `NOTION_TOKEN` (e `NOTION_DATABASE_ID`, se usado) no ambiente do servidor.
-- [ ] Servir via `gunicorn config.wsgi` (ou um ASGI como `uvicorn config.asgi`),
-      a partir de `server/`, atrás de um proxy reverso (TLS).
-- [ ] `python manage.py migrate` no deploy. Para o front do Ciclo 2 (SPA React + Vite),
-      o build é `vite build` em `front/`, servindo o `dist/` por um proxy/CDN ou
-      estático do servidor (não é `collectstatic` de template Django).
+- [ ] Acesso restrito no proxy (login, VPN ou lista de IPs): **a API não tem login**, então
+      quem alcança o endereço lê e escreve no Notion com o token do servidor.
+- [ ] Servir o WSGI `felixo_notion_mcp.api.http.config.wsgi:application` (com `gunicorn`, por
+      exemplo) ou o ASGI `felixo_notion_mcp.api.http.config.asgi:application` (com `uvicorn`),
+      atrás de um proxy reverso (TLS). O `uvicorn` já vem com o pacote, como dependência do SDK
+      `mcp`; o `gunicorn` se instala à parte.
+- [ ] `python -m felixo_notion_mcp.api.http.manage migrate` no deploy.
+- [ ] Front: `npm run build` em `front/` escreve a SPA em
+      `src/felixo_notion_mcp/api/http/static/frontend/`, e o wheel a leva embutida. O Django
+      entrega o `index.html` dela em `/` só quando roda do pacote instalado; num checkout, que
+      tem a pasta `front/`, `/` mostra o front legado.
+- [ ] Estáticos: o Django só serve `/static/` no `runserver` em modo debug. Rode
+      `python -m felixo_notion_mcp.api.http.manage collectstatic` e aponte `/static/` do proxy
+      para `api/http/staticfiles/`, dentro do pacote.
 - [ ] `OPERATIONAL_DB_PATH` apontando para um volume persistente (o SQLite não some
       a cada deploy).
 
