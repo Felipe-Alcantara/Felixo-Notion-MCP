@@ -12,9 +12,12 @@ import sys
 from pathlib import Path
 
 import pytest
-from rich.console import Console
 
 from felixo_notion_mcp.api import launcher as start_app
+
+# Extra ``app``: com só ``.[dev]`` instalado, o arquivo inteiro é pulado.
+Console = pytest.importorskip("rich.console").Console
+pytest.importorskip("questionary")
 
 
 def test_comando_acao_reabre_start_app_com_acao():
@@ -1299,8 +1302,9 @@ def test_rodar_avisa_quando_faltam_dependencias(monkeypatch):
     assert "requests" in saida.getvalue()
 
 
-def test_status_mostra_o_pacote_sem_dependencias_como_nao_instalado(monkeypatch):
+def test_status_mostra_o_pacote_sem_dependencias_como_nao_instalado(monkeypatch, tmp_path):
     monkeypatch.setattr(start_app, "_dependencias_faltando", lambda: ["requests"])
+    monkeypatch.setattr(start_app, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(start_app, "_resolver_runtime_front", lambda: None)
     saida = io.StringIO()
 
@@ -1310,10 +1314,11 @@ def test_status_mostra_o_pacote_sem_dependencias_como_nao_instalado(monkeypatch)
     assert "Instalar/Setup" in saida.getvalue()
 
 
-def test_status_mostra_a_versao_quando_o_pacote_esta_pronto(monkeypatch):
+def test_status_mostra_a_versao_quando_o_pacote_esta_pronto(monkeypatch, tmp_path):
     import felixo_notion_mcp
 
     monkeypatch.setattr(start_app, "_dependencias_faltando", lambda: [])
+    monkeypatch.setattr(start_app, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(start_app, "_resolver_runtime_front", lambda: None)
     saida = io.StringIO()
 
@@ -1322,12 +1327,13 @@ def test_status_mostra_a_versao_quando_o_pacote_esta_pronto(monkeypatch):
     assert f"v{felixo_notion_mcp.__version__}" in saida.getvalue()
 
 
-def test_status_mostra_de_onde_o_pacote_vem(monkeypatch):
+def test_status_mostra_de_onde_o_pacote_vem(monkeypatch, tmp_path):
     """Substitui o ``check-dev.py`` do hub: o Status diz se o código é o do checkout."""
 
     from felixo_notion_mcp.core.origem import origem_do_pacote
 
     monkeypatch.setattr(start_app, "_dependencias_faltando", lambda: [])
+    monkeypatch.setattr(start_app, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setattr(start_app, "_resolver_runtime_front", lambda: None)
     saida = io.StringIO()
 

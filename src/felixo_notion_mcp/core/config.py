@@ -51,6 +51,10 @@ REPO_RAIZ = _raiz_do_repositorio()
 #: ``.env`` local opcional, no mesmo padrão usado por ``start_app.py``.
 ENV_FILE = REPO_RAIZ / ".env"
 
+#: Com ``NOTION_SEM_ENV_FILE=1``, ``carregar_env_file`` ignora o ``ENV_FILE``. A suíte a usa para
+#: nunca ler o ``.env`` real do checkout, nem nos processos filhos, que herdam o ambiente.
+ENV_SEM_ENV_FILE = "NOTION_SEM_ENV_FILE"
+
 # Nomes das variáveis de ambiente que o servidor lê.
 ENV_SECRET_KEY = "DJANGO_SECRET_KEY"
 ENV_DEBUG = "DJANGO_DEBUG"
@@ -83,6 +87,8 @@ def carregar_env_file(caminho: Path | None = None) -> None:
 
     if caminho is None:
         caminho = ENV_FILE
+    if caminho == ENV_FILE and os.environ.get(ENV_SEM_ENV_FILE) == "1":
+        return
     if not caminho.exists():
         return
     for linha in caminho.read_text(encoding="utf-8").splitlines():

@@ -1,27 +1,18 @@
-"""``copiar-corpo`` delega ao serviço do starter e mostra o que copiou e ignorou.
+"""``copiar-corpo`` delega ao serviço e mostra o que copiou e ignorou.
 
-A regra de conversão é testada no ``notion-starter``; aqui só a borda: flags,
-envelope, saída humana e a recusa amigável quando o starter instalado ainda
-não tem o serviço (a CI usa o starter do PyPI).
+A regra de conversão é testada à parte; aqui só a borda: flags, envelope, saída
+humana e a recusa amigável quando falta o serviço.
 """
 
 from __future__ import annotations
 
 import importlib
-import importlib.util
 from typing import Any
-
-import pytest
 
 from felixo_notion_mcp.api.cli import notion_tasks as cli
 
 ORIGEM = "3ab91f95-497e-8190-9d77-fba045d775a8"
 DESTINO = "3ab91f95-497e-817b-97fd-c8f79374e7d9"
-
-precisa_do_servico = pytest.mark.skipif(
-    importlib.util.find_spec("felixo_notion_mcp.services.copia_corpo") is None,
-    reason="notion-starter instalado ainda sem services.copia_corpo",
-)
 
 
 def _texto(conteudo: str) -> dict[str, Any]:
@@ -65,7 +56,6 @@ def _executar(args: list[str], cliente: Any) -> tuple[int, Any]:
     return cli.executar(args, tasklist_factory=lambda: None, client_factory=lambda: cliente)
 
 
-@precisa_do_servico
 def test_copia_e_lista_o_que_ficou_de_fora():
     cliente = ClienteCopia()
 
@@ -81,7 +71,6 @@ def test_copia_e_lista_o_que_ficou_de_fora():
     assert "plain_text" not in gravados[0]["paragraph"]["rich_text"][0]
 
 
-@precisa_do_servico
 def test_so_se_vazio_nao_escreve_em_destino_com_conteudo():
     cliente = ClienteCopia(destino=[{"id": "x", "type": "paragraph", "paragraph": {}}])
 
@@ -92,7 +81,6 @@ def test_so_se_vazio_nao_escreve_em_destino_com_conteudo():
     assert cliente.anexos == []
 
 
-@precisa_do_servico
 def test_dry_run_humano_resume_sem_escrever():
     cliente = ClienteCopia()
 
@@ -104,7 +92,6 @@ def test_dry_run_humano_resume_sem_escrever():
     assert cliente.anexos == []
 
 
-@precisa_do_servico
 def test_mesma_pagina_e_recusada_como_validacao():
     codigo, saida = _executar(["--json", "copiar-corpo", ORIGEM, ORIGEM], ClienteCopia())
 

@@ -258,7 +258,7 @@ def _abrir_terminal_dedicado(chave: str, titulo: str) -> tuple[bool, str]:
                 "CREATE_NEW_CONSOLE",
                 0x00000010,
             )
-            subprocess.Popen(comando, **kwargs)
+            subprocess.Popen(comando, **kwargs)  # utf8-exempt: não lê a saída
         elif sys.platform == "darwin":
             # O Terminal.app abre um shell novo, que não herda o PYTHONPATH deste processo.
             caminho_python = os.environ.get("PYTHONPATH", "")
@@ -266,7 +266,9 @@ def _abrir_terminal_dedicado(chave: str, titulo: str) -> tuple[bool, str]:
             comando_shell = f"cd {shlex.quote(str(RAIZ))} && {prefixo_env}{shlex.join(comando)}"
             comando_apple = comando_shell.replace("\\", "\\\\").replace('"', '\\"')
             script = f'tell application "Terminal" to do script "{comando_apple}"'
-            subprocess.Popen(["osascript", "-e", script], **kwargs)
+            subprocess.Popen(  # utf8-exempt: não lê a saída
+                ["osascript", "-e", script], **kwargs
+            )
         else:
             comando_terminal = _comando_terminal_linux(comando, titulo)
             if comando_terminal is None:
@@ -276,7 +278,7 @@ def _abrir_terminal_dedicado(chave: str, titulo: str) -> tuple[bool, str]:
                     "Configure a variável TERMINAL ou instale Konsole, GNOME Terminal, "
                     "Kitty, Alacritty, XTerm ou equivalente.",
                 )
-            subprocess.Popen(comando_terminal, **kwargs)
+            subprocess.Popen(comando_terminal, **kwargs)  # utf8-exempt: não lê a saída
     except OSError as exc:
         return False, f"Não foi possível abrir o terminal dedicado: {exc}"
 

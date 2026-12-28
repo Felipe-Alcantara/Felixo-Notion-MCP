@@ -2307,3 +2307,19 @@ usa o mesmo `sys.executable` com um caminho de arquivo (`api/launcher.py`) e dev
 motivo; não foi testado.
 
 **Junto.** `sqlparse` 0.6.1 no lock (CVE-2026-112307), que deixava a CI vermelha.
+
+## [2026-12-28] Suíte hermética: a guarda do `.env` chega aos subprocessos (fecha a pendência da etapa 1)
+
+**Contexto.** O `conftest.py` trocava `carregar_env_file` por uma versão que pulava o `.env` do checkout
+(`e3e9b53`). A troca só valia no processo do pytest: um filho aberto por um teste lia o `.env` real. Além disso,
+os testes do `doctor` conectavam em `api.notion.com`, sondavam as portas 8000 e 5173 e liam os perfis da máquina,
+e a coleta quebrava sem o extra `app`.
+
+**Decisão.** `NOTION_SEM_ENV_FILE=1` faz `carregar_env_file` pular o `.env` da raiz; o `conftest.py` a liga e os
+filhos herdam. Substitui a troca da função, que evitava de propósito um interruptor em produção: sem ele não havia
+como alcançar os filhos. Caminho explícito diferente do padrão continua carregando, e sem a variável nada muda. O
+menu (`launcher`) lê o `.env` por conta própria e não olha a variável.
+
+**Medido** (run `52392506944`): com um `.env` ilegível no checkout, a suíte passa nos três sistemas com Python 3.11
+a 3.13; no Ubuntu com Python 3.13, sem rede e com só o extra `dev`, 2136 passam e 8 são pulados. As duas condições
+ficaram na CI.

@@ -8,7 +8,7 @@ configuração de verdade:
   para uma pasta temporária do pytest, que some no fim da execução.
 - ``notion_tasks`` e o servidor MCP chamam ``carregar_env_file()`` ao serem importados, e o
   checkout principal tem um ``.env`` com ``NOTION_TOKEN`` e ``NOTION_DATABASE_ID`` de verdade.
-  Isso acontece na coleta, antes de qualquer fixture existir.
+  Isso acontece na coleta, antes de qualquer fixture existir, e em cada processo filho.
 
 O ``conftest.py`` fecha os dois. Estes testes o prendem.
 """
@@ -16,6 +16,8 @@ O ``conftest.py`` fecha os dois. Estes testes o prendem.
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -85,16 +87,42 @@ def test_caminho_explicito_diferente_do_padrao_ainda_carrega(
     assert os.environ[SENTINELA] == "veio-do-arquivo"
 
 
-def test_os_carregadores_de_import_usam_a_versao_protegida():
-    """``notion_tasks`` e o servidor MCP carregam o ``.env`` ao serem importados (na coleta).
+@pytest.mark.parametrize(
+    ("com_guarda", "esperado"), [(True, "None"), (False, "veio-do-arquivo")]
+)
+def test_a_guarda_do_env_chega_aos_processos_filhos(tmp_path, com_guarda, esperado):
+    """A CLI carrega o ``.env`` ao ser importada; num filho, só o ambiente herdado a protege.
 
-    ``from ... import carregar_env_file`` congela a função que existia naquele instante, então
-    o ``conftest.py`` precisa instalar a proteção antes de qualquer teste ser importado.
+    Sem a guarda o arquivo é lido, como em produção: é o que prova que a sonda vê o vazamento.
     """
 
-    from felixo_notion_mcp.api.cli import notion_tasks
-    from felixo_notion_mcp.api.mcp import server
+    codigo = (
+        "import os, sys\n"
+        "from pathlib import Path\n"
+        "from felixo_notion_mcp.core import config\n"
+        "config.ENV_FILE = Path(sys.argv[1])\n"
+        "import felixo_notion_mcp.api.cli.notion_tasks\n"
+        f"print(os.environ.get({SENTINELA!r}))\n"
+    )
+    ambiente = {
+        **os.environ,
+        "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src"),
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUTF8": "1",
+    }
+    if not com_guarda:
+        del ambiente[config.ENV_SEM_ENV_FILE]
 
-    assert getattr(config.carregar_env_file, "ignora_env_do_checkout", False) is True
-    assert notion_tasks.carregar_env_file is config.carregar_env_file
-    assert server.carregar_env_file is config.carregar_env_file
+    resultado = subprocess.run(
+        [sys.executable, "-c", codigo, str(_escrever_env(tmp_path))],
+        cwd=tmp_path,
+        env=ambiente,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+        check=False,
+    )
+
+    assert resultado.returncode == 0, resultado.stderr
+    assert resultado.stdout.strip() == esperado

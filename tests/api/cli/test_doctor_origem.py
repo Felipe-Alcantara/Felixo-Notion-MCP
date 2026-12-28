@@ -8,12 +8,27 @@ frase: "estou rodando o checkout ou uma instalação?".
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 import felixo_notion_mcp
 from felixo_notion_mcp.api.cli import unificada
 from felixo_notion_mcp.api.cli.unificada import diagnosticar
+from felixo_notion_mcp.core.origem import PACOTE
+
+
+@pytest.fixture(autouse=True)
+def _sem_rede_nem_perfis_da_maquina(monkeypatch, tmp_path):
+    """O ``doctor`` conecta na API, sonda as portas do app e lê os perfis de quem o roda."""
+
+    monkeypatch.setattr(unificada.socket, "create_connection", lambda *a, **k: nullcontext())
+    monkeypatch.setattr(unificada, "_porta_disponivel", lambda porta: True)
+    # XDG no POSIX, APPDATA no Windows.
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setenv("APPDATA", str(tmp_path))
 
 
 def _check() -> dict:
@@ -43,9 +58,19 @@ def test_doctor_origem_ok_quando_o_pacote_esta_no_checkout():
     assert check["opcional"] is False
 
 
+def _fingir_spec(monkeypatch, spec: SimpleNamespace | None) -> None:
+    """Troca só a resposta sobre o nosso pacote; os outros checks usam o ``find_spec`` real."""
+
+    real = unificada.importlib.util.find_spec
+    monkeypatch.setattr(
+        unificada.importlib.util,
+        "find_spec",
+        lambda nome, *args: spec if nome == PACOTE else real(nome, *args),
+    )
+
+
 def _fingir_pacote(monkeypatch, pasta: Path) -> None:
-    spec = SimpleNamespace(origin=str(pasta / "__init__.py"))
-    monkeypatch.setattr(unificada.importlib.util, "find_spec", lambda nome: spec)
+    _fingir_spec(monkeypatch, SimpleNamespace(origin=str(pasta / "__init__.py")))
 
 
 def test_doctor_de_instalacao_nao_diz_checkout_editavel(monkeypatch, tmp_path):
@@ -92,7 +117,7 @@ def test_doctor_binario_nativo_nao_se_diz_checkout(monkeypatch, tmp_path):
 
 
 def test_doctor_erro_quando_o_pacote_nao_esta_instalado(monkeypatch):
-    monkeypatch.setattr(unificada.importlib.util, "find_spec", lambda nome: None)
+    _fingir_spec(monkeypatch, None)
 
     check = _check()
 

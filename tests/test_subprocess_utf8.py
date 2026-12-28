@@ -5,7 +5,8 @@ cp1252, enquanto os filhos Python (CLI, menu) e o ``git`` escrevem UTF-8: qualqu
 acento na saída vira ``UnicodeDecodeError`` e ``stdout`` chega ``None``. Este teste
 varre o AST de ``src/``, ``scripts/`` e ``tests/`` e reprova a chamada que pede texto
 sem ``encoding="utf-8"`` nem ``errors="replace"``, para o erro não voltar só no CI do
-Windows.
+Windows. Vale também para ``from subprocess import run``, para apelidos e para
+``**kwargs``, que pode trazer ``text=True`` sem que a varredura veja.
 """
 
 from __future__ import annotations
@@ -21,12 +22,32 @@ CHAMADAS = {"run", "Popen", "check_output", "check_call", "call"}
 MARCA_ISENCAO = "# utf8-exempt:"
 
 
-def _chamadas_de_subprocess(arvore: ast.AST):
+def _nomes_importados(arvore: ast.AST) -> tuple[set[str], set[str]]:
+    """Nomes que o arquivo dá ao módulo ``subprocess`` e às funções dele."""
+
+    modulos, funcoes = {"subprocess"}, set()
     for no in ast.walk(arvore):
-        if not isinstance(no, ast.Call) or not isinstance(no.func, ast.Attribute):
+        if isinstance(no, ast.Import):
+            modulos |= {a.asname for a in no.names if a.name == "subprocess" and a.asname}
+        elif isinstance(no, ast.ImportFrom) and no.module == "subprocess":
+            funcoes |= {a.asname or a.name for a in no.names if a.name in CHAMADAS}
+    return modulos, funcoes
+
+
+def _chamadas_de_subprocess(arvore: ast.AST):
+    modulos, funcoes = _nomes_importados(arvore)
+    for no in ast.walk(arvore):
+        if not isinstance(no, ast.Call):
             continue
-        dono = no.func.value
-        if no.func.attr in CHAMADAS and isinstance(dono, ast.Name) and dono.id == "subprocess":
+        funcao = no.func
+        if isinstance(funcao, ast.Name) and funcao.id in funcoes:
+            yield no
+        elif (
+            isinstance(funcao, ast.Attribute)
+            and funcao.attr in CHAMADAS
+            and isinstance(funcao.value, ast.Name)
+            and funcao.value.id in modulos
+        ):
             yield no
 
 
@@ -34,7 +55,8 @@ def _pede_texto(chamada: ast.Call) -> bool:
     for palavra in chamada.keywords:
         if palavra.arg in {"text", "universal_newlines"}:
             return not (isinstance(palavra.value, ast.Constant) and palavra.value.value is False)
-    return False
+    # ``**kwargs`` aparece com ``arg`` vazio.
+    return any(palavra.arg is None for palavra in chamada.keywords)
 
 
 def _decodificacao_segura(chamada: ast.Call) -> bool:
@@ -89,6 +111,18 @@ def test_o_guarda_reconhece_chamadas_seguras_e_inseguras():
 
     ruim, _ = _analisar("import subprocess\nsubprocess.run(['x'], text=True)\n")
     assert _pede_texto(ruim) and not _decodificacao_segura(ruim)
+
+    for escondido in (
+        "from subprocess import run\nrun(['x'], text=True)\n",
+        "from subprocess import check_output as saida\nsaida(['x'], text=True)\n",
+        "import subprocess as sp\nsp.run(['x'], text=True)\n",
+        "import subprocess\nsubprocess.run(['x'], **opcoes)\n",
+    ):
+        chamada, _ = _analisar(escondido)
+        assert _pede_texto(chamada) and not _decodificacao_segura(chamada), escondido
+
+    binario, _ = _analisar("import subprocess\nsubprocess.run(['x'], text=False)\n")
+    assert not _pede_texto(binario)
 
     for seguro in (
         "subprocess.run(['x'], text=True, encoding='utf-8')",
