@@ -16,6 +16,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from felixo_notion_mcp.core.instalacao import raiz_e_checkout
+
 PACOTE = "felixo_notion_mcp"
 
 
@@ -37,14 +39,6 @@ class OrigemDoPacote:
         return str(self.pasta)
 
 
-def _tem_pyproject_dois_niveis_acima(pasta: Path) -> bool:
-    """``<checkout>/src/felixo_notion_mcp`` tem o ``pyproject.toml`` em ``<checkout>``."""
-
-    if len(pasta.parents) < 2:
-        return False
-    return (pasta.parents[1] / "pyproject.toml").is_file()
-
-
 def origem_do_pacote() -> OrigemDoPacote | None:
     """Localiza o pacote sem importá-lo; ``None`` quando o Python não o enxerga."""
 
@@ -61,6 +55,9 @@ def origem_do_pacote() -> OrigemDoPacote | None:
     binario = bool(getattr(sys, "frozen", False))
     return OrigemDoPacote(
         pasta=pasta,
-        checkout_editavel=not binario and _tem_pyproject_dois_niveis_acima(pasta),
+        # ``<checkout>/src/felixo_notion_mcp``: a raiz fica dois níveis acima, se houver.
+        checkout_editavel=(
+            not binario and len(pasta.parents) > 1 and raiz_e_checkout(pasta.parents[1])
+        ),
         binario_nativo=binario,
     )

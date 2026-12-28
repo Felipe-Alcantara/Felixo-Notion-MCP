@@ -174,6 +174,7 @@ def _simular_ambiente(monkeypatch, *, ambiente, tmp_path, checkout):
     raiz.mkdir()
     if checkout:
         (raiz / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+        (raiz / "src" / "felixo_notion_mcp").mkdir(parents=True)
     monkeypatch.setattr(config, "REPO_RAIZ", raiz)
     return dados["gerenciador"]
 

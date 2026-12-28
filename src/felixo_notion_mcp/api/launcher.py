@@ -38,17 +38,12 @@ from felixo_notion_mcp.core.constants import PYTHON_MINIMO
 from felixo_notion_mcp.core.instalacao import instrucao_de_instalacao, raiz_e_checkout
 from felixo_notion_mcp.core.origem import origem_do_pacote
 
-#: O mesmo predicado do ``update`` da CLI (``core.instalacao``); o nome antigo fica para os
-#: testes e para quem já o chamava.
-_raiz_e_checkout = raiz_e_checkout
-
-
 #: Raiz do checkout. É a mesma de ``core.config`` (que também decide a raiz do binário
 #: nativo, sempre dentro de ``_MEIPASS``); o launcher não repete essa conta.
 RAIZ = REPO_RAIZ
-#: Sem o ``pyproject.toml`` na raiz (wheel, pipx, binário) é instalação: não há ``.venv``
-#: do projeto, ``front/`` nem ``pip install -e`` a fazer.
-MODO_CHECKOUT = _raiz_e_checkout(RAIZ)
+#: Fora do checkout (wheel, pipx, binário) é instalação: não há ``.venv`` do projeto,
+#: ``front/`` nem ``pip install -e`` a fazer.
+MODO_CHECKOUT = raiz_e_checkout(RAIZ)
 #: Pasta que contém o pacote ``felixo_notion_mcp`` (``src/`` no checkout).
 PASTA_DO_PACOTE = Path(__file__).resolve().parents[2]
 #: Borda HTTP: ``manage.py``, ``templates``, ``static`` (e o bundle da SPA em ``static/frontend``).

@@ -816,12 +816,6 @@ def test_caminhos_do_app_apontam_para_o_que_existe():
     assert (start_app.FRONT / "package.json").is_file()
 
 
-def test_so_ha_checkout_com_pyproject_na_raiz(tmp_path):
-    assert start_app._raiz_e_checkout(tmp_path) is False
-    (tmp_path / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
-    assert start_app._raiz_e_checkout(tmp_path) is True
-
-
 def test_fora_do_checkout_nao_reusa_venv_nem_pip_editavel(monkeypatch, tmp_path):
     venv = tmp_path / ".venv" / "bin"
     venv.mkdir(parents=True)

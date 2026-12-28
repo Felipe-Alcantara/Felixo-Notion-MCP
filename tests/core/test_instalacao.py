@@ -16,10 +16,15 @@ INSTALA_PELO_NOME = re.compile(
 )
 
 
-def test_so_e_checkout_a_raiz_com_pyproject(tmp_path):
+def test_so_e_checkout_a_raiz_com_pyproject_e_o_codigo_em_src(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
     assert raiz_e_checkout(tmp_path) is False
-    (tmp_path / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+    pyproject.write_text("[project]\n", encoding="utf-8")
+    assert raiz_e_checkout(tmp_path) is False
+    (tmp_path / "src" / "felixo_notion_mcp").mkdir(parents=True)
     assert raiz_e_checkout(tmp_path) is True
+    pyproject.unlink()
+    assert raiz_e_checkout(tmp_path) is False
 
 
 def test_atualizacao_no_checkout_manda_git_pull_e_uv_sync():
