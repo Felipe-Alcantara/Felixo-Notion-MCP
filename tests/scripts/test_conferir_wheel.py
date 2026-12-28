@@ -2,6 +2,7 @@ import zipfile
 
 from scripts.empacotamento.conferir_wheel import (
     ARQUIVOS_OBRIGATORIOS,
+    INDEX_SEM_ASSETS,
     faltando_no_wheel,
     main,
 )
@@ -14,23 +15,12 @@ def test_aponta_arquivos_de_dados_ausentes(tmp_path):
     assert faltando_no_wheel(whl) == list(ARQUIVOS_OBRIGATORIOS)
 
 
-def test_wheel_completo_nao_falta_nada(tmp_path):
-    whl = tmp_path / "x.whl"
-    with zipfile.ZipFile(whl, "w") as z:
-        for nome in ARQUIVOS_OBRIGATORIOS:
-            z.writestr(nome, "")
-    assert faltando_no_wheel(whl) == []
-
-
-def _wheel(caminho, nomes):
-    with zipfile.ZipFile(caminho, "w") as z:
-        for nome in nomes:
-            z.writestr(nome, "")
-    return caminho
+def _wheel_completo(caminho, sem=()):
+    return _wheel_com_spa(caminho, INDEX_COM_ASSETS, [ASSET_JS, ASSET_CSS], sem=sem)
 
 
 def test_cli_sai_com_1_e_lista_o_que_falta(tmp_path, capsys):
-    whl = _wheel(tmp_path / "x.whl", ARQUIVOS_OBRIGATORIOS[:-1])
+    whl = _wheel_completo(tmp_path / "x.whl", sem=ARQUIVOS_OBRIGATORIOS[-1:])
     assert main([str(whl)]) == 1
     erro = capsys.readouterr().err
     assert ARQUIVOS_OBRIGATORIOS[-1] in erro
@@ -38,13 +28,13 @@ def test_cli_sai_com_1_e_lista_o_que_falta(tmp_path, capsys):
 
 
 def test_cli_sai_com_0_quando_o_wheel_esta_completo(tmp_path, capsys):
-    whl = _wheel(tmp_path / "x.whl", ARQUIVOS_OBRIGATORIOS)
+    whl = _wheel_completo(tmp_path / "x.whl")
     assert main([str(whl)]) == 0
     assert "ok" in capsys.readouterr().out
 
 
 def test_cli_expande_curinga_que_o_shell_nao_expandiu(tmp_path):
-    _wheel(tmp_path / "x-0.1-py3-none-any.whl", ARQUIVOS_OBRIGATORIOS)
+    _wheel_completo(tmp_path / "x-0.1-py3-none-any.whl")
     assert main([str(tmp_path / "*.whl")]) == 0
 
 
@@ -135,3 +125,34 @@ def test_cli_lista_o_asset_da_spa_que_falta(tmp_path, capsys):
     whl = _wheel_com_spa(tmp_path / "x.whl", INDEX_COM_ASSETS, [ASSET_CSS])
     assert main([str(whl)]) == 1
     assert ASSET_JS in capsys.readouterr().err
+
+
+def test_index_que_nao_cita_nenhum_asset_reprova(tmp_path):
+    """Com outro `base` no Vite o index.html cita caminhos que o Django não serve."""
+    html = INDEX_COM_ASSETS.replace("/static/frontend/", "/outro/")
+    whl = _wheel_com_spa(tmp_path / "x.whl", html, [ASSET_JS, ASSET_CSS])
+    assert faltando_no_wheel(whl) == [INDEX_SEM_ASSETS]
+
+
+def test_chunk_de_import_dinamico_e_sua_pre_carga_sao_conferidos(tmp_path):
+    whl = _wheel_com_spa(tmp_path / "x.whl", INDEX_COM_ASSETS, [ASSET_CSS])
+    with zipfile.ZipFile(whl, "a") as z:
+        z.writestr(
+            ASSET_JS,
+            'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/tela-C.js",'
+            '"assets/tela-D.css"])))=>i.map(i=>d[i]);'
+            'import{a}from"./comum-E.js";p(()=>import(`./tela-C.js`),__vite__mapDeps([0,1]));'
+            'x("import(\'./MeuComponente\')")',
+        )
+        z.writestr(RAIZ_SPA + "assets/comum-E.js", "")
+    assert faltando_no_wheel(whl) == [
+        RAIZ_SPA + "assets/tela-C.js",
+        RAIZ_SPA + "assets/tela-D.css",
+    ]
+
+
+def test_cli_recusa_diretorio_e_sdist_sem_traceback(tmp_path, capsys):
+    sdist = tmp_path / "x-0.1.tar.gz"
+    sdist.write_bytes(b"\x1f\x8b nao e zip")
+    assert main([str(tmp_path), str(sdist)]) == 1
+    assert capsys.readouterr().err.count("não é um wheel") == 2
