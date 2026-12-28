@@ -2433,3 +2433,18 @@ e seguir no Ubuntu 24.04: o `uv` poderia escolher rodas mais novas e o PyInstall
 **Limitações.** (a) Os binários publicados continuam com o defeito até uma Release nova. O `native-release.yml` do
 `notion-tasks-cli`, que os constrói, não mudou: a Release-ponte `v0.5.1` sairia com a mesma glibc 2.38 se ele não
 receber o mesmo contêiner. (b) Só x64; não há alvo Linux ARM. Alpine (musl) continua fora.
+
+## [2026-12-28] `criar --arquivo`: cada linha pode trazer o corpo em Markdown
+
+**Contexto.** A criação individual já aceitava `--conteudo`. No lote, `conteudo` no JSON era ignorado sem aviso, e no
+CSV virava uma propriedade inexistente. O `importar-tarefas` grava corpos, mas pede uma pasta de rascunhos com relações.
+
+**Decisão.** `conteudo` é um campo da linha, no JSON e no CSV, escrito depois das propriedades pela mesma função da
+criação individual. No `--dry-run`, `conteudo_planejado` diz quais linhas terão corpo. Se uma linha com corpo falha
+depois de criada, ela fica `pendente`, com o código `criacao_incompleta` e o conselho de completá-la pelo ID: o erro
+cru dizia "repita o comando", e repetir o lote duplicaria as linhas.
+
+**Limitações.** (a) No CSV de criação, `conteudo` (sem acento, em qualquer caixa) passa a ser reservado: um database com
+uma coluna de mesmo nome precisa do JSON, em `propriedades`. `Conteúdo`, com acento, e o CSV do `editar-linha` não
+mudam. (b) Rodar o mesmo arquivo duas vezes continua criando as linhas duas vezes; quem precisa pular títulos
+existentes usa o `importar-tarefas`. (c) O corpo vem no próprio arquivo: não há `arquivo_md` por linha.
