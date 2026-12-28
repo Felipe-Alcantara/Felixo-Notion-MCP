@@ -38,6 +38,7 @@ jobs:
           - debian:12
           - fedora:42
           - rockylinux:9-minimal
+          - rockylinux:8-minimal
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
