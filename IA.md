@@ -2418,16 +2418,17 @@ nos três sistemas. O smoke do binário também roda o `doctor` em texto, e o pa
 RHEL 9. A culpa era do Python do `setup-python`, compilado naquele Ubuntu, e das bibliotecas do sistema que vêm junto.
 
 **Decisão.** No Linux, `validar-atualizacao-nativa.yml` constrói dentro do contêiner `manylinux_2_28`, com o `uv` do
-runner e o Python que ele baixa. A 2.28 (RHEL 8) é o piso mais baixo sem trocar dependência: a roda do `cryptography`
-no lock já a exige. Descartado só trocar o Python e seguir no Ubuntu 24.04: o `uv` poderia escolher rodas mais novas
-e o PyInstaller copiaria bibliotecas daquele sistema.
+runner e o Python que ele baixa. A 2.28 (RHEL 8) cobre os três sistemas com folga. A imagem oficial abaixo dela
+(`manylinux2014`, glibc 2.17) não serve: o Pillow do lock só tem roda a partir da 2.27. Descartado só trocar o Python
+e seguir no Ubuntu 24.04: o `uv` poderia escolher rodas mais novas e o PyInstaller copiaria bibliotecas daquele sistema.
 
 **Medido** (runs `52408651649` e, em ramo descartável, `52409284389` e `52410013623`):
 
 - O binário passa em Rocky 8 e 9, Ubuntu 22.04 e Debian 12, sem Python e sem rede, e no smoke com o servidor MCP e no
   ciclo de auto-update em Ubuntu 24.04. Das 65 bibliotecas embutidas, a que mais exige pede a 2.28.
 - Ganho junto: o atualizador agora valida o HTTPS em Rocky 8, Rocky 9 e Fedora 42. A `v0.5.0` publicada falha no
-  Fedora com `CERTIFICATE_VERIFY_FAILED`, porque o OpenSSL do Ubuntu procura os certificados em `/usr/lib/ssl`.
+  Fedora com `CERTIFICATE_VERIFY_FAILED`; a causa provável é o OpenSSL do Ubuntu, que procura os certificados em
+  `/usr/lib/ssl`, pasta que o Fedora não tem.
 
 **Limitações.** (a) Os binários publicados continuam com o defeito até uma Release nova. O `native-release.yml` do
 `notion-tasks-cli`, que os constrói, não mudou: a Release-ponte `v0.5.1` sairia com a mesma glibc 2.38 se ele não
