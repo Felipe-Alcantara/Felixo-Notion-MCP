@@ -7,7 +7,7 @@ name: Validar auto-update e rollback dos binários
 #   1. as Releases publicadas (v0.4.1 -> a mais nova), que ainda não trazem a correção do
 #      relançamento do comando original: essa falha é registrada, não reprova;
 #   2. um binário construído deste checkout (v0.4.9 -> a mais nova), em que o comando original
-#      TEM de concluir depois do update.
+#      TEM de concluir depois do update. Antes disso ele passa pelo smoke (smoke_native.py).
 # Os binários publicados não são assinados: este workflow não valida Authenticode nem
 # notarização, e o runner traz Python (o PATH do binário é que fica sem ele). Só lê Releases.
 
@@ -74,6 +74,14 @@ jobs:
         run: >-
           uv run python -m scripts.empacotamento.build_native
           --target ${{ matrix.alvo }} --version v0.4.9 --output dist/native
+      - name: Smoke do binário deste checkout (inclui o servidor MCP por stdio)
+        if: ${{ !cancelled() && inputs.construir }}
+        # No Windows o smoke confere o MCP e depois ainda para no doctor, que não escreve UTF-8
+        # com a saída capturada. Tirar o continue-on-error quando isso for corrigido.
+        continue-on-error: ${{ matrix.alvo == 'windows-x64' }}
+        run: >-
+          uv run python -m scripts.empacotamento.smoke_native
+          --executable "dist/native/${{ matrix.asset }}" --version v0.4.9
       - name: Build deste checkout (v0.4.9 para a mais nova)
         if: ${{ !cancelled() && inputs.construir }}
         env:

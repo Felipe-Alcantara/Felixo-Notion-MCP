@@ -2241,3 +2241,25 @@ muda onde o npm e o Python procuram.
 dois é verdade, e o texto foi corrigido.
 
 **Limitações.** Quem tem a versão publicada no PyPI (0.5.0) continua com o comportamento antigo até a próxima.
+
+## [2026-12-28] `mcp start` funciona no binário nativo (fecha a pendência de 2026-10-07)
+
+**Contexto.** `_iniciar_mcp` abria um filho com `sys.executable -m felixo_notion_mcp.api.mcp.server`. No onefile
+do PyInstaller, `sys.executable` é o próprio binário, que não entende `-m`. A etapa 4 depende disto: o AI Core
+embute o binário e inicia o MCP por ele.
+
+**Decisão.** O servidor roda no mesmo processo em **qualquer** instalação, não só no binário: um caminho só, que o
+teste de contrato por stdio cobre nos três sistemas. O motivo antigo do processo separado (dois pacotes `core`
+homônimos) acabou com o pacote único. Descartado um desvio só para o binário: a CI comum não o exercitaria.
+
+**Medido** (run `52387490037`, binários construídos do checkout): `initialize` e `tools/list` respondem com 30
+ferramentas em Linux x64, macOS 15 Intel e Apple Silicon e Windows Server 2025.
+
+**Limitações.** (a) No Windows o smoke ainda para no `doctor` (saída fora de UTF-8, task própria); por isso o passo do
+workflow tem `continue-on-error` só lá. (b) O ciclo de auto-update do mesmo run reprovou em Linux e macOS ARM com
+"rede lenta" na consulta ao GitHub, também com as Releases publicadas, que não têm esta mudança; passou no macOS
+Intel e no Windows 2025. (c) O runner `macos-14` não existe mais no GitHub: o job dele é cancelado. (d) `app start`
+usa o mesmo `sys.executable` com um caminho de arquivo (`api/launcher.py`) e deve falhar no binário pelo mesmo
+motivo; não foi testado.
+
+**Junto.** `sqlparse` 0.6.1 no lock (CVE-2026-112307), que deixava a CI vermelha.
