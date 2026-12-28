@@ -77,10 +77,29 @@ def test_modulo_sob_demanda_que_nao_acha_nada_falha(monkeypatch):
         smoke_native.conferir_modulo_sob_demanda(Path("binario"))
 
 
-def test_main_roda_os_comandos_basicos_e_as_duas_conferencias(monkeypatch, tmp_path, capsys):
+def test_servidor_mcp_responde_pelo_mcp_start(capsys):
+    """Conversa real por stdio, com o Python no lugar do binário."""
+
+    pytest.importorskip("mcp")
+    comando = [sys.executable, "-m", "felixo_notion_mcp.api.cli.unificada"]
+
+    smoke_native.conferir_servidor_mcp(comando)
+
+    assert "Servidor MCP respondeu" in capsys.readouterr().out
+
+
+def test_servidor_mcp_que_morre_falha_com_o_log_e_roda_isolado():
+    codigo = "import os, sys; sys.exit('no-update=' + os.environ['NOTION_AUTOMACOES_NO_UPDATE'])"
+
+    with pytest.raises(RuntimeError, match="no-update=1"):
+        smoke_native.conferir_servidor_mcp([sys.executable, "-c", codigo])
+
+
+def test_main_roda_os_comandos_basicos_e_as_conferencias(monkeypatch, tmp_path, capsys):
     executavel = tmp_path / "notion-automacoes-linux-x64"
     executavel.write_bytes(b"binario")
     comandos = []
+    servidores = []
 
     def falso_executar(_, *argumentos):
         comandos.append(argumentos)
@@ -95,9 +114,11 @@ def test_main_roda_os_comandos_basicos_e_as_duas_conferencias(monkeypatch, tmp_p
         return ""
 
     monkeypatch.setattr(smoke_native, "executar", falso_executar)
+    monkeypatch.setattr(smoke_native, "conferir_servidor_mcp", servidores.append)
 
     assert smoke_native.main(["--executable", str(executavel), "--version", "v0.6.0"]) == 0
 
+    assert servidores == [[str(executavel.resolve())]]
     assert ("--help",) in comandos
     assert ("tasks", "--help") in comandos
     assert ("--json", "doctor") in comandos
@@ -164,6 +185,7 @@ def execucoes(monkeypatch, tmp_path):
     monkeypatch.setenv("PATH_DO_CHAMADOR", "preservado")
     dubles = _Execucoes()
     monkeypatch.setattr(smoke_native.subprocess, "run", dubles)
+    monkeypatch.setattr(smoke_native, "conferir_servidor_mcp", lambda comando: None)
     dubles.temporaria = temporaria
     dubles.pasta_real = tmp_path / "pasta-real-do-usuario"
     return dubles

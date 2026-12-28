@@ -74,7 +74,7 @@ FERRAMENTAS_ESPERADAS = {
 class _ServidorStdio:
     """Processo do servidor MCP com leitura de respostas por linha e prazo."""
 
-    def __init__(self) -> None:
+    def __init__(self, argumentos: list[str]) -> None:
         env = dict(os.environ)
         env.pop("NOTION_TOKEN", None)
         env.pop("NOTION_DATABASE_ID", None)
@@ -88,7 +88,7 @@ class _ServidorStdio:
         # e trava o processo filho no meio da conversa.
         self._log = tempfile.TemporaryFile()
         self._processo = subprocess.Popen(
-            [sys.executable, "-m", "felixo_notion_mcp.api.mcp.server"],
+            [sys.executable, "-m", *argumentos],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=self._log,
@@ -136,11 +136,19 @@ class _ServidorStdio:
             self._log.close()
 
 
-@pytest.fixture(scope="module")
-def conversa() -> dict[str, Any]:
-    """Faz o handshake e lista as ferramentas uma vez para todos os testes."""
+@pytest.fixture(
+    scope="module",
+    params=[
+        ["felixo_notion_mcp.api.mcp.server"],
+        # O caminho do binário nativo e do executável instalado.
+        ["felixo_notion_mcp.api.cli.unificada", "mcp", "start"],
+    ],
+    ids=["modulo", "mcp-start"],
+)
+def conversa(request) -> dict[str, Any]:
+    """Faz o handshake e lista as ferramentas uma vez por entrada para todos os testes."""
 
-    servidor = _ServidorStdio()
+    servidor = _ServidorStdio(request.param)
     try:
         servidor.enviar(
             {

@@ -15,7 +15,6 @@ import json
 import os
 import shutil
 import socket
-import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -436,27 +435,23 @@ def _iniciar_app(args: argparse.Namespace) -> int:
 
 
 def _iniciar_mcp(args: argparse.Namespace) -> int:
-    """Inicia o servidor MCP empacotado sem passar pelo menu interativo."""
+    """Inicia o servidor MCP empacotado sem passar pelo menu interativo.
+
+    Roda neste mesmo processo: no binário nativo ``sys.executable`` é o próprio binário, que
+    não entende ``-m``.
+    """
 
     _aplicar_perfil(args.perfil)
-    if not _importavel("felixo_notion_mcp.api.mcp.server"):
+    try:
+        # Só agora: ao ser importado, o módulo completa o ambiente com o ``.env``, e o perfil
+        # aplicado acima tem de chegar antes.
+        servidor = importlib.import_module("felixo_notion_mcp.api.mcp.server")
+    except ModuleNotFoundError as exc:
         raise RuntimeError(
             f"O servidor MCP não está instalado (extra app). {instrucao_de_instalacao('app')}"
-        )
-    # Processo separado, como sempre foi: o servidor MCP é dono do stdin/stdout (transporte
-    # stdio) e herda o ambiente com o perfil já aplicado. Isolar dois pacotes ``core``
-    # homônimos (CLI e app) era outro motivo, que o pacote único tornou obsoleto.
-    return int(
-        subprocess.call(
-            [
-                sys.executable,
-                "-m",
-                "felixo_notion_mcp.api.mcp.server",
-                "--transport",
-                args.transport,
-            ]
-        )
-    )
+        ) from exc
+    servidor.main(["--transport", args.transport])
+    return 0
 
 
 def _imprimir_atualizacao_nativa(dados: dict[str, Any]) -> None:

@@ -72,14 +72,16 @@ jobs:
       - run: uv export --frozen --all-extras --no-emit-project --no-hashes -o requisitos-auditoria.txt
       # O pip-audit avalia os marcadores do lock com o Python que o executa. Três passos, para
       # cobrir o lock inteiro: 3.13/Linux, 3.11/Linux e os pins que só existem em Windows/macOS.
+      # CVE-2026-137940 (Pillow até 13.0.0, ainda sem versão corrigida): divisão inteira no ImageMath,
+      # que o projeto não usa. Tirar a exceção quando sair o Pillow corrigido.
       - name: pip-audit (Python 3.13, Linux)
-        run: uvx pip-audit -r requisitos-auditoria.txt
+        run: uvx pip-audit --ignore-vuln CVE-2026-137940 -r requisitos-auditoria.txt
       # --disable-pip --no-deps: o lock já é a resolução, e o venv de resolução do pip-audit
       # falhou (ensurepip) com o Python gerenciado pelo uv nos testes locais. O 3.11 é o menor
       # Python suportado (o 3.10 saiu em 2026-10-21); aqui entra o django 5.2, que o 3.13 não
       # instala.
       - name: pip-audit (Python 3.11, Linux)
-        run: uvx --python 3.11 pip-audit --disable-pip --no-deps -r requisitos-auditoria.txt
+        run: uvx --python 3.11 pip-audit --ignore-vuln CVE-2026-137940 --disable-pip --no-deps -r requisitos-auditoria.txt
       # `uv export` não tem opção de plataforma. Os pins com marcador sys_platform (pywin32,
       # pywin32-ctypes, pefile, colorama, tzdata, macholib...) saem do mesmo arquivo, sem o
       # marcador, e são auditados por nome e versão.

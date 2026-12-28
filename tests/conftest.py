@@ -84,5 +84,10 @@ def perfis_isolados(tmp_path, monkeypatch):
     # some no fim da execução. É o único consumidor de endereço legado (`ARQUIVO_LEGADO` só
     # compõe esta tupla no import). Os testes da migração põem os seus em `tmp_path`.
     monkeypatch.setattr(workspaces, "ARQUIVOS_LEGADOS", ())
-    for variavel in (workspaces.ENV_TOKEN, workspaces.ENV_DATABASE, workspaces.ENV_PERFIL):
+    for variavel in (
+        workspaces.ENV_TOKEN,
+        workspaces.ENV_DATABASE,
+        workspaces.ENV_PERFIL,
+        workspaces.ENV_SEM_PERFIL,
+    ):
         monkeypatch.delenv(variavel, raising=False)

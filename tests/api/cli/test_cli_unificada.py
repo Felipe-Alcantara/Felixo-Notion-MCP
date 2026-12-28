@@ -7,6 +7,7 @@ import io
 import json
 import re
 import socket
+import subprocess
 
 import pytest
 
@@ -183,7 +184,7 @@ def _proibir_execucao(monkeypatch):
         raise AssertionError(f"update não pode executar nada: {args}")
 
     for nome in ("call", "run", "Popen", "check_call", "check_output"):
-        monkeypatch.setattr(unificada.subprocess, nome, executou)
+        monkeypatch.setattr(subprocess, nome, executou)
 
 
 @pytest.mark.parametrize("subcomando", ["update", "atualizar"])
@@ -435,19 +436,23 @@ def test_update_texto_do_binario_imprime_o_resultado_nativo(
         assert trecho in saida
 
 
-def test_app_sem_extra_dá_instrução_de_instalação(monkeypatch, capsys):
-    """Sem o extra opcional, app start falha com uma ação reparável."""
+@pytest.mark.parametrize(
+    ("comando", "modulo"),
+    [("app", "felixo_notion_mcp.api.launcher"), ("mcp", "felixo_notion_mcp.api.mcp.server")],
+)
+def test_sem_extra_dá_instrução_de_instalação(monkeypatch, capsys, comando, modulo):
+    """Sem o extra opcional, app start e mcp start falham com uma ação reparável."""
 
     real_import = unificada.importlib.import_module
 
     def importar(nome):
-        if nome == "felixo_notion_mcp.api.launcher":
-            raise ModuleNotFoundError("felixo_notion_mcp.api.launcher")
+        if nome == modulo:
+            raise ModuleNotFoundError(modulo)
         return real_import(nome)
 
     monkeypatch.setattr(unificada.importlib, "import_module", importar)
 
-    codigo = unificada.main(["app", "start"])
+    codigo = unificada.main([comando, "start"])
 
     assert codigo == 2
     saida = capsys.readouterr().out
@@ -460,28 +465,17 @@ def test_app_sem_extra_dá_instrução_de_instalação(monkeypatch, capsys):
     assert "felixo-notion-mcp[" not in saida
 
 
-def test_mcp_isola_o_servidor_em_processo_separado(monkeypatch):
-    """O pacote app não pode reutilizar o ``core`` já carregado pela CLI."""
+def test_mcp_start_roda_o_servidor_neste_processo_com_o_perfil_ja_aplicado(monkeypatch):
+    """No binário nativo não há ``sys.executable -m``: abrir um filho relançaria a própria CLI."""
 
-    chamadas = []
-    monkeypatch.setattr(
-        unificada,
-        "_importavel",
-        lambda nome: nome == "felixo_notion_mcp.api.mcp.server",
-    )
-    monkeypatch.setattr(
-        unificada.subprocess,
-        "call",
-        lambda comando: chamadas.append(comando) or 0,
-    )
+    pytest.importorskip("mcp")
+    from felixo_notion_mcp.api.mcp import server
 
-    assert unificada.main(["mcp", "start", "--transport", "streamable-http"]) == 0
-    assert chamadas == [
-        [
-            unificada.sys.executable,
-            "-m",
-            "felixo_notion_mcp.api.mcp.server",
-            "--transport",
-            "streamable-http",
-        ]
-    ]
+    passos = []
+    _proibir_execucao(monkeypatch)
+    monkeypatch.setattr(unificada, "_aplicar_perfil", lambda alias: passos.append(alias))
+    monkeypatch.setattr(server, "main", passos.append)
+
+    argumentos = ["--perfil", "casa", "mcp", "start", "--transport", "streamable-http"]
+    assert unificada.main(argumentos) == 0
+    assert passos == ["casa", ["--transport", "streamable-http"]]
