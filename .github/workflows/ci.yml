@@ -7,6 +7,10 @@ on:
 # (npm ci, uv sync) rodam código de terceiros.
 permissions:
   contents: read
+# Um push novo no PR cancela a execução anterior; no main cada commit termina a sua.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   python:
     timeout-minutes: 30
@@ -21,13 +25,18 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m pip install uv==0.12.13
+      # Instala o uv e guarda os pacotes baixados; a chave do cache muda com o uv.lock.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.13"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
       - run: uv sync --locked --all-extras --python ${{ matrix.python-version }}
       - run: uv run ruff check .
       # .env ilegível no checkout: o teste (ou o processo filho dele) que o ler quebra aqui.
@@ -48,10 +57,10 @@ jobs:
       run:
         working-directory: front
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: npm
@@ -65,15 +74,17 @@ jobs:
     needs: front
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
+          cache: npm
+          cache-dependency-path: front/package-lock.json
       - run: python -m pip install uv==0.12.13
       - run: cd front && npm ci && npm run build
       - run: uv build
@@ -84,13 +95,13 @@ jobs:
       # CVE-2026-137940 (Pillow até 13.0.0, ainda sem versão corrigida): divisão inteira no ImageMath,
       # que o projeto não usa. Tirar a exceção quando sair o Pillow corrigido.
       - name: pip-audit (Python 3.13, Linux)
-        run: uvx pip-audit --ignore-vuln CVE-2026-137940 -r requisitos-auditoria.txt
+        run: uvx pip-audit@2.10.1 --ignore-vuln CVE-2026-137940 -r requisitos-auditoria.txt
       # --disable-pip --no-deps: o lock já é a resolução, e o venv de resolução do pip-audit
       # falhou (ensurepip) com o Python gerenciado pelo uv nos testes locais. O 3.11 é o menor
       # Python suportado (o 3.10 saiu em 2026-10-21); aqui entra o django 5.2, que o 3.13 não
       # instala.
       - name: pip-audit (Python 3.11, Linux)
-        run: uvx --python 3.11 pip-audit --ignore-vuln CVE-2026-137940 --disable-pip --no-deps -r requisitos-auditoria.txt
+        run: uvx --python 3.11 pip-audit@2.10.1 --ignore-vuln CVE-2026-137940 --disable-pip --no-deps -r requisitos-auditoria.txt
       # `uv export` não tem opção de plataforma. Os pins com marcador sys_platform (pywin32,
       # pywin32-ctypes, pefile, colorama, tzdata, macholib...) saem do mesmo arquivo, sem o
       # marcador, e são auditados por nome e versão.
@@ -98,4 +109,4 @@ jobs:
         run: |
           sed -n -E 's/^([A-Za-z0-9_.-]+==[^ ;]+) ;.*sys_platform.*$/\1/p' requisitos-auditoria.txt > requisitos-plataformas.txt
           test -s requisitos-plataformas.txt
-          uvx pip-audit --disable-pip --no-deps -r requisitos-plataformas.txt
+          uvx pip-audit@2.10.1 --disable-pip --no-deps -r requisitos-plataformas.txt
