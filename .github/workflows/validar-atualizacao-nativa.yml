@@ -70,15 +70,35 @@ jobs:
           uv run python -m scripts.empacotamento.validar_atualizacao_nativa
           --de "${{ inputs.de }}" --saida relatorio-publicadas.md
       - name: Construir o binário deste checkout
-        if: ${{ !cancelled() && inputs.construir }}
+        if: ${{ !cancelled() && inputs.construir && runner.os != 'Linux' }}
         run: >-
           uv run python -m scripts.empacotamento.build_native
+          --target ${{ matrix.alvo }} --version v0.4.9 --output dist/native
+      # O binário herda a glibc de onde é construído e não abre em sistema com glibc mais velha.
+      - name: Construir o binário deste checkout (Linux, em contêiner com glibc 2.28)
+        if: ${{ !cancelled() && inputs.construir && runner.os == 'Linux' }}
+        run: >-
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e UV_PROJECT_ENVIRONMENT=/tmp/venv
+          -v "$(command -v uv):/uv:ro" -v "$PWD:/repo" -w /repo
+          quay.io/pypa/manylinux_2_28_x86_64:2026.12.26-1@sha256:277f0f39fe27975b3e40beaab66f459089f574bd0429b84baa319052a9fada8a
+          /uv run --locked --all-extras --managed-python --python 3.13
+          python -m scripts.empacotamento.build_native
           --target ${{ matrix.alvo }} --version v0.4.9 --output dist/native
       - name: Smoke do binário deste checkout (inclui o servidor MCP por stdio)
         if: ${{ !cancelled() && inputs.construir }}
         run: >-
           uv run python -m scripts.empacotamento.smoke_native
           --executable "dist/native/${{ matrix.asset }}" --version v0.4.9
+      - name: Rodar o binário em sistemas com glibc antiga, sem Python e sem rede
+        if: ${{ !cancelled() && inputs.construir && runner.os == 'Linux' }}
+        run: |
+          set -o pipefail
+          for imagem in rockylinux:8-minimal rockylinux:9-minimal ubuntu:22.04 debian:12; do
+            docker run --rm --network none \
+              -v "$PWD/dist/native:/b:ro" -v "$PWD/scripts/empacotamento:/s:ro" "$imagem" \
+              sh /s/validar_binario_limpo.sh "/b/${{ matrix.asset }}" "/b/${{ matrix.asset }}.sha256" \
+              | tee -a relatorio-glibc-antiga.md
+          done
       - name: Build deste checkout (v0.4.9 para a mais nova)
         if: ${{ !cancelled() && inputs.construir }}
         env:

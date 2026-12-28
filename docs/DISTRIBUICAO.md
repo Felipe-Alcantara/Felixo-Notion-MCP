@@ -67,6 +67,13 @@ Silicon) e Windows Server 2022 e 2025. Para gerar um executável de teste local:
 uv run python -m scripts.empacotamento.build_native --target linux-x64 --version v0.6.0 --output dist/native
 ```
 
+**Sistema mínimo no Linux: glibc 2.28** (RHEL 8, Debian 10, Ubuntu 20.04 ou mais novos). O binário não
+abre em sistema com glibc mais velha que a de onde foi construído, então o comando acima, rodado direto
+na sua máquina, serve só para teste local. O binário de distribuição sai do contêiner `manylinux_2_28`,
+como no passo "Construir o binário deste checkout (Linux…)" do `validar-atualizacao-nativa.yml`; o
+workflow de release da etapa 4 precisa usar o mesmo passo. Os binários já publicados (até a `v0.5.0`)
+continuam exigindo a glibc 2.38.
+
 ## Distribuição publicada
 
 > **Contrato de 2026-09-08**, escrito quando a versão `0.3.0` foi publicada no PyPI (a CLI
