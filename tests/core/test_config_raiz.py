@@ -182,6 +182,25 @@ def test_pasta_src_sem_pyproject_acima_nao_e_checkout(monkeypatch, tmp_path):
     assert copia.REPO_RAIZ == (sem_projeto / "src").resolve()
 
 
+def test_pyproject_perdido_numa_instalacao_nao_vira_checkout(monkeypatch, tmp_path):
+    """Nem ao lado do pacote nem uma pasta acima: a raiz e o menu seguem em modo instalação."""
+
+    from felixo_notion_mcp.api import launcher
+
+    site_packages = tmp_path / "venv" / "lib" / "python3.12" / "site-packages"
+    arquivo = _copiar_config_para(site_packages)
+    for pasta in (site_packages, site_packages.parent):
+        (pasta / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+
+    copia = _carregar_copia(monkeypatch, arquivo, "config_pyproject_perdido")
+    monkeypatch.setattr(config, "REPO_RAIZ", copia.REPO_RAIZ)
+    menu = _carregar_copia(monkeypatch, Path(launcher.__file__), "launcher_pyproject_perdido")
+
+    assert copia.REPO_RAIZ == site_packages.resolve()
+    assert menu.RAIZ == site_packages.resolve()
+    assert menu.MODO_CHECKOUT is False
+
+
 def test_launcher_cli_e_banco_local_leem_a_raiz_de_core_config(monkeypatch):
     """O launcher, a CLI e o banco local leem a raiz de ``core.config``; ninguém recalcula."""
 

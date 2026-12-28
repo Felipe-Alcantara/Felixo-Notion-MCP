@@ -13,6 +13,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from felixo_notion_mcp.core.instalacao import raiz_e_checkout
+
 
 def _raiz_do_repositorio() -> Path:
     """Raiz de onde o ``.env`` e o banco local são lidos e gravados.
@@ -26,7 +28,7 @@ def _raiz_do_repositorio() -> Path:
       usuário local): um ``.env`` plantado ali seria carregado a cada execução.
     - **Checkout:** a raiz do repositório. Em ``src/felixo_notion_mcp/core/config.py``,
       ``parents[0]`` é ``core``, ``[1]`` é ``felixo_notion_mcp``, ``[2]`` é ``src`` e ``[3]``
-      é a raiz. Só vale se ela tem o ``pyproject.toml`` do projeto.
+      é a raiz. Só vale se ela passa em ``raiz_e_checkout``.
     - **Instalação (wheel, pipx):** não há repositório. A raiz é ``parents[2]``, a pasta que
       contém o pacote ``felixo_notion_mcp`` (``site-packages``), o mesmo ponto onde a CLI e o
       app antigos guardavam o ``.env`` e o banco. ``parents[3]`` seria ``<venv>/lib/pythonX.Y``.
@@ -39,7 +41,7 @@ def _raiz_do_repositorio() -> Path:
             return Path(pasta_privada)
         return Path(__file__).resolve().parents[2]
     arquivo = Path(__file__).resolve()
-    if (arquivo.parents[3] / "pyproject.toml").is_file():
+    if raiz_e_checkout(arquivo.parents[3]):
         return arquivo.parents[3]
     return arquivo.parents[2]
 

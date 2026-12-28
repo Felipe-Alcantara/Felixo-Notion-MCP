@@ -16,13 +16,15 @@ from pathlib import Path
 
 
 def raiz_e_checkout(raiz: Path) -> bool:
-    """Só é checkout a raiz que tem o ``pyproject.toml`` do projeto.
+    """Só é checkout a raiz que tem o ``pyproject.toml`` e o código do projeto em ``src/``.
 
-    Wheel, pipx e binário não têm esse arquivo na raiz: ali não há ``.venv`` do projeto,
-    ``front/`` nem ``pull`` a fazer.
+    É a única resposta do projeto para "é checkout?": ``core.config``, ``core.origem``, o
+    ``update`` da CLI e o launcher perguntam aqui. Wheel, pipx e binário não têm esse ``src/``,
+    então um ``pyproject.toml`` perdido em ``site-packages`` não basta: ali não há ``.venv`` do
+    projeto, ``front/`` nem ``pull`` a fazer.
     """
 
-    return (raiz / "pyproject.toml").is_file()
+    return (raiz / "pyproject.toml").is_file() and (raiz / "src" / "felixo_notion_mcp").is_dir()
 
 
 def instrucao_de_instalacao(extras: str) -> str:

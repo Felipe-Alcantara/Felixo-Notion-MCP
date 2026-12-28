@@ -9,10 +9,11 @@ colorido e descritivo, com no mínimo Iniciar/Rodar, Instalar/Setup, Configurar
 e Status/Sair. Cross-platform (Windows, Linux, macOS), sem segredo no script —
 o token continua em variável de ambiente / ``.env`` ignorado pelo git.
 
-Este módulo mora dentro do pacote: os processos filhos que ele dispara abrem o próprio
-launcher e a CLI por ``python -m``. Rodar o arquivo por caminho colocaria a pasta ``api/``
-no começo do ``sys.path``, e as subpastas ``http`` e ``mcp`` esconderiam o ``http`` da
-biblioteca padrão e o SDK ``mcp``.
+Este módulo mora dentro do pacote: os processos filhos que ele dispara (o próprio launcher,
+a CLI, o Django e o servidor MCP) abrem por ``python -m``, com a raiz como pasta atual. Rodar
+o arquivo por caminho, ou de dentro da pasta dele, colocaria ``api/`` no começo do
+``sys.path``, e as subpastas ``http`` e ``mcp`` esconderiam o ``http`` da biblioteca padrão e
+o SDK ``mcp``.
 """
 
 from __future__ import annotations
@@ -38,26 +39,21 @@ from felixo_notion_mcp.core.constants import PYTHON_MINIMO
 from felixo_notion_mcp.core.instalacao import instrucao_de_instalacao, raiz_e_checkout
 from felixo_notion_mcp.core.origem import origem_do_pacote
 
-#: O mesmo predicado do ``update`` da CLI (``core.instalacao``); o nome antigo fica para os
-#: testes e para quem já o chamava.
-_raiz_e_checkout = raiz_e_checkout
-
-
 #: Raiz do checkout. É a mesma de ``core.config`` (que também decide a raiz do binário
 #: nativo, sempre dentro de ``_MEIPASS``); o launcher não repete essa conta.
 RAIZ = REPO_RAIZ
-#: Sem o ``pyproject.toml`` na raiz (wheel, pipx, binário) é instalação: não há ``.venv``
-#: do projeto, ``front/`` nem ``pip install -e`` a fazer.
-MODO_CHECKOUT = _raiz_e_checkout(RAIZ)
+#: Fora do checkout (wheel, pipx, binário) é instalação: não há ``.venv`` do projeto,
+#: ``front/`` nem ``pip install -e`` a fazer.
+MODO_CHECKOUT = raiz_e_checkout(RAIZ)
 #: Pasta que contém o pacote ``felixo_notion_mcp`` (``src/`` no checkout).
 PASTA_DO_PACOTE = Path(__file__).resolve().parents[2]
-#: Borda HTTP: ``manage.py``, ``templates``, ``static`` (e o bundle da SPA em ``static/frontend``).
+#: Borda HTTP: ``templates`` e ``static`` (com o bundle da SPA em ``static/frontend``).
 SERVIDOR = Path(__file__).resolve().parent / "http"
-MANAGE_PY = SERVIDOR / "manage.py"
-MCP_SERVER_PY = Path(__file__).resolve().parent / "mcp" / "server.py"
-#: Módulo deste launcher, para reabri-lo por ``python -m`` (nunca por caminho).
+#: O que os processos filhos abrem por ``python -m`` (nunca por caminho).
 MODULO_LAUNCHER = "felixo_notion_mcp.api.launcher"
 MODULO_CLI = "felixo_notion_mcp.api.cli"
+MODULO_MANAGE = "felixo_notion_mcp.api.http.manage"
+MODULO_MCP = "felixo_notion_mcp.api.mcp.server"
 ENV_EXEMPLO = RAIZ / ".env.example"
 EXEMPLOS = RAIZ / "examples"
 FRONT = RAIZ / "front"
@@ -143,8 +139,10 @@ def _exportar_pacote_para_filhos() -> None:
         os.environ["PYTHONPATH"] = os.pathsep.join([pasta, *atuais])
 
 
-def _interpretador_importa_o_pacote(executavel: str) -> bool:
+def _motivo_da_recusa(executavel: str) -> str | None:
     """Confere, com o ambiente que o ``execv`` vai herdar, se ``executavel`` abre o launcher.
+
+    ``None`` quando abre; senão, o motivo em uma linha (a última do stderr da sonda).
 
     É a sonda barata (``python -c "import ..."``, sem dependência de terceiros) que impede o
     menu de trocar para um ``.venv`` recém-criado, sem o pacote nem ``src/`` no ``PYTHONPATH``:
@@ -155,12 +153,18 @@ def _interpretador_importa_o_pacote(executavel: str) -> bool:
         resultado = subprocess.run(
             [executavel, "-c", f"import {MODULO_LAUNCHER}"],
             capture_output=True,
+            text=True,
+            # Erro localizado pode ter byte fora da codepage; nunca derruba o menu.
+            errors="replace",
             timeout=30,
             check=False,
         )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return resultado.returncode == 0
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return str(exc)
+    if resultado.returncode == 0:
+        return None
+    linhas = resultado.stderr.strip().splitlines()
+    return linhas[-1] if linhas else f"código de saída {resultado.returncode}"
 
 
 def _reexecutar_no_python_do_projeto(argumentos: list[str]) -> None:
@@ -174,11 +178,12 @@ def _reexecutar_no_python_do_projeto(argumentos: list[str]) -> None:
     atual = Path(sys.executable).absolute()
     if destino == atual:
         return
-    if not _interpretador_importa_o_pacote(str(destino)):
+    motivo = _motivo_da_recusa(str(destino))
+    if motivo is not None:
         _VENVS_RECUSADOS.add(str(destino))
         print(
-            f"Aviso: {destino} não importa {MODULO_LAUNCHER} (falta instalar o pacote ali); "
-            f"seguindo com {atual}.",
+            f"Aviso: {destino} não importa {MODULO_LAUNCHER} ({motivo}); "
+            f"seguindo com {atual}, que é onde o Instalar/Setup vai instalar.",
             file=sys.stderr,
         )
         return
@@ -528,12 +533,27 @@ def _front_deps_instaladas() -> bool:
     return FRONT_NODE_MODULES.exists()
 
 
-def _instalar_deps_front(console, runtime: FrontRuntime) -> bool:
-    """Instala as dependências da SPA React."""
+def _instalar_deps_front(console, runtime: FrontRuntime, *, perguntar: bool = False) -> bool:
+    """Instala as dependências da SPA React; com ``perguntar``, só depois de um sim.
+
+    Sem terminal (CI, pipe) não há quem responda: não pergunta e não instala. O Instalar/Setup
+    não pergunta, porque escolhê-lo já é pedir a instalação.
+    """
 
     if not (FRONT / "package.json").exists():
         console.print("[red]✗[/red] Pasta front/ sem package.json. Não dá para subir a SPA.")
         return False
+
+    if perguntar:
+        import questionary
+
+        pergunta = "Instalar as dependências do front agora (npm install)?"
+        if not (sys.stdin.isatty() and questionary.confirm(pergunta).ask()):
+            console.print(
+                "[yellow]•[/yellow] As dependências do front não foram instaladas. Use "
+                "[bold]Instalar / Setup[/bold] (--action instalar) ou rode npm install em front/."
+            )
+            return False
 
     console.print(
         f"Instalando dependências do front React com Node {runtime.versao} "
@@ -572,7 +592,7 @@ def _garantir_front_pronto(console) -> FrontRuntime | None:
         )
         return None
 
-    if not _front_deps_instaladas() and not _instalar_deps_front(console, runtime):
+    if not _front_deps_instaladas() and not _instalar_deps_front(console, runtime, perguntar=True):
         return None
     return runtime
 
@@ -1144,8 +1164,8 @@ def _aplicar_migracoes(console, ambiente: dict[str, str]) -> bool:
 
     console.print("Aplicando migrações do estado operacional (SQLite)...")
     codigo = subprocess.call(
-        [sys.executable, str(MANAGE_PY), "migrate", "--noinput"],
-        cwd=SERVIDOR,
+        [sys.executable, "-m", MODULO_MANAGE, "migrate", "--noinput"],
+        cwd=RAIZ,
         env=ambiente,
     )
     if codigo == 0:
@@ -1329,8 +1349,8 @@ def acao_iniciar_tudo(console) -> None:
         else:
             processos.append(
                 subprocess.Popen(
-                    [sys.executable, str(MANAGE_PY), "runserver", API_ENDERECO_PADRAO],
-                    cwd=SERVIDOR,
+                    [sys.executable, "-m", MODULO_MANAGE, "runserver", API_ENDERECO_PADRAO],
+                    cwd=RAIZ,
                     env=ambiente,
                 )
             )
@@ -1401,7 +1421,7 @@ def acao_servidor(console) -> None:
     )
     try:
         subprocess.call(
-            [sys.executable, str(MANAGE_PY), "runserver", endereco], cwd=SERVIDOR, env=ambiente
+            [sys.executable, "-m", MODULO_MANAGE, "runserver", endereco], cwd=RAIZ, env=ambiente
         )
     except KeyboardInterrupt:
         console.print("\n[dim]API encerrada.[/dim]")
@@ -1465,7 +1485,7 @@ def acao_mcp(console) -> None:
     if token_arquivo and not ambiente.get(TOKEN_ENV):
         ambiente[TOKEN_ENV] = token_arquivo
 
-    args = [sys.executable, str(MCP_SERVER_PY)]
+    args = [sys.executable, "-m", MODULO_MCP]
     if modo == "streamable-http":
         args.extend(["--transport", "streamable-http"])
         console.print(
@@ -1479,7 +1499,7 @@ def acao_mcp(console) -> None:
         )
 
     try:
-        subprocess.call(args, cwd=SERVIDOR, env=ambiente)
+        subprocess.call(args, cwd=RAIZ, env=ambiente)
     except KeyboardInterrupt:
         console.print("\n[dim]Servidor MCP encerrado.[/dim]")
 

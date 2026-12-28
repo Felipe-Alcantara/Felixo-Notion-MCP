@@ -2364,3 +2364,22 @@ que o modo debug aceita qualquer host.
 **Limitações.** (a) O checklist de deploy do `INFRA.md` foi escrito lendo o código; ninguém subiu o servidor com
 `gunicorn` ou `uvicorn` para conferir. (b) A API REST não tem login: o checklist agora avisa, mas o código não mudou.
 (c) O copiloto de `services/ia.py` só é acessível por Python; nenhuma borda o expõe.
+
+## [2026-12-28] Launcher: um teste de checkout só e pergunta antes do `npm install` (fecha a pendência da etapa 1)
+
+**Contexto.** O predicado já tinha saído para `core.instalacao`, mas `core.config` e `core.origem` faziam contas
+próprias, e um `pyproject.toml` perdido em `site-packages` ainda punha o menu em modo checkout.
+
+**Decisão.**
+
+- `raiz_e_checkout` é a única resposta e exige `pyproject.toml` **e** `src/felixo_notion_mcp` na raiz. Ficou em
+  `core.instalacao`, e não em `core.config` como a tarefa sugeria: a CLI já a usava dali.
+- O Iniciar tudo pergunta antes do `npm install`. Sem terminal (CI, pipe) não pergunta nem instala: diz como instalar
+  e termina. O Instalar/Setup não pergunta, porque escolhê-lo já é o pedido.
+- O aviso do `.venv` recusado traz a última linha do erro da sonda e diz em que Python o Instalar/Setup vai instalar.
+  Ele continua instalando no Python que roda o menu, e não no `.venv` recusado.
+- O menu sobe o Django e o MCP por `python -m`, com a raiz como pasta atual. A docstring do `manage.py` estava certa;
+  quem a contrariava era o launcher.
+
+**Limitação.** As perguntas mais antigas do menu (extra `app`, SDK MCP, database, dependências do próprio menu) seguem
+sem a guarda de terminal; só a do front, que é nova, a tem.
