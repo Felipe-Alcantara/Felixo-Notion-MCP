@@ -30,6 +30,7 @@ from felixo_notion_mcp.core.instalacao import (
     raiz_e_checkout,
 )
 from felixo_notion_mcp.core.origem import origem_do_pacote
+from felixo_notion_mcp.core.utils import garantir_saida_utf8
 
 DISTRIBUICAO = "felixo-notion-mcp"
 PORTAS_APP = (8000, 5173)
@@ -507,6 +508,7 @@ def _imprimir(dados: Any, *, json_saida: bool) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     """Ponto de entrada público da distribuição única."""
 
+    garantir_saida_utf8()
     argumentos = list(sys.argv[1:] if argv is None else argv)
     if argumentos and argumentos[0] == atualizacao_nativa.ARGUMENTO_APLICAR:
         try:

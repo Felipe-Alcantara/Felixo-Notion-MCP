@@ -210,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     executar(executavel, "tasks", "--help")
     conferir_servidor_mcp([str(executavel)])
     conferir_diagnostico(json.loads(executar(executavel, "--json", "doctor")))
+    executar(executavel, "doctor")  # o texto humano tem ✓, que a cp1252 não representa
     conferir_modulo_sob_demanda(executavel)
     print(f"Smoke nativo aprovado: {executavel.name} ({args.version})")
     return 0

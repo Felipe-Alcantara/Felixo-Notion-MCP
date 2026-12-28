@@ -4,10 +4,26 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from felixo_notion_mcp.core.exceptions import IdNotionInvalidoError
+
+
+def garantir_saida_utf8() -> None:
+    """Evita ``UnicodeEncodeError`` em consoles Windows (cp1252).
+
+    Páginas do Notion trazem setas, emojis e travessões que o cp1252 não
+    representa; reconfigura stdout/stderr para UTF-8 com substituição, para a
+    saída nunca derrubar o comando por causa de um caractere. Toda entrada que
+    imprime para o usuário chama isto antes de qualquer saída.
+    """
+
+    for fluxo in (sys.stdout, sys.stderr):
+        reconfigure = getattr(fluxo, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
 
 
 def fatiar_utf16(texto: str, limite: int) -> list[str]:

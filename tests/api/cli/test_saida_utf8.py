@@ -24,7 +24,7 @@ RAIZ = Path(__file__).resolve().parents[3]
         ("cli.unificada", ["doctor"], "✓ Python"),
         ("cli.unificada", ["--json", "doctor"], "acessível"),
         ("cli.unificada", ["--help"], "páginas"),
-        ("cli.notion_tasks", ["--help"], "página"),
+        ("cli", ["--help"], "página"),
         ("launcher", ["--action", "inexistente"], "Ação desconhecida"),
     ],
 )

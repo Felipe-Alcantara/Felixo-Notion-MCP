@@ -60,9 +60,8 @@ uv run python -m scripts.empacotamento.conferir_wheel dist/*.whl
 Os scripts do PyInstaller vivem em `scripts/empacotamento/` (`build_native.py`,
 `native_entrypoint.py`, `smoke_native.py`). O smoke inclui o servidor MCP: sobe `mcp start` e
 conversa com ele por stdio. O workflow manual `validar-atualizacao-nativa.yml` constrói e testa
-os binários sem publicar: em 28/12/2026 o smoke passou em Linux x64 e macOS (Intel e Apple
-Silicon); no Windows o MCP responde, mas o smoke ainda para no `doctor`, que não escreve UTF-8
-com a saída capturada. Para gerar um executável de teste local:
+os binários sem publicar: em 28/12/2026 o smoke passou em Linux x64, macOS (Intel e Apple
+Silicon) e Windows Server 2022 e 2025. Para gerar um executável de teste local:
 
 ```bash
 uv run python -m scripts.empacotamento.build_native --target linux-x64 --version v0.6.0 --output dist/native

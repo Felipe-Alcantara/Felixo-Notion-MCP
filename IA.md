@@ -2396,3 +2396,18 @@ está na GITHUB, a resposta é erro com esse motivo: nada seria gravado, e um su
 
 **Limitação.** Sem `--strict`, quando a linha tem URL de referência catalogada, vale o projeto dessa URL, com aviso:
 `--set "Projeto="` ou outro ID não limpa nem troca a relação. Já era assim quando havia outra coluna no pedido.
+
+## [2026-12-28] Saída em UTF-8 em todas as entradas da CLI (fecha a pendência de 2026-10-10)
+
+**Contexto.** No Windows, com a saída capturada, `doctor` saía com código 2 e `'charmap' codec can't encode character
+'✓'`; `--json doctor` e `--help` saíam com os acentos em cp1252. Só `notion_tasks.main` forçava UTF-8.
+
+**Decisão.** A função virou `core.utils.garantir_saida_utf8`, chamada no começo de `unificada.main` (a fachada, que é
+também a entrada do binário), `notion_tasks.main` e `launcher.main`. No binário, `PYTHONIOENCODING` e `PYTHONUTF8` não
+têm efeito: a correção tem de estar no código. O `notion-automacoes-mcp` ficou de fora, porque o SDK já escreve UTF-8.
+
+**Teste.** `tests/api/cli/test_saida_utf8.py` roda as entradas num processo com cp1252 à força, então o defeito aparece
+nos três sistemas. O smoke do binário também roda o `doctor` em texto, e o passo dele no workflow
+`validar-atualizacao-nativa.yml` não tem mais `continue-on-error` no Windows.
+
+**Limitação.** Os binários e pacotes já publicados continuam com o defeito até a próxima versão.
