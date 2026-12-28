@@ -1268,7 +1268,7 @@ def test_criar_lote_escreve_o_corpo_de_cada_linha_depois_das_propriedades(tmp_pa
 def test_criar_lote_csv_usa_a_coluna_conteudo_como_corpo(tmp_path: Path):
     arquivo = tmp_path / "novas.csv"
     arquivo.write_bytes(
-        'nome,Status,conteudo\r\nNova,Feito,"## Contexto\r\n- item"\r\n'.encode()
+        b'nome,Status,conteudo\r\nNova,Feito,"## Contexto\r\n- item"\r\n'
     )
     cliente = FakeClientComIds()
 
