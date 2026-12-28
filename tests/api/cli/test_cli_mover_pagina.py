@@ -1,29 +1,20 @@
 """``mover-pagina`` prevê as colunas, recusa perda sem aceite e confere o pai.
 
-A regra vive em ``notion_starter.services.movimentacao``; estes testes só
-exercitam a borda com um double de cliente, sem rede. O serviço entrou no
-starter depois do último release publicado: com o starter do PyPI, os testes
-que dependem dele ficam de fora e o teste do fim confere a recusa amigável.
+A regra vive em ``services.movimentacao``; estes testes só exercitam a borda
+com um double de cliente, sem rede. O teste do fim confere a recusa amigável
+quando falta o serviço.
 """
 
 from __future__ import annotations
 
 import importlib
-import importlib.util
 from typing import Any
-
-import pytest
 
 from felixo_notion_mcp.api.cli import notion_tasks as cli
 
 PAGINA = "3ab91f95-497e-8190-9d77-fba045d775a8"
 DATABASE = "30296e2d-cd39-4cf3-8bbd-3fb2f53c0195"
 FONTE = "38e91f95-497e-818b-ab08-ff19918d6c7c"
-
-TEM_SERVICO = importlib.util.find_spec("felixo_notion_mcp.services.movimentacao") is not None
-precisa_do_servico = pytest.mark.skipif(
-    not TEM_SERVICO, reason="notion-starter instalado ainda sem services.movimentacao"
-)
 
 
 class ClienteMovimento:
@@ -67,7 +58,6 @@ def _executar(args: list[str], cliente: Any) -> tuple[int, Any]:
     return cli.executar(args, tasklist_factory=lambda: None, client_factory=lambda: cliente)
 
 
-@precisa_do_servico
 def test_dry_run_mostra_colunas_criadas_e_valores_perdidos_sem_mover():
     cliente = ClienteMovimento()
 
@@ -84,7 +74,6 @@ def test_dry_run_mostra_colunas_criadas_e_valores_perdidos_sem_mover():
     assert [c["nome"] for c in dados["valores_perdidos"]] == ["Projeto"]
 
 
-@precisa_do_servico
 def test_perda_sem_aceite_e_recusada_com_o_comando_pronto():
     cliente = ClienteMovimento()
 
@@ -100,7 +89,6 @@ def test_perda_sem_aceite_e_recusada_com_o_comando_pronto():
     assert erro["detalhes"]["valores_perdidos"][0]["nome"] == "Projeto"
 
 
-@precisa_do_servico
 def test_com_aceite_move_para_a_fonte_e_avisa_as_colunas_criadas():
     cliente = ClienteMovimento()
 
@@ -120,7 +108,6 @@ def test_com_aceite_move_para_a_fonte_e_avisa_as_colunas_criadas():
     assert "Tema/Pilar" in dados["aviso"]
 
 
-@precisa_do_servico
 def test_database_com_varias_fontes_pede_a_fonte():
     cliente = ClienteMovimento(fontes=2)
 
@@ -135,7 +122,6 @@ def test_database_com_varias_fontes_pede_a_fonte():
     assert cliente.movimentos == []
 
 
-@precisa_do_servico
 def test_saida_humana_lista_colunas_e_perdas():
     cliente = ClienteMovimento()
 

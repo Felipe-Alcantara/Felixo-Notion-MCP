@@ -1,15 +1,13 @@
 """``inventario`` → ``baixar-corpos`` → ``buscar-conteudo``, de ponta a ponta.
 
 Os serviços (``inventario_workspace``, ``corpos``, ``busca_conteudo``) são
-testados no ``notion-starter``; aqui a borda: argumentos, arquivos gerados,
-progresso no stderr com stdout em JSON, e a recusa amigável quando o starter
-instalado ainda não tem os serviços.
+testados à parte; aqui a borda: argumentos, arquivos gerados, progresso no
+stderr com stdout em JSON, e a recusa amigável quando falta um serviço.
 """
 
 from __future__ import annotations
 
 import importlib
-import importlib.util
 import json
 from typing import Any
 
@@ -18,11 +16,6 @@ import pytest
 from felixo_notion_mcp.api.cli import notion_tasks as cli
 
 DB = "30296e2d-cd39-4cf3-8bbd-3fb2f53c0195"
-
-precisa_do_servico = pytest.mark.skipif(
-    importlib.util.find_spec("felixo_notion_mcp.services.busca_conteudo") is None,
-    reason="notion-starter instalado ainda sem os serviços do acervo",
-)
 
 
 def _pagina(pid: str, titulo: str, parent: dict[str, Any], criado: str) -> dict[str, Any]:
@@ -69,7 +62,6 @@ def _executar(args: list[str]) -> tuple[int, Any]:
     return cli.executar(args, tasklist_factory=lambda: None, client_factory=lambda: cliente)
 
 
-@precisa_do_servico
 def test_fluxo_inventario_corpos_busca(tmp_path, capsys):
     inventario = tmp_path / "inventario.json"
     corpos = tmp_path / "corpos"
@@ -99,7 +91,6 @@ def test_fluxo_inventario_corpos_busca(tmp_path, capsys):
     assert ocorrencias[1]["caminho"] == "Diário / Ideias"
 
 
-@precisa_do_servico
 def test_baixar_de_novo_pula_o_que_ja_existe(tmp_path):
     inventario = tmp_path / "inventario.json"
     _executar(["--json", "inventario", "--saida", str(inventario)])
@@ -115,7 +106,6 @@ def test_baixar_de_novo_pula_o_que_ja_existe(tmp_path):
     assert saida["dados"]["selecionadas"] == 1
 
 
-@precisa_do_servico
 def test_saida_humana_da_busca(tmp_path):
     inventario = tmp_path / "inventario.json"
     corpos = str(tmp_path / "corpos")
@@ -129,7 +119,6 @@ def test_saida_humana_da_busca(tmp_path):
     assert "Diário / Ideias / Linha" in saida
 
 
-@precisa_do_servico
 def test_erros_viram_validacao(tmp_path):
     ruim = tmp_path / "ruim.json"
     ruim.write_text("{}", encoding="utf-8")

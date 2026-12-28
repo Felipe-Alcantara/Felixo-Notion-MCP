@@ -1,29 +1,21 @@
-"""``modelos listar|preencher``: borda sobre ``notion_starter.services.modelos``.
+"""``modelos listar|preencher``: borda sobre ``services.modelos``.
 
 A regra (quem é modelo vazio, idempotência, validação das colunas) é testada
-no ``notion-starter``. Aqui: argumentos, envelope, erros traduzidos e a recusa
-amigável quando o starter instalado ainda não tem o serviço.
+à parte. Aqui: argumentos, envelope, erros traduzidos e a recusa amigável
+quando falta o serviço.
 """
 
 from __future__ import annotations
 
 import importlib
-import importlib.util
 import json
 from pathlib import Path
 from typing import Any
-
-import pytest
 
 from felixo_notion_mcp.api.cli import notion_tasks as cli
 
 DATABASE = "30296e2d-cd39-4cf3-8bbd-3fb2f53c0195"
 FONTE = "38e91f95-497e-818b-ab08-ff19918d6c7c"
-
-precisa_do_servico = pytest.mark.skipif(
-    importlib.util.find_spec("felixo_notion_mcp.services.modelos") is None,
-    reason="notion-starter instalado ainda sem services.modelos",
-)
 
 
 class ClienteModelos:
@@ -72,7 +64,6 @@ def _manifesto(pasta: Path, itens: list[dict[str, Any]]) -> str:
     return str(caminho)
 
 
-@precisa_do_servico
 def test_listar_mostra_modelos_e_o_limite_da_api():
     codigo, saida = _executar(["--json", "modelos", "listar", DATABASE], ClienteModelos())
 
@@ -85,7 +76,6 @@ def test_listar_mostra_modelos_e_o_limite_da_api():
     assert set(dados) == {"database_id", "total", "modelos", "aviso"}
 
 
-@precisa_do_servico
 def test_preencher_usa_o_vazio_e_pula_o_existente(tmp_path):
     cliente = ClienteModelos()
     manifesto = _manifesto(tmp_path, [
@@ -109,7 +99,6 @@ def test_preencher_usa_o_vazio_e_pula_o_existente(tmp_path):
     assert cliente.patches == ["m1"]
 
 
-@precisa_do_servico
 def test_manifesto_invalido_vira_validacao_com_os_problemas(tmp_path):
     manifesto = _manifesto(tmp_path, [{"nome": "A", "arquivo": "nao-existe.md"}])
 
@@ -122,7 +111,6 @@ def test_manifesto_invalido_vira_validacao_com_os_problemas(tmp_path):
     assert "arquivo não encontrado" in saida["erro"]["detalhes"]["problemas"][0]
 
 
-@precisa_do_servico
 def test_varias_fontes_pede_fonte(tmp_path):
     codigo, saida = _executar(
         ["--json", "modelos", "listar", DATABASE], ClienteModelos(fontes=2)
@@ -132,7 +120,6 @@ def test_varias_fontes_pede_fonte(tmp_path):
     assert saida["erro"]["proximo_passo"].endswith("--fonte ds-a")
 
 
-@precisa_do_servico
 def test_dry_run_humano_marca_simulacao(tmp_path):
     cliente = ClienteModelos()
     manifesto = _manifesto(tmp_path, [{"nome": "Nova", "arquivo": "ideia.md"}])

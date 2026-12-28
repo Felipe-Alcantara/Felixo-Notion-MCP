@@ -1,30 +1,13 @@
-"""``remover-coluna`` exige ``--sim``; ``linhas --completo`` lê ``Criado em``.
-
-``remover_coluna`` e os leitores dos carimbos do Notion entraram no
-``notion-starter`` depois do último release publicado; os testes que dependem
-deles pulam com o starter do PyPI (a CI).
-"""
+"""``remover-coluna`` exige ``--sim``; ``linhas --completo`` lê ``Criado em``."""
 
 from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
 from felixo_notion_mcp.api.cli import notion_tasks as cli
-from felixo_notion_mcp.domain import readers
 from felixo_notion_mcp.services import schema as schema_starter
 
 DB = "30296e2d-cd39-4cf3-8bbd-3fb2f53c0195"
-
-precisa_remover = pytest.mark.skipif(
-    not hasattr(schema_starter, "remover_coluna"),
-    reason="notion-starter instalado ainda sem services.schema.remover_coluna",
-)
-precisa_leitores = pytest.mark.skipif(
-    not hasattr(readers, "ler_created_time"),
-    reason="notion-starter instalado ainda sem os leitores de created_time",
-)
 
 
 class ClienteSchema:
@@ -69,7 +52,6 @@ def test_sem_sim_recusa_sem_tocar_no_schema():
     assert cliente.remocoes == []
 
 
-@precisa_remover
 def test_com_sim_remove_e_devolve_o_tipo():
     cliente = ClienteSchema()
 
@@ -80,7 +62,6 @@ def test_com_sim_remove_e_devolve_o_tipo():
     assert cliente.remocoes == [{"Tema/Pilar": None}]
 
 
-@precisa_remover
 def test_coluna_de_titulo_e_recusada():
     cliente = ClienteSchema()
 
@@ -104,7 +85,6 @@ def test_starter_sem_remover_coluna_recusa_com_configuracao(monkeypatch):
     assert "doctor" in saida["erro"]["proximo_passo"]
 
 
-@precisa_leitores
 def test_linhas_completo_mostra_a_data_de_criacao():
     codigo, saida = _executar(["--json", "linhas", DB, "--completo"], ClienteSchema())
 
