@@ -334,6 +334,26 @@ def test_editar_strict_sem_nenhuma_coluna_continua_recusado():
     assert "ao menos uma propriedade" in saida["erro"]["mensagem"]
 
 
+def test_criar_lote_dry_run_diz_quais_linhas_terao_corpo(tmp_path):
+    arquivo = tmp_path / "novas.json"
+    arquivo.write_text(
+        json.dumps([{"nome": "Com corpo", "conteudo": "## Contexto"}, {"nome": "Sem corpo"}]),
+        encoding="utf-8",
+    )
+    cliente = ClientePreflight()
+    with mock.patch.object(cli.svc, "criar_tarefa", return_value=_tarefa_nova()) as criar:
+        codigo, saida = _executar(
+            ["--json", "criar", "--arquivo", str(arquivo), "--dry-run"], cliente
+        )
+
+    assert codigo == 0
+    assert criar.call_count == 0
+    assert cliente.patches == []
+    assert [
+        item["dados"]["conteudo_planejado"] for item in saida["dados"]["resultados"]
+    ] == [True, False]
+
+
 def test_criar_lote_strict_faz_preflight_completo_antes_de_qualquer_criacao(tmp_path):
     arquivo = tmp_path / "novas.json"
     arquivo.write_text(
