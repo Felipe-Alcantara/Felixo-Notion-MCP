@@ -2383,3 +2383,16 @@ próprias, e um `pyproject.toml` perdido em `site-packages` ainda punha o menu e
 
 **Limitação.** As perguntas mais antigas do menu (extra `app`, SDK MCP, database, dependências do próprio menu) seguem
 sem a guarda de terminal; só a do front, que é nova, a tem.
+
+## [2026-12-28] `editar-linha` só com `Projeto`: a relação é gravada mesmo sem outra coluna
+
+**Contexto.** O preflight tira `Projeto` dos valores, porque a relação vai por `relacionar`. Quando `Projeto` era a
+única coluna pedida, sobrava um pedido vazio e `editar_linha` respondia "Informe ao menos uma propriedade". O lote
+(`--arquivo`) tinha o mesmo defeito; `criar`, individual e em lote, já testava se havia coluna antes de editar.
+
+**Decisão.** `_gravar_edicao_linha` (CLI) é a gravação das duas edições. `editar_linha` continua recusando chamada
+vazia, e `editar-linha <id> --strict` sem coluna nenhuma continua sendo erro. Se só `Projeto` foi pedido e a URL não
+está na GITHUB, a resposta é erro com esse motivo: nada seria gravado, e um sucesso esconderia isso.
+
+**Limitação.** Sem `--strict`, quando a linha tem URL de referência catalogada, vale o projeto dessa URL, com aviso:
+`--set "Projeto="` ou outro ID não limpa nem troca a relação. Já era assim quando havia outra coluna no pedido.
