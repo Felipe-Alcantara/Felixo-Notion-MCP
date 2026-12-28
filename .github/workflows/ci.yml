@@ -37,6 +37,8 @@ jobs:
           version: "0.12.13"
           enable-cache: true
           cache-dependency-glob: uv.lock
+          # Sem isto, 3.11 e 3.12 dividem a mesma chave e um ocupa o lugar do outro.
+          cache-suffix: ${{ matrix.python-version }}
       - run: uv sync --locked --all-extras --python ${{ matrix.python-version }}
       - run: uv run ruff check .
       # .env ilegível no checkout: o teste (ou o processo filho dele) que o ler quebra aqui.
