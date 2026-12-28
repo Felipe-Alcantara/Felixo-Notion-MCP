@@ -64,7 +64,8 @@ O workflow [`ci.yml`](../.github/workflows/ci.yml) roda a cada push no `main` e 
 
 Num PR, um push novo cancela a execução anterior; no `main`, cada commit termina a sua. As actions
 são fixadas pelo SHA do commit, com a versão em comentário: para atualizar uma, pegue o SHA da tag
-com `gh api repos/<dono>/<action>/commits/<tag> --jq .sha` e troque os dois juntos.
+com `gh api repos/<dono>/<action>/commits/<tag> --jq .sha` e troque os dois juntos. A imagem
+`manylinux_2_28`, que constrói o binário Linux, é fixada do mesmo jeito, por tag e digest.
 
 Limites que dependem de um sistema específico ficam registrados em [`IA.md`](../IA.md). Hoje, o
 build do binário nativo só foi exercitado em Linux x64.
