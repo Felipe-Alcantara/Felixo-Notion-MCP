@@ -9,10 +9,11 @@ colorido e descritivo, com no mínimo Iniciar/Rodar, Instalar/Setup, Configurar
 e Status/Sair. Cross-platform (Windows, Linux, macOS), sem segredo no script —
 o token continua em variável de ambiente / ``.env`` ignorado pelo git.
 
-Este módulo mora dentro do pacote: os processos filhos que ele dispara abrem o próprio
-launcher e a CLI por ``python -m``. Rodar o arquivo por caminho colocaria a pasta ``api/``
-no começo do ``sys.path``, e as subpastas ``http`` e ``mcp`` esconderiam o ``http`` da
-biblioteca padrão e o SDK ``mcp``.
+Este módulo mora dentro do pacote: os processos filhos que ele dispara (o próprio launcher,
+a CLI, o Django e o servidor MCP) abrem por ``python -m``, com a raiz como pasta atual. Rodar
+o arquivo por caminho, ou de dentro da pasta dele, colocaria ``api/`` no começo do
+``sys.path``, e as subpastas ``http`` e ``mcp`` esconderiam o ``http`` da biblioteca padrão e
+o SDK ``mcp``.
 """
 
 from __future__ import annotations
@@ -46,13 +47,13 @@ RAIZ = REPO_RAIZ
 MODO_CHECKOUT = raiz_e_checkout(RAIZ)
 #: Pasta que contém o pacote ``felixo_notion_mcp`` (``src/`` no checkout).
 PASTA_DO_PACOTE = Path(__file__).resolve().parents[2]
-#: Borda HTTP: ``manage.py``, ``templates``, ``static`` (e o bundle da SPA em ``static/frontend``).
+#: Borda HTTP: ``templates`` e ``static`` (com o bundle da SPA em ``static/frontend``).
 SERVIDOR = Path(__file__).resolve().parent / "http"
-MANAGE_PY = SERVIDOR / "manage.py"
-MCP_SERVER_PY = Path(__file__).resolve().parent / "mcp" / "server.py"
-#: Módulo deste launcher, para reabri-lo por ``python -m`` (nunca por caminho).
+#: O que os processos filhos abrem por ``python -m`` (nunca por caminho).
 MODULO_LAUNCHER = "felixo_notion_mcp.api.launcher"
 MODULO_CLI = "felixo_notion_mcp.api.cli"
+MODULO_MANAGE = "felixo_notion_mcp.api.http.manage"
+MODULO_MCP = "felixo_notion_mcp.api.mcp.server"
 ENV_EXEMPLO = RAIZ / ".env.example"
 EXEMPLOS = RAIZ / "examples"
 FRONT = RAIZ / "front"
@@ -1163,8 +1164,8 @@ def _aplicar_migracoes(console, ambiente: dict[str, str]) -> bool:
 
     console.print("Aplicando migrações do estado operacional (SQLite)...")
     codigo = subprocess.call(
-        [sys.executable, str(MANAGE_PY), "migrate", "--noinput"],
-        cwd=SERVIDOR,
+        [sys.executable, "-m", MODULO_MANAGE, "migrate", "--noinput"],
+        cwd=RAIZ,
         env=ambiente,
     )
     if codigo == 0:
@@ -1348,8 +1349,8 @@ def acao_iniciar_tudo(console) -> None:
         else:
             processos.append(
                 subprocess.Popen(
-                    [sys.executable, str(MANAGE_PY), "runserver", API_ENDERECO_PADRAO],
-                    cwd=SERVIDOR,
+                    [sys.executable, "-m", MODULO_MANAGE, "runserver", API_ENDERECO_PADRAO],
+                    cwd=RAIZ,
                     env=ambiente,
                 )
             )
@@ -1420,7 +1421,7 @@ def acao_servidor(console) -> None:
     )
     try:
         subprocess.call(
-            [sys.executable, str(MANAGE_PY), "runserver", endereco], cwd=SERVIDOR, env=ambiente
+            [sys.executable, "-m", MODULO_MANAGE, "runserver", endereco], cwd=RAIZ, env=ambiente
         )
     except KeyboardInterrupt:
         console.print("\n[dim]API encerrada.[/dim]")
@@ -1484,7 +1485,7 @@ def acao_mcp(console) -> None:
     if token_arquivo and not ambiente.get(TOKEN_ENV):
         ambiente[TOKEN_ENV] = token_arquivo
 
-    args = [sys.executable, str(MCP_SERVER_PY)]
+    args = [sys.executable, "-m", MODULO_MCP]
     if modo == "streamable-http":
         args.extend(["--transport", "streamable-http"])
         console.print(
@@ -1498,7 +1499,7 @@ def acao_mcp(console) -> None:
         )
 
     try:
-        subprocess.call(args, cwd=SERVIDOR, env=ambiente)
+        subprocess.call(args, cwd=RAIZ, env=ambiente)
     except KeyboardInterrupt:
         console.print("\n[dim]Servidor MCP encerrado.[/dim]")
 

@@ -730,8 +730,9 @@ def test_iniciar_tudo_usa_defaults_e_sobe_front_api(monkeypatch):
     assert len(chamadas) == 2
     comando_api, kwargs_api = chamadas[0]
     comando_front, kwargs_front = chamadas[1]
-    assert comando_api[-2:] == ["runserver", start_app.API_ENDERECO_PADRAO]
-    assert kwargs_api["cwd"] == start_app.SERVIDOR
+    assert comando_api[1:3] == ["-m", start_app.MODULO_MANAGE]
+    assert comando_api[3:] == ["runserver", start_app.API_ENDERECO_PADRAO]
+    assert kwargs_api["cwd"] == start_app.RAIZ
     assert kwargs_api["env"] == {"DJANGO_DEBUG": "1"}
     assert comando_front == start_app._comando_front(runtime)
     assert kwargs_front["cwd"] == start_app.FRONT
@@ -810,8 +811,6 @@ def test_raiz_do_launcher_e_a_unica_de_core_config():
 
 
 def test_caminhos_do_app_apontam_para_o_que_existe():
-    assert start_app.MANAGE_PY.is_file()
-    assert start_app.MCP_SERVER_PY.is_file()
     assert start_app.FRONT_BUNDLE_INDEX.parent == start_app.SERVIDOR / "static" / "frontend"
     assert (start_app.SERVIDOR / "templates" / "tarefas.html").is_file()
     assert (start_app.FRONT / "package.json").is_file()
@@ -1240,14 +1239,44 @@ def test_cli_abre_pelo_modulo_que_o_menu_usa():
     assert "listar" in resultado.stdout
 
 
-def test_servidor_mcp_abre_pelo_caminho_que_o_menu_usa():
+@pytest.mark.parametrize(
+    ("acao", "modulos"),
+    [
+        # Subir a API abre o manage duas vezes: prepara o banco local e depois serve.
+        ("servidor", [start_app.MODULO_MANAGE, start_app.MODULO_MANAGE]),
+        ("mcp", [start_app.MODULO_MCP]),
+    ],
+)
+def test_menu_sobe_a_api_e_o_mcp_por_python_m(monkeypatch, tmp_path, acao, modulos):
+    import questionary
+
+    chamadas: list[tuple[list[str], Path]] = []
+    monkeypatch.setattr(
+        start_app.subprocess,
+        "call",
+        lambda comando, *, cwd, env: chamadas.append((comando[1:3], cwd)) or 0,
+    )
+    monkeypatch.setattr(start_app, "ENV_FILE", tmp_path / ".env")
+    monkeypatch.setattr(start_app, "_django_disponivel", lambda: True)
+    monkeypatch.setattr(start_app, "_mcp_disponivel", lambda: True)
+    monkeypatch.setattr(questionary, "text", lambda *a, **k: _Resposta("127.0.0.1:8000"))
+    monkeypatch.setattr(questionary, "select", lambda *a, **k: _Resposta("stdio"))
+    console, _ = _console_largo()
+
+    getattr(start_app, f"acao_{acao}")(console)
+
+    # Na raiz, e não em `api/http`: o `-m` põe a pasta atual no começo do `sys.path`.
+    assert chamadas == [(["-m", modulo], start_app.RAIZ) for modulo in modulos]
+
+
+def test_servidor_mcp_abre_pelo_modulo_que_o_menu_usa():
     resultado = subprocess.run(
-        [sys.executable, str(start_app.MCP_SERVER_PY), "--help"],
+        [sys.executable, "-m", start_app.MODULO_MCP, "--help"],
         capture_output=True,
         encoding="utf-8",
         errors="replace",
         env=_ambiente_com_src(),
-        cwd=start_app.SERVIDOR,
+        cwd=RAIZ_DO_CHECKOUT,
         timeout=60,
         check=False,
     )
@@ -1256,17 +1285,17 @@ def test_servidor_mcp_abre_pelo_caminho_que_o_menu_usa():
     assert "--transport" in resultado.stdout
 
 
-def test_manage_py_roda_pelo_caminho_que_o_menu_usa(tmp_path):
+def test_manage_py_roda_pelo_modulo_que_o_menu_usa(tmp_path):
     pytest.importorskip("django")
     ambiente = _ambiente_com_src()
     ambiente["OPERATIONAL_DB_PATH"] = str(tmp_path / "operacional.sqlite3")
     resultado = subprocess.run(
-        [sys.executable, str(start_app.MANAGE_PY), "check"],
+        [sys.executable, "-m", start_app.MODULO_MANAGE, "check"],
         capture_output=True,
         encoding="utf-8",
         errors="replace",
         env=ambiente,
-        cwd=start_app.SERVIDOR,
+        cwd=RAIZ_DO_CHECKOUT,
         timeout=60,
         check=False,
     )
