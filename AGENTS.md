@@ -275,7 +275,7 @@ Localize o alvo (os caminhos de `src/` são o arquivo a editar):
 | Validar os binários de uma Release em máquina limpa, sem Python (scripts `validar_binario_limpo.sh`/`.ps1` e o workflow manual que os roda em contêineres e nos runners macOS) | `scripts/empacotamento/` e `.github/workflows/validar-binarios.yml` |
 | Validar o **auto-update e o rollback** dos binários numa máquina real: ciclo de update com as Releases publicadas, `.previous`, rollback pela Release anterior, relançamento do comando original e o caminho "arquivo em uso" do Windows (`python -m scripts.empacotamento.validar_atualizacao_nativa`; o workflow manual roda em Linux, macOS Intel/ARM e Windows, com as Releases publicadas e com um build deste checkout) | `scripts/empacotamento/validar_atualizacao_nativa.py` e `.github/workflows/validar-atualizacao-nativa.yml` |
 | Conferir os **links relativos** dos Markdown (arquivo e âncora; roda na CI) | `python -m scripts.qualidade.verificar_links` (`scripts/qualidade/verificar_links.py`) |
-| CI (matriz de sistemas e versões, conferência de links, `pip-audit`, `npm audit`) | `.github/workflows/ci.yml` |
+| CI (matriz de sistemas e versões, conferência de links, `pip-audit`, `npm audit`; actions fixadas por SHA, veja `docs/QUALIDADE.md`) | `.github/workflows/ci.yml` |
 | Dependências e metadados do pacote | `pyproject.toml` e `uv.lock` (`uv lock` para atualizar, com o mesmo `uv` que a CI fixa em `ci.yml`: um `uv` mais novo reescreve o cabeçalho do lock); no front, `front/package.json` |
 
 **Sem camada duplicada.** Os módulos antigos tinham `core/`, `integrations/` e `services/`
