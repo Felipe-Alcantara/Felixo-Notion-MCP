@@ -69,7 +69,7 @@ deste documento: [biblioteca](#ferramentas-da-biblioteca-2026-10-20) (7),
 | `notion.update_github_inventory` | write | sim | Sincroniza o inventário de repositórios do GitHub (o `atualizar-github` da CLI; veja [GITHUB-DATABASE.md](GITHUB-DATABASE.md)) |
 | `notion.create_database` | write | sim | Cria um database numa página, com schema tipado |
 | `notion.import_spreadsheet` | write | sim | Importa `.xlsx`/`.csv` local para um database, com upsert por `Origem` (`arquivo:linha`) |
-| `notion.upload_file` | write | sim | Sobe um arquivo local (até 20 MB) e o anexa numa propriedade de arquivos |
+| `notion.upload_file` | write | sim | Sobe um arquivo local (até 20 MB; 5 MB no plano gratuito do Notion) e o anexa numa propriedade de arquivos |
 | `notion.move_page` | write | sim | Move uma página para outra página ou database; página que contém databases não se move por aqui |
 | `notion.move_database` | write | sim | Move um database inteiro para outra página |
 
