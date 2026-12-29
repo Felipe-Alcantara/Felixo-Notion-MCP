@@ -2525,3 +2525,26 @@ também por `relacionar` e pela clonagem, no lugar de `ids_da_relacao_completa`.
 campo: ele é uma busca só, e completar custaria uma leitura por relação longa do workspace. (b) Os testes usam um Notion
 falso com o corte medido em 26/10; nada foi lido nem gravado no Notion real desta vez. (c) `people` e `rollup` também são
 paginados pela API e seguem sem exame.
+
+## [2026-12-28] `doctor` avisa o clone atrasado e diz de onde vem a credencial (fecha parte das limitações de 2026-10-26)
+
+**Contexto.** O clone do PATH só avança com `pull` manual e chegou a ficar 8 commits atrás sem aviso. E o `doctor` olhava só
+`NOTION_TOKEN`: dizia "nenhum token carregado" com um perfil ativo funcionando, ou "token disponível no ambiente" quando
+era o perfil que valia.
+
+**Decisão.**
+
+- Item `Clone`, só quando o pacote roda de um checkout: faz `git fetch` da `main` e conta `HEAD..origin/main`. Só a
+  referência `origin/main` muda. Atraso é aviso, nunca erro. `ls-remote` foi descartado: sem os commits não há o que contar.
+- Cada chamada ao git tem teto de 10 s, não pede senha e não usa pipe no `fetch` (no Windows, matar o git deixa o processo
+  de rede segurando o pipe). Sem resposta, vale a última consulta, e o texto diz isso.
+- Item `Credencial`: perfil, `NOTION_TOKEN` do ambiente ou `.env`, com o caminho do arquivo e nunca o token. O `.env` passa a
+  ser lido como nos comandos. Com perfil ativo, a linha diz também o que `app` e `mcp` usam, porque eles só aplicam perfil
+  com `--perfil`.
+- `.env` ilegível e `NOTION_PROFILE` inexistente viram erro no `doctor`: com qualquer um dos dois, `notion-tasks` não roda.
+
+**Medido** no Windows, neste checkout: 1,6 s com rede; com um servidor que aceita a conexão e não responde, parou no teto;
+sem git no PATH, só avisa.
+
+**Limitações.** (a) `--perfil` continua sem efeito no `doctor`. (b) O Status do menu não mostra o atraso. (c) A comparação é
+sempre com a `main`: quem trabalha numa branch também vê o aviso quando a `main` avança.

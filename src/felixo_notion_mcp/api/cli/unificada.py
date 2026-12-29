@@ -29,7 +29,7 @@ from felixo_notion_mcp.core.instalacao import (
     instrucao_de_instalacao,
     raiz_e_checkout,
 )
-from felixo_notion_mcp.core.origem import origem_do_pacote
+from felixo_notion_mcp.core.origem import commits_atras, origem_do_pacote
 from felixo_notion_mcp.core.utils import garantir_saida_utf8
 
 DISTRIBUICAO = "felixo-notion-mcp"
@@ -245,6 +245,67 @@ def _checar_origem_do_pacote() -> dict[str, Any]:
     return _status(DISTRIBUICAO, "ok", f"{versao_distribuicao()} · {origem.descricao()}")
 
 
+def _checar_atraso_do_clone() -> list[dict[str, Any]]:
+    """Avisa quando o clone em uso está atrás do ``origin/main``; fora de um clone, nada a dizer."""
+
+    origem = origem_do_pacote()
+    if origem is None or not origem.checkout_editavel:
+        return []
+    raiz = origem.pasta.parents[1]
+    atras, atualizado = commits_atras(raiz)
+    ressalva = "" if atualizado else " (pela última consulta; o remoto não respondeu agora)"
+    if atras is None:
+        detalhe = "atraso não conferido (sem git ou sem origin/main)"
+    elif atras:
+        detalhe = (
+            f"{atras} commit(s) atrás do origin/main{ressalva}; "
+            f'atualize com: git -C "{raiz}" pull --ff-only'
+        )
+    else:
+        detalhe = f"em dia com o origin/main{ressalva}"
+    estado = "ok" if atras == 0 and atualizado else "aviso"
+    return [_status("Clone", estado, detalhe, opcional=True)]
+
+
+def _checar_credencial(caminho_perfis: Path) -> dict[str, Any]:
+    """Diz de onde sai o token, sem mostrá-lo, na mesma precedência dos comandos.
+
+    Só ``tasks`` aplica o perfil ativo: ``app`` e ``mcp`` sem ``--perfil`` usam o ambiente ou
+    o ``.env``.
+    """
+
+    from felixo_notion_mcp.core import workspaces
+
+    do_ambiente = config.ENV_NOTION_TOKEN in os.environ
+    try:
+        # Como os comandos: o ``.env`` também pode trazer NOTION_PROFILE e NOTION_SEM_PERFIL.
+        config.carregar_env_file()
+    except (OSError, UnicodeError) as exc:
+        return _status(
+            "Credencial", "erro", f"arquivo {config.ENV_FILE} ilegível ({type(exc).__name__})"
+        )
+    origem = ""
+    if os.environ.get(config.ENV_NOTION_TOKEN, "").strip():
+        origem = "NOTION_TOKEN do " + ("ambiente" if do_ambiente else f"arquivo {config.ENV_FILE}")
+    try:
+        perfil = workspaces.resolver_perfil(caminho=caminho_perfis)
+    except workspaces.WorkspaceConfigError:
+        # Sem o texto do erro: ele repete o valor de NOTION_PROFILE, onde pode haver um token.
+        return _status(
+            "Credencial", "erro", "perfil não resolvido; confira NOTION_PROFILE e o item Perfis"
+        )
+    if perfil:
+        return _status(
+            "Credencial",
+            "ok",
+            f"perfil '{perfil.alias}' em {caminho_perfis}; "
+            f"app e mcp sem --perfil usam: {origem or 'nenhum token'}",
+        )
+    if origem:
+        return _status("Credencial", "ok", origem)
+    return _status("Credencial", "aviso", "nenhum token carregado (pode configurar depois)")
+
+
 def diagnosticar() -> dict[str, Any]:
     """Executa diagnóstico seguro, sem exigir token e sem chamar a API do Notion."""
 
@@ -261,19 +322,11 @@ def diagnosticar() -> dict[str, Any]:
     )
 
     checks.append(_checar_origem_do_pacote())
+    checks.extend(_checar_atraso_do_clone())
 
     perfis = _checar_perfis()
     checks.append(perfis["check"])
-    token = bool(os.environ.get("NOTION_TOKEN", "").strip())
-    checks.append(
-        _status(
-            "Credencial",
-            "ok" if token or perfis["quantidade"] else "aviso",
-            "token disponível no ambiente"
-            if token
-            else "nenhum token carregado (pode configurar depois)",
-        )
-    )
+    checks.append(_checar_credencial(Path(perfis["caminho"])))
 
     try:
         with socket.create_connection(("api.notion.com", 443), timeout=2):

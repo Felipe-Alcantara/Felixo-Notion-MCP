@@ -215,7 +215,7 @@ uv sync --locked --all-extras
 #### Executando
 
 ```bash
-uv run felixo-notion-mcp doctor      # diagnóstico: Python, dependências, perfis, rede, origem do pacote
+uv run felixo-notion-mcp doctor      # diagnóstico: Python, dependências, perfis, rede, origem do pacote e da credencial, atraso do clone
 uv run notion-tasks --help           # o guia completo da CLI
 uv run python -m pytest              # a suíte (HTTP mockado: não precisa de token nem de rede)
 uv run ruff check .                  # lint
