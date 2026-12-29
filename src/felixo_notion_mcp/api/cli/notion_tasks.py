@@ -37,6 +37,8 @@ from felixo_notion_mcp.api.cli.erros import (
     classificar_erro,
     dados_desfazer,
 )
+from felixo_notion_mcp.api.operations import Contexto
+from felixo_notion_mcp.api.operations import tarefas as op_tarefas
 from felixo_notion_mcp.core import workspaces as perfis_workspace
 from felixo_notion_mcp.core.config import REPO_RAIZ, carregar_env_file
 from felixo_notion_mcp.core.exceptions import (
@@ -334,19 +336,6 @@ def _gravar_edicao_linha(
             page_id, preflight, cliente=cliente
         )
     return dados
-
-
-def _tarefa_dict(tarefa: Any) -> dict[str, Any]:
-    return {
-        "id": tarefa.id,
-        "nome": tarefa.nome,
-        "status": tarefa.status,
-        "prazo": tarefa.prazo,
-        "duracao": tarefa.duracao,
-        "areas": tarefa.areas,
-        "areas_nomes": tarefa.areas_nomes,
-        "url": tarefa.url,
-    }
 
 
 def _database_titulo(item: dict[str, Any]) -> str:
@@ -736,22 +725,20 @@ def _salvar_database_env(database_id: str, env_file: Path = RAIZ / ".env") -> No
 
 
 def cmd_listar(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -> Any:
-    tarefas = svc.listar_tarefas(
+    return op_tarefas.listar_completo(
+        Contexto(_criar_client, tasklist_factory),
         status=_normalizar_texto(args.status),
         duracao=_normalizar_texto(args.duracao),
         areas=_lista_csv(args.area),
-        tasklist=tasklist_factory(),
     )
-    return [_tarefa_dict(tarefa) for tarefa in tarefas]
 
 
 def cmd_ler(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -> Any:
     task_id = _id_notion(args.task_id, "task_id")
     procurado = chave_de_id(task_id)
-    tarefas = svc.listar_tarefas(tasklist=tasklist_factory())
-    for tarefa in tarefas:
-        if chave_de_id(tarefa.id) == procurado:
-            return _tarefa_dict(tarefa)
+    for tarefa in op_tarefas.listar_completo(Contexto(_criar_client, tasklist_factory)):
+        if chave_de_id(tarefa["id"]) == procurado:
+            return tarefa
     raise CLIError(
         "Tarefa não encontrada no database padrão (NOTION_DATABASE_ID). Se o ID é de "
         "uma linha de outro database ou de uma página solta, leia com 'conteudo <id>'.",
@@ -764,6 +751,12 @@ def _tasklist_do_database(database_id: str, client_factory: ClientFactory) -> Ta
     """``TaskList`` de um database escolhido na chamada (``criar --database``)."""
 
     return lambda: TaskList(client_factory(), database_id)
+
+
+def _contexto_da(tasklist: TaskList, client_factory: ClientFactory) -> Contexto:
+    """``Contexto`` de um comando que já abriu a ``TaskList``."""
+
+    return Contexto(client_factory, lambda: tasklist)
 
 
 def cmd_criar(
@@ -873,15 +866,14 @@ def cmd_criar(
             dados_dry_run["preflight"] = _preflight_dict(preflight)
         return dados_dry_run
 
-    tarefa = svc.criar_tarefa(
+    dados = op_tarefas.criar_completo(
+        _contexto_da(tasklist, client_factory),
         nome,
         status=status,
-        prazo=_normalizar_texto(args.prazo),
-        duracao=_normalizar_texto(args.duracao),
+        prazo=args.prazo,
+        duracao=args.duracao,
         areas=_lista_csv(args.area),
-        tasklist=tasklist,
     )
-    dados = _tarefa_dict(tarefa)
     if database:
         dados["database_id"] = database
     if pular_existentes:
@@ -983,22 +975,18 @@ def cmd_editar(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -
     if all(valor is None for valor in campos.values()):
         raise CLIError("Informe ao menos um campo para editar.")
 
+    contexto = Contexto(_criar_client, tasklist_factory)
     # Validar status contra opções disponíveis (se fornecido)
     status = campos["status"]
     if status:
-        opcoes = svc.listar_opcoes(tasklist=tasklist_factory())
+        opcoes = op_tarefas.opcoes(contexto)
         status_validos = opcoes.get("status", [])
         if status not in status_validos:
             raise CLIError(
                 f"Status '{status}' inválido. Opções disponíveis: {', '.join(status_validos)}"
             )
 
-    tarefa = svc.editar_tarefa(
-        _id_notion(args.task_id, "task_id"),
-        **campos,
-        tasklist=tasklist_factory(),
-    )
-    return _tarefa_dict(tarefa)
+    return op_tarefas.editar(contexto, _id_notion(args.task_id, "task_id"), **campos)
 
 
 def cmd_mover(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -> Any:
@@ -1025,7 +1013,7 @@ def cmd_mover(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) ->
         status,
         tasklist=tasklist_factory(),
     )
-    return _tarefa_dict(tarefa)
+    return op_tarefas.tarefa_completa_dict(tarefa)
 
 
 def cmd_concluir(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -> Any:
@@ -1052,11 +1040,11 @@ def cmd_concluir(args: argparse.Namespace, *, tasklist_factory: TaskListFactory)
         status,
         tasklist=tasklist_factory(),
     )
-    return _tarefa_dict(tarefa)
+    return op_tarefas.tarefa_completa_dict(tarefa)
 
 
 def cmd_opcoes(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -> Any:
-    return svc.listar_opcoes(tasklist=tasklist_factory())
+    return op_tarefas.opcoes(Contexto(_criar_client, tasklist_factory))
 
 
 def cmd_databases(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -1960,8 +1948,9 @@ def _cmd_criar_lote(
                 resultados.append(resultado)
                 _emitir_progresso_lote(indice, len(entradas), resultados, intervalo)
                 continue
-            tarefa = svc.criar_tarefa(entrada["nome"], tasklist=tasklist)
-            dados_criados = _tarefa_dict(tarefa)
+            dados_criados = op_tarefas.criar_completo(
+                _contexto_da(tasklist, client_factory), entrada["nome"]
+            )
             page_id = _texto_obrigatorio(dados_criados.get("id"), f"id criado na linha {indice}")
             if existentes is not None:
                 existentes.registrar(page_id, entrada["nome"], entrada["chave"])
