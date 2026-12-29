@@ -58,6 +58,9 @@ Não precisa de checkout nem de módulos locais. O CLI já tem tudo pronto. Ver 
 > - **O que ele não toca:** clone com mudanças ou fora da `main`, comando de outra instalação e o PATH. Nesses casos ele
 >   para, ou avisa, e diz o que fazer; instalação antiga (`notion-automacoes`, `notion-tasks-cli`, `notion-starter`) é
 >   você quem desinstala.
+> - **Nunca por um atalho `.cmd` ou `.bat`:** o cmd.exe perde tudo depois da primeira quebra de linha do texto. A CLI
+>   recusa o que chega com a aspa aberta, mas só o executável instalado pelo script garante o texto inteiro. Tem um
+>   atalho desses no PATH? Apague o arquivo e rode o script.
 > - **Por que um venv:** o monólito exige `mcp>=2.3,<3`, e instalar no Python do usuário trocaria o `mcp` de outras
 >   ferramentas (medido: 1.28.1 → 2.3.0).
 > - **Conferir:** `felixo-notion-mcp doctor` (a linha do pacote termina em `checkout editável` e aponta para `<clone>`; a
