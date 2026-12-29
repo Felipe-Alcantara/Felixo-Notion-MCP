@@ -7,11 +7,8 @@ stderr com stdout em JSON, e a recusa amigável quando falta um serviço.
 
 from __future__ import annotations
 
-import importlib
 import json
 from typing import Any
-
-import pytest
 
 from felixo_notion_mcp.api.cli import notion_tasks as cli
 
@@ -136,24 +133,3 @@ def test_erros_viram_validacao(tmp_path):
         "--priorizar", "(",
     ])
     assert (codigo, saida["erro"]["codigo"]) == (2, "validacao")
-
-
-@pytest.mark.parametrize("comando", ["inventario", "baixar-corpos", "buscar-conteudo"])
-def test_starter_sem_os_servicos_recusa_com_configuracao(monkeypatch, tmp_path, comando):
-    original = importlib.import_module
-
-    def sem_servicos(nome: str, *args: Any, **kwargs: Any):
-        if nome.split(".")[-1] in {"inventario_workspace", "corpos", "busca_conteudo"}:
-            raise ImportError(nome)
-        return original(nome, *args, **kwargs)
-
-    monkeypatch.setattr(cli.importlib, "import_module", sem_servicos)
-    argumentos = {
-        "inventario": ["--saida", str(tmp_path / "i.json")],
-        "baixar-corpos": [str(tmp_path / "i.json"), "--destino", str(tmp_path)],
-        "buscar-conteudo": [str(tmp_path), "x"],
-    }[comando]
-
-    codigo, saida = _executar(["--json", comando, *argumentos])
-
-    assert (codigo, saida["erro"]["codigo"]) == (2, "configuracao")

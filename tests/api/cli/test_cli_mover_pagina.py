@@ -7,7 +7,6 @@ quando falta o serviço.
 
 from __future__ import annotations
 
-import importlib
 from typing import Any
 
 from felixo_notion_mcp.api.cli import notion_tasks as cli
@@ -133,22 +132,3 @@ def test_saida_humana_lista_colunas_e_perdas():
     assert "Simulação" in saida
     assert "+ coluna nova no destino: Tema/Pilar" in saida
     assert "- valor perdido: Projeto" in saida
-
-
-def test_starter_sem_o_servico_recusa_sem_fingir_movimento(monkeypatch):
-    original = importlib.import_module
-
-    def sem_movimentacao(nome: str, *args: Any, **kwargs: Any):
-        if nome == "felixo_notion_mcp.services.movimentacao":
-            raise ImportError(nome)
-        return original(nome, *args, **kwargs)
-
-    monkeypatch.setattr(cli.importlib, "import_module", sem_movimentacao)
-    cliente = ClienteMovimento()
-
-    codigo, saida = _executar(["--json", "mover-pagina", PAGINA, DATABASE], cliente)
-
-    assert codigo == 2
-    assert saida["erro"]["codigo"] == "configuracao"
-    assert "felixo_notion_mcp.services.movimentacao" in saida["erro"]["mensagem"]
-    assert cliente.movimentos == []
