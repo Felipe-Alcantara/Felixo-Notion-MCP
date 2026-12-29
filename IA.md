@@ -2604,3 +2604,27 @@ não acusava.
 **Limitações.** (a) Duas relações diferentes entre as mesmas tarefas: se a segunda entra numa importação posterior, a linha da
 primeira já basta e o motivo novo não é escrito (já era assim). (b) Testado com o workspace em memória e com a ida e volta
 pelos blocos; nada foi gravado no Notion real.
+
+## [2026-12-28] Texto cortado por um atalho `.cmd` é recusado, em vez de gravado pela metade
+
+**Contexto.** Chamado por um `.cmd` (o de 2026-10-19 ainda existe em pelo menos uma máquina), o `notion-tasks` recebia só o
+que vinha antes da primeira quebra de linha: o cmd.exe descarta o resto, inclusive as opções seguintes, como `--dry-run`.
+`--append "Resumo=\n\nnota"` virava `Resumo=` e o comando gravava um acréscimo vazio dizendo que deu certo.
+
+**Decisão.** O remédio é o executável que o `scripts/instalar_notion_tasks.py` já põe no PATH, que não passa pelo cmd.exe. O
+que faltava era o atalho antigo falhar em voz alta:
+
+- **A CLI recusa a aspa aberta** (`_recusar_argumento_cortado`, só no Windows), antes de falar com o Notion. O corte deixa a
+  linha de comando sem a aspa final, e quem decide isso é o leitor de argumentos do próprio Windows. Vale também para
+  `notion-automacoes tasks`.
+- **`--append "Coluna="` é recusado** em qualquer sistema: acrescentar nada nunca é a intenção. `--set "Coluna="` continua
+  limpando a coluna.
+- **O instalador trata `.cmd` e `.bat` como alheios**, mesmo que chamem o venv dele (antes, gravaria um `.exe` com nome de
+  `.cmd`), e a recusa diz para apagar o atalho.
+
+**Validação.** Na CI do Windows, processos de verdade: o `.exe` entrega texto de várias linhas com `"`, `&`, `%`, `^` e acento;
+o `.cmd` com quebra de linha é recusado e, sem quebra, segue valendo. O job do instalador confere o comando instalado.
+
+**Limitações.** (a) Pelo `.cmd`, dois cortes podem não deixar aspa aberta e passar: texto sem nenhum espaço, que quem chama não põe
+entre aspas, e texto com aspas dentro vindo do PowerShell 5.1, que não as protege. (b) `%` e `&` continuam estragados pelo
+`.cmd`. (c) Os comandos `app` e `mcp` não têm a checagem: não recebem texto. (d) Nenhuma máquina foi trocada.
