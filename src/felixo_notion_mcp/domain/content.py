@@ -510,6 +510,21 @@ def _anotacoes_por_no(
     return extras
 
 
+#: Do começo do rótulo de um link até o ``]`` que o fecha. Um ``\]`` e um ``]`` dentro de crases
+#: são texto do rótulo; crases que só se fecham depois de um ``](`` não contam como código. As
+#: alternativas se excluem, então não há retrocesso exponencial.
+_RE_ROTULO = re.compile(
+    r"(?:[^\]\\`]++|\\.|`(?:(?!\]\()[^`])*`|`(?!(?:(?!\]\()[^`])*`))*\]", re.S
+)
+
+
+def _fim_do_rotulo(texto: str, inicio: int) -> int:
+    """Índice do ``]`` que fecha o rótulo que começa em ``inicio``, ou -1."""
+
+    m = _RE_ROTULO.match(texto, inicio)
+    return m.end() - 1 if m else -1
+
+
 def _ler_link(texto: str, i: int) -> dict[str, Any] | None:
     """Lê ``[txt](url)`` ou ``![alt](url)`` a partir de ``i``; ``None`` se não houver."""
 
@@ -518,7 +533,9 @@ def _ler_link(texto: str, i: int) -> dict[str, Any] | None:
         return None
 
     abre = i + 2 if imagem else i + 1
-    fecha = texto.find("]", abre)
+    if texto.find("](", abre) == -1:  # barato: um "[" solto não varre a linha inteira
+        return None
+    fecha = _fim_do_rotulo(texto, abre)
     if fecha == -1 or texto[fecha + 1 : fecha + 2] != "(":
         return None
     destino = _ler_destino(texto, fecha + 2)
@@ -619,7 +636,7 @@ def _texto_de_bloco(bloco: dict[str, Any], *, formatado: bool = True, escapar: b
     itens = corpo.get("rich_text", []) if isinstance(corpo, dict) else []
     if not formatado:
         return "".join(_texto_de_item(item) for item in itens).strip("\n")
-    return _rich_text_para_markdown(itens, escapar=escapar).strip()
+    return _rich_text_para_markdown(itens, tipo, escapar=escapar).strip()
 
 
 def _texto_de_item(item: dict[str, Any]) -> str:
@@ -642,16 +659,20 @@ class _Parte(NamedTuple):
     ``conteudo``: o texto veio do Notion e pode precisar de escape; senão é sintaxe
     (marcadores, colchetes, URL, código). ``italico``: é um ``*`` de itálico, que pode virar
     ``_`` (:func:`_italico_sem_colar_em_asteriscos`); ``faixa``: é o de uma faixa de vários
-    trechos, que com negrito dentro (``*a**b**c*``) só se lê sem ambiguidade com ``_``.
+    trechos, que com negrito dentro (``*a**b**c*``) só se lê sem ambiguidade com ``_``;
+    ``rotulo``: está dentro dos colchetes de um link, onde um ``]`` fecharia o rótulo.
     """
 
     texto: str
     conteudo: bool
     italico: bool = False
     faixa: bool = False
+    rotulo: bool = False
 
 
-def _rich_text_para_markdown(itens: list[dict[str, Any]], *, escapar: bool = True) -> str:
+def _rich_text_para_markdown(
+    itens: list[dict[str, Any]], tipo: str, *, escapar: bool = True
+) -> str:
     """Markdown de um *rich text*, juntando vizinhos de mesma formatação e link.
 
     Dois negritos seguidos virariam ``**a****b**``, que a escrita relê como uma
@@ -659,8 +680,8 @@ def _rich_text_para_markdown(itens: list[dict[str, Any]], *, escapar: bool = Tru
     tachado e o itálico: trechos seguidos com a mesma ênfase, mesmo com outras
     formatações entre eles, ficam sob um marcador só (:func:`_partes_dos_grupos`).
 
-    Com ``escapar`` (o padrão), o que o texto tem de ``*``, ``_``, ``~`` e ``\\`` e a
-    releitura tomaria por marcador sai com barra (:func:`_juntar_para_reler`).
+    Com ``escapar`` (o padrão), o que a releitura tomaria por sintaxe num bloco do ``tipo``
+    dado (``table_row`` numa célula) sai com barra (:func:`_juntar_para_reler`).
     """
 
     grupos: list[tuple[tuple[Any, ...], list[str]]] = []
@@ -674,7 +695,9 @@ def _rich_text_para_markdown(itens: list[dict[str, Any]], *, escapar: bool = Tru
         else:
             grupos.append((chave, [texto]))
     partes = _partes_dos_grupos(grupos)
-    return _juntar_para_reler(partes) if escapar else "".join(parte.texto for parte in partes)
+    if escapar:
+        return _juntar_para_reler(partes, tipo)
+    return "".join(parte.texto for parte in partes)
 
 
 #: Ênfases que valem por uma faixa de trechos seguidos, de fora para dentro: a posição na chave
@@ -736,7 +759,8 @@ def _partes_do_trecho(
     else:
         partes = [_Parte(texto, True)]
     if link:
-        partes = [_Parte("[", False), *partes, _Parte(f"]({link})", False)]
+        rotulo = [parte._replace(rotulo=True) for parte in partes]
+        partes = [_Parte("[", False), *rotulo, _Parte(f"]({link})", False)]
     return partes
 
 
@@ -876,32 +900,76 @@ def _pode_ser_marcador(markdown: str, inicio: int, fim: int) -> bool:
     return bool(corrida["abre"] or corrida["fecha"])
 
 
-def _juntar_para_reler(partes: list[_Parte]) -> str:
+#: O papel de cada caractere do Markdown lido. Só o que veio do Notion pode ganhar barra.
+_SINTAXE, _CONTEUDO, _ROTULO = 0, 1, 2
+
+
+def _juntar_para_reler(partes: list[_Parte], tipo: str) -> str:
     """Junta as partes num Markdown que a escrita relê igual ao que veio do Notion.
 
     Primeiro o itálico colado em outra ênfase troca ``*`` por ``_``
     (:func:`_italico_sem_colar_em_asteriscos`). Depois escapa com barra o conteúdo que a
-    releitura tomaria por sintaxe:
-
-    - ``*``, ``_`` e ``~`` do conteúdo: só quando a corrida a que pertencem poderia abrir ou
-      fechar ênfase (``snake_case_name`` e ``2 * 3 * 4`` ficam como estão) e há outra corrida
-      do mesmo caractere com quem casar (uma só, como o ``**`` de ``x**2``, fica como está),
-      ou quando encosta num marcador que o próprio leitor escreveu (``**x*`` seria lido como
-      uma corrida só);
-    - ``\\`` do conteúdo: quando o caractere seguinte, no Markdown pronto, é pontuação
-      (senão a escrita o leria como escape do que vem depois).
-
-    Cada caractere é visto uma vez, e a corrida, uma vez: linear no tamanho do texto.
+    releitura tomaria por sintaxe, e só ele: ênfase, código, HTML e entidade
+    (:func:`_marcadores_soltos`), link e imagem (:func:`_links_soltos`) e começo de bloco
+    (:func:`_prefixos_soltos`). Cada passo olha o Markdown já com as barras do anterior, que
+    é o que a escrita vai ler. A célula de tabela a escrita não limpa de HTML nem lê prefixo.
     """
 
     partes = _italico_sem_colar_em_asteriscos(partes)
     markdown = "".join(parte.texto for parte in partes)
-    conteudo = bytearray()
+    papeis = bytearray()
     for parte in partes:
-        conteudo.extend([1 if parte.conteudo else 0] * len(parte.texto))
+        papel = _SINTAXE if not parte.conteudo else _ROTULO if parte.rotulo else _CONTEUDO
+        papeis.extend([papel] * len(parte.texto))
+    em_celula = tipo == "table_row"
+    soltos = _marcadores_soltos(markdown, papeis)
+    if not em_celula:
+        soltos |= _html_solto(markdown, papeis)
+    markdown, papeis = _com_barras(markdown, papeis, soltos)
+    markdown, papeis = _com_barras(markdown, papeis, _links_soltos(markdown, papeis))
+    if not em_celula:
+        markdown, _ = _com_barras(markdown, papeis, _prefixos_soltos(markdown, papeis, tipo))
+    return markdown
+
+
+def _com_barras(markdown: str, papeis: bytearray, escapar: set[int]) -> tuple[str, bytearray]:
+    """Põe a barra antes das posições de ``escapar``; o par escapado passa a ser sintaxe."""
+
+    if not escapar:
+        return markdown, papeis
+    texto: list[str] = []
+    novos = bytearray()
+    for k, caractere in enumerate(markdown):
+        if k in escapar:
+            texto.append("\\" + caractere)
+            novos.extend((_SINTAXE, _SINTAXE))
+        else:
+            texto.append(caractere)
+            novos.append(papeis[k])
+    return "".join(texto), novos
+
+
+def _marcadores_soltos(markdown: str, papeis: bytearray) -> set[int]:
+    """Posições do conteúdo que a escrita leria como ênfase, código, escape ou fim de rótulo.
+
+    - ``*``, ``_`` e ``~``: só quando a corrida a que pertencem poderia abrir ou fechar ênfase
+      (``snake_case_name`` e ``2 * 3 * 4`` ficam como estão) e há outra corrida do mesmo
+      caractere com quem casar (uma só, como o ``**`` de ``x**2``, fica como está), ou quando
+      encosta num marcador que o próprio leitor escreveu (``**x*`` seria lido como uma
+      corrida só);
+    - crase: menos a última do texto, que não tem com quem abrir código (se vier colada em
+      outra, também);
+    - ``]``: dentro do rótulo de um link, que ele fecharia;
+    - ``\\``: quando o caractere seguinte, no Markdown pronto, é pontuação (senão a escrita o
+      leria como escape do que vem depois).
+
+    Cada caractere é visto uma vez, e a corrida, uma vez: linear no tamanho do texto.
+    """
+
     n = len(markdown)
     corridas: list[tuple[int, int]] = []
     por_caractere = dict.fromkeys("*_~", 0)
+    ultima_crase = markdown.rfind("`")
     escapar: set[int] = set()
     i = 0
     while i < n:
@@ -914,11 +982,15 @@ def _juntar_para_reler(partes: list[_Parte]) -> str:
             por_caractere[caractere] += 1
             i = fim
             continue
-        if caractere == "\\" and conteudo[i] and i + 1 < n and markdown[i + 1] in _PONTUACAO_ASCII:
+        if papeis[i] and (
+            (caractere == "\\" and i + 1 < n and markdown[i + 1] in _PONTUACAO_ASCII)
+            or (caractere == "`" and (i < ultima_crase or markdown[i - 1 : i] == "`"))
+            or (caractere == "]" and papeis[i] == _ROTULO)
+        ):
             escapar.add(i)
         i += 1
     for inicio, fim in corridas:
-        do_conteudo = [k for k in range(inicio, fim) if conteudo[k]]
+        do_conteudo = [k for k in range(inicio, fim) if papeis[k]]
         if not do_conteudo:
             continue
         misturada = len(do_conteudo) < fim - inicio
@@ -926,9 +998,101 @@ def _juntar_para_reler(partes: list[_Parte]) -> str:
             por_caractere[markdown[inicio]] > 1 and _pode_ser_marcador(markdown, inicio, fim)
         ):
             escapar.update(do_conteudo)
-    if not escapar:
-        return markdown
-    return "".join(("\\" + c) if k in escapar else c for k, c in enumerate(markdown))
+    return escapar
+
+
+def _html_solto(markdown: str, papeis: bytearray) -> set[int]:
+    """Posições de ``<`` e ``&`` do conteúdo que :func:`_limpar_html` trocaria.
+
+    O ``<`` conta quando começa um elemento do HTML, um comentário ou um autolink e há um
+    ``>`` adiante na linha: ``<versão>``, ``a < b`` e ``List<String>`` ficam como estão. O
+    ``&``, quando começa uma entidade que se decodifica.
+    """
+
+    escapar: set[int] = set()
+    inicio = 0
+    for linha in markdown.splitlines(keepends=True):
+        ultimo_maior = linha.rfind(">")
+        for m in _RE_ABRE_HTML.finditer(linha):
+            nome = m.group(1)
+            if m.start() < ultimo_maior and (nome is None or nome.lower() in _ELEMENTOS_HTML):
+                escapar.add(inicio + m.start())
+        for m in _RE_ENTIDADE.finditer(linha):
+            if _decodificar_entidade(m) != m.group(0):
+                escapar.add(inicio + m.start())
+        inicio += len(linha)
+    return {k for k in escapar if papeis[k]}
+
+
+def _links_soltos(markdown: str, papeis: bytearray) -> set[int]:
+    """Posições do conteúdo que a escrita leria como começo de link ou de imagem.
+
+    O ``[`` conta quando o rótulo dele termina em ``](`` e há um ``)`` adiante; o ``!``, quando
+    encosta no ``[`` de um link do próprio leitor.
+    """
+
+    n = len(markdown)
+    ultimo_parentese = markdown.rfind(")")
+    fecha = -1  # o "]" vale para todo "[" antes dele: cada trecho é varrido uma vez só
+    escapar: set[int] = set()
+    for m in re.finditer(r"!(?=\[)|\[", markdown):
+        k = m.start()
+        if not papeis[k]:
+            continue
+        if markdown[k] == "!":
+            if not papeis[k + 1]:
+                escapar.add(k)
+            continue
+        if fecha < k:
+            fecha = _fim_do_rotulo(markdown, k + 1)
+            fecha = n if fecha == -1 else fecha
+        if fecha < ultimo_parentese and markdown[fecha + 1] == "(":
+            escapar.add(k)
+    return escapar
+
+
+#: Blocos cuja primeira linha o leitor já começa com o prefixo do tipo.
+_TIPOS_COM_PREFIXO = frozenset(
+    {
+        "heading_1", "heading_2", "heading_3", "quote", "toggle",
+        "bulleted_list_item", "numbered_list_item", "to_do",
+    }
+)
+
+
+def _prefixos_soltos(markdown: str, papeis: bytearray, tipo: str) -> set[int]:
+    """Posições do conteúdo que fariam a escrita ler uma linha como outro bloco.
+
+    Vale para toda linha, menos a primeira de um bloco que já sai com o prefixo do seu tipo
+    (``# ``, ``- ``, ``> ``...); nela, só um item de lista que começa com ``[ ] `` ou ``[x] ``
+    viraria tarefa.
+    """
+
+    escapar: set[int] = set()
+    inicio = 0
+    primeira = True
+    for bruta in markdown.splitlines(keepends=True):
+        linha = bruta.strip()
+        comeco = inicio + len(bruta) - len(bruta.lstrip())
+        inicio += len(bruta)
+        if not linha:
+            continue
+        if primeira and tipo in _TIPOS_COM_PREFIXO:
+            if tipo == "bulleted_list_item" and linha[:4].lower() in ("[ ] ", "[x] "):
+                escapar.add(comeco)
+        elif _prefixo_numerado(linha) is not None:
+            escapar.add(comeco + linha.index(". "))
+        elif (
+            _classifica_prefixo(linha)
+            or _eh_divisoria(linha)
+            or not linha.strip(">")
+            or (not primeira and (_nivel_setext(linha) or _eh_separador_tabela(linha)))
+        ):
+            # Num "-" em negrito a linha é "**-**": a barra vai no conteúdo, não no marcador.
+            fim = comeco + len(linha)
+            escapar.add(next((k for k in range(comeco, fim) if papeis[k]), comeco))
+        primeira = False
+    return escapar
 
 
 _RE_IMG_HTML = re.compile(r"<img\b[^>]*?\bsrc\s*=\s*['\"]([^'\"]+)['\"][^>]*>", re.I)
@@ -956,7 +1120,15 @@ _ELEMENTOS_HTML = frozenset(
 _RE_AUTOLINK = re.compile(r"(?<!\]\()<((?:https?|mailto):[^\s<>]+)>", re.I)
 # Entidade só com ";" final, como no CommonMark: "&copy=1" numa URL fica intacto.
 _RE_ENTIDADE = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
-_RE_CODIGO_INLINE = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")
+# O que a limpeza de HTML não toca: pontuação escapada com barra e código inline (que pode
+# vir colado numa crase escapada).
+_RE_LITERAL = re.compile(
+    r"\\[!-/:-@\[-`{-~]|(?:(?<!`)|(?<=\\`))(`+)(?!`).+?(?<!`)\1(?!`)"
+)
+# Um "<" que começa algo que a limpeza de HTML trocaria: comentário, autolink ou elemento.
+_RE_ABRE_HTML = re.compile(
+    r"<(?:!--|(?:https?|mailto):|(?:a|img|h[1-6])\b|/?([A-Za-z][A-Za-z0-9-]*)(?![\w-]))", re.I
+)
 _RE_IMG_MD = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 # Imagem opcionalmente embrulhada por um link: [![alt](img)](href).
 _RE_BADGE = re.compile(r"\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)")
@@ -979,17 +1151,18 @@ def _limpar_html(linha: str) -> str:
     ``<a href>`` vira ``[texto](href)``, ``<hN>`` vira ``#``..``######``, ``<br>``
     vira quebra, ``<https://...>`` vira link; as demais tags de elementos HTML são
     removidas e as entidades HTML terminadas em ``;`` são decodificadas. Código
-    inline fica intacto (no Markdown, nada entre crases é HTML).
+    inline fica intacto (no Markdown, nada entre crases é HTML), e a pontuação escapada
+    também: ``\\<b>`` e ``\\&amp;`` são texto.
     """
 
     abre, fecha = _marcadores_livres(linha)
-    codigos: list[str] = []
+    literais: list[str] = []
 
     def guardar(m: re.Match[str]) -> str:
-        codigos.append(m.group(0))
-        return f"{abre}{len(codigos) - 1}{fecha}"
+        literais.append(m.group(0))
+        return f"{abre}{len(literais) - 1}{fecha}"
 
-    linha = _RE_CODIGO_INLINE.sub(guardar, linha)
+    linha = _RE_LITERAL.sub(guardar, linha)
     linha = _RE_H_HTML.sub(lambda m: f"{'#' * int(m.group(1))} {m.group(2).strip()}", linha)
     linha = _RE_A_HTML.sub(lambda m: f"[{m.group(2).strip()}]({m.group(1).strip()})", linha)
     linha = _RE_IMG_HTML.sub(lambda m: f"![]({m.group(1).strip()})", linha)
@@ -997,11 +1170,11 @@ def _limpar_html(linha: str) -> str:
     linha = _RE_AUTOLINK.sub(lambda m: f"[{m.group(1)}]({m.group(1)})", linha)
     linha = _sem_comentarios_html(linha)
     linha = _RE_TAG.sub(_remover_elemento_html, linha)
-    # A entidade só é decodificada fora do código, depois de separar os trechos:
-    # uma entidade que vire um dos marcadores não é confundida com código.
+    # A entidade só é decodificada fora dos literais, depois de separar os trechos:
+    # uma entidade que vire um dos marcadores não é confundida com um deles.
     partes = re.split(f"{abre}(\\d+){fecha}", linha)
     return "".join(
-        codigos[int(parte)] if k % 2 else _RE_ENTIDADE.sub(_decodificar_entidade, parte)
+        literais[int(parte)] if k % 2 else _RE_ENTIDADE.sub(_decodificar_entidade, parte)
         for k, parte in enumerate(partes)
     ).strip()
 
@@ -1304,7 +1477,7 @@ def _linha_para_blocos(linha: str) -> list[dict[str, Any]]:
 def _linha_para_bloco(linha: str) -> dict[str, Any]:
     """Mapeia uma linha de Markdown já despojada para um único bloco do Notion."""
 
-    if set(linha) <= {"-", "*", "_"} and len(linha) >= 3:
+    if _eh_divisoria(linha):
         return {"object": "block", "type": "divider", "divider": {}}
     nivel = _nivel_atx(linha)
     if nivel:
@@ -1321,6 +1494,12 @@ def _linha_para_bloco(linha: str) -> dict[str, Any]:
     if numerada is not None:
         return _bloco("numbered_list_item", numerada)
     return _bloco("paragraph", linha)
+
+
+def _eh_divisoria(linha: str) -> bool:
+    """Indica se a linha é uma divisória (``---``, ``***``, ``___``)."""
+
+    return set(linha) <= {"-", "*", "_"} and len(linha) >= 3
 
 
 def _nivel_atx(linha: str) -> int:
@@ -1375,9 +1554,9 @@ def blocos_para_markdown(blocos: list[dict[str, Any]], *, escapar: bool = True) 
     **recuados** (2 espaços; 3 sob item numerado), mostrando a hierarquia que
     antes aparecia achatada como irmãos.
 
-    O que o texto tem de ``*``, ``_``, ``~`` e ``\\`` e a releitura tomaria por
-    marcador sai escapado com barra (``a\\*b e c\\*d``), para ler e regravar devolver
-    o mesmo texto; ``snake_case_name`` e ``2 * 3 * 4`` ficam como estão.
+    O que o texto tem de literal e a releitura tomaria por sintaxe sai escapado com
+    barra (``a\\*b e c\\*d``, ``1\\. passo``, ``\\[x](y)``, ``\\<b>``), para ler e
+    regravar devolver o mesmo texto; ``snake_case_name`` e ``2 * 3 * 4`` ficam como estão.
 
     Args:
         blocos: Lista de blocos como retornados por ``ler_blocos``.
@@ -1477,7 +1656,7 @@ def _tabela_para_markdown(bloco: dict[str, Any], *, escapar: bool = True) -> str
     linhas_md: list[str] = []
     for indice, filho in enumerate(filhos):
         celulas = filho.get("table_row", {}).get("cells", [])
-        textos = [_rich_text_para_markdown(cel, escapar=escapar) for cel in celulas]
+        textos = [_rich_text_para_markdown(cel, "table_row", escapar=escapar) for cel in celulas]
         textos = (textos + [""] * largura)[:largura]
         linhas_md.append("| " + " | ".join(textos) + " |")
         if indice == 0:

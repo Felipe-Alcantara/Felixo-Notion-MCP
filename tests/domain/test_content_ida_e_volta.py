@@ -1,4 +1,4 @@
-"""Ida e volta Notion -> Markdown -> Notion de trechos com marcador (``*``, ``_``, ``~``, ``\\``).
+"""Ida e volta Notion -> Markdown -> Notion do texto que parece sintaxe de Markdown.
 
 A 0.4.1 casa a ênfase pelo algoritmo do CommonMark, e isso deixou de fora a ida e volta de
 três famílias (medido num diferencial sintético de semente fixa):
@@ -14,6 +14,9 @@ A leitura escapa com barra o que a releitura tomaria por marcador (só quando pr
 trechos vizinhos sob um marcador só e usa ``_`` no itálico colado em outra ênfase. A escrita
 trata a barra do CommonMark: pontuação escapada vira texto.
 
+O mesmo vale para o começo de bloco (``1. ``, ``- ``, ``# ``, ``> ``, ``---``), a crase, os
+colchetes de link e imagem, as tags e as entidades de HTML: a segunda metade deste arquivo.
+
 **Limite do formato** (``test_cadeia_de_tres_trechos_entre_letras_...``): três trechos seguidos
 de negrito e itálico, com letra colada dos dois lados, não têm leitura única em Markdown. O
 ``_`` não pode abrir nem fechar junto de letra e o ``**`` entre letras abre e fecha ao mesmo
@@ -23,11 +26,16 @@ tempo, então a releitura erra o trecho do meio.
 from __future__ import annotations
 
 import random
+import time
 from typing import Any
 
 import pytest
 
-from felixo_notion_mcp.domain.content import blocos_para_markdown, markdown_para_blocos
+from felixo_notion_mcp.domain.content import (
+    blocos_para_markdown,
+    markdown_para_blocos,
+    rich_text_de_texto,
+)
 
 URL = "https://x.dev/p"
 
@@ -398,3 +406,244 @@ def test_diferencial_sintetico_de_semente_fixa_volta_igual():
     ]
     assert fora_do_limite[:5] == []
     assert len(falhas) <= 5, [md for md, _ in falhas]
+
+
+# -- começo de bloco, crase, colchetes, HTML e entidades ----------------------------------------
+
+
+def _bloco(tipo: str, *itens: dict[str, Any]) -> dict[str, Any]:
+    return {"type": tipo, tipo: {"rich_text": list(itens)}}
+
+
+def _texto(bloco: dict[str, Any]) -> str:
+    return "".join(i["text"]["content"] for i in bloco[bloco["type"]]["rich_text"])
+
+
+@pytest.mark.parametrize(
+    ("texto", "markdown"),
+    [
+        ("1. passo um", r"1\. passo um"),
+        ("2026. Foi um ano", r"2026\. Foi um ano"),
+        ("- item solto", r"\- item solto"),
+        ("+ mais", r"\+ mais"),
+        ("* estrela", r"\* estrela"),
+        ("- [ ] tarefa", r"\- [ ] tarefa"),
+        ("# não é título", r"\# não é título"),
+        ("### nem este", r"\### nem este"),
+        ("> não é citação", r"\> não é citação"),
+        (">", r"\>"),
+        ("---", r"\---"),
+        ("***", r"\***"),
+        ("___", r"\___"),
+        ("use `a` e `b` literal", r"use \`a\` e \`b` literal"),
+        ("```python", r"\`\`\`python"),
+        ("ver [x](y) literal", r"ver \[x](y) literal"),
+        ("![alt](https://x.dev/i.png)", r"!\[alt](https://x.dev/i.png)"),
+        ("a <b> c", r"a \<b> c"),
+        ('<a href="https://x.dev">x</a>', r'\<a href="https://x.dev">x\</a>'),
+        ("antes <!-- nota --> depois", r"antes \<!-- nota --> depois"),
+        ("<https://x.dev>", r"\<https://x.dev>"),
+        ("R&D &amp; mais", r"R&D \&amp; mais"),
+        ("&#45; traço", r"\&#45; traço"),
+    ],
+)
+def test_texto_que_parece_sintaxe_volta_igual(texto, markdown):
+    assert _volta_igual(_item(texto)) == markdown
+    # O `editar-bloco` relê sem a limpeza de HTML nem o prefixo de bloco: a barra vale igual.
+    assert "".join(i["text"]["content"] for i in rich_text_de_texto(markdown)) == texto
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "Tabela | com | barras",
+        "[ ] caixa",
+        "[Felixo] título com colchetes (e parênteses)",
+        "lista[0] e f(x)",
+        "a < b e c > d",
+        "List<String> e <versão> e <página>",
+        "x <b sem fechar",
+        "R&D, AT&T; e &nada;",
+        "https://x.dev/?a=1&copy=2",
+        "uma crase ` só",
+        "#tag e C#",
+        "1.5 e 2.",
+        "-x, >x e --",
+        "====",
+        "Olá! [veja]",
+    ],
+)
+def test_o_que_a_releitura_nao_confunde_fica_sem_barra(texto):
+    assert _volta_igual(_item(texto)) == texto
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    [
+        "# Título",
+        "- item\n  - filho",
+        "1. passo",
+        "- [x] feita",
+        "> citação",
+        "---",
+        "um `código <b> &amp; [x](y)` e outro `b`",
+        "um [link](https://x.dev/p), **negrito** e `c`",
+        "```python\n# não é título\n<b> &amp;\n```",
+        "| a | b |\n| --- | --- |\n| `c` | [d](https://x.dev/p) |",
+    ],
+)
+def test_formatacao_de_verdade_nao_ganha_barra(markdown):
+    blocos = markdown_para_blocos(markdown)
+    for bloco in blocos:
+        filhos = bloco[bloco["type"]].get("children")
+        if filhos:
+            bloco["_filhos"] = filhos  # como `ler_blocos` devolve
+
+    assert blocos_para_markdown(blocos) == markdown
+
+
+@pytest.mark.parametrize(
+    ("itens", "markdown"),
+    [
+        # A crase, a barra e o "!" colados na sintaxe que o próprio leitor escreve.
+        ([_item("a`"), _item("<b>", code=True)], r"a\``<b>`"),
+        ([_item("<b>", code=True), _item("` fim")], r"`<b>`\` fim"),
+        ([_item("Olá!"), _item("x", link=URL)], rf"Olá\![x]({URL})"),
+        ([_item("veja ["), _item("x", link=URL), _item("]")], rf"veja \[[x]({URL})]"),
+        # "**-**" seria uma divisória: a barra vai no conteúdo.
+        ([_item("-", bold=True)], r"**\-**"),
+        ([_item("_", italic=True)], r"*\_*"),
+        # Colchete no rótulo do link.
+        ([_item("[PR 1] título", link=URL)], rf"[\[PR 1\] título]({URL})"),
+        ([_item("a[0]", link=URL, code=True)], f"[`a[0]`]({URL})"),
+    ],
+)
+def test_literal_colado_em_formatacao_volta_igual(itens, markdown):
+    assert _volta_igual(*itens) == markdown
+
+
+@pytest.mark.parametrize(
+    ("tipo", "texto", "markdown"),
+    [
+        ("heading_2", "5. Desligar", "## 5. Desligar"),
+        ("quote", "- citado", "> - citado"),
+        ("numbered_list_item", "[ ] caixa", "1. [ ] caixa"),
+        ("to_do", "# tarefa", "- [ ] # tarefa"),
+        ("bulleted_list_item", "- traço", "- - traço"),
+        ("bulleted_list_item", "[ ] não é tarefa", r"- \[ ] não é tarefa"),
+        ("heading_1", "a <br> &lt;", r"# a \<br> \&lt;"),
+    ],
+)
+def test_bloco_com_prefixo_proprio_so_escapa_o_que_precisa(tipo, texto, markdown):
+    lido = blocos_para_markdown([_bloco(tipo, _item(texto))])
+    [bloco] = markdown_para_blocos(lido)
+
+    assert lido == markdown
+    assert (bloco["type"], _texto(bloco)) == (tipo, texto)
+
+
+def test_quebra_de_linha_no_paragrafo_nao_cria_lista_titulo_nem_tabela():
+    texto = "Itens | b\n---|---\n- a\n1. b\nTítulo\n===\n  > c"
+
+    blocos = markdown_para_blocos(_markdown(_item(texto)))
+
+    assert {b["type"] for b in blocos} == {"paragraph"}
+    assert [_texto(b) for b in blocos] == [linha.strip() for linha in texto.split("\n")]
+
+
+def test_celula_de_tabela_escapa_crase_e_link_mas_nao_html():
+    celula = "`a` [x](y) <b> &amp; 1. z"
+    linhas = [
+        {"type": "table_row", "table_row": {"cells": [[_item(t)], [_item("k")]]}}
+        for t in ("h", celula)
+    ]
+    lido = blocos_para_markdown(
+        [{"type": "table", "table": {"table_width": 2}, "_filhos": linhas}]
+    )
+    [tabela] = markdown_para_blocos(lido)
+
+    assert r"| \`a` \[x](y) <b> &amp; 1. z | k |" in lido
+    [volta] = tabela["table"]["children"][1]["table_row"]["cells"][0]
+    assert volta["text"]["content"] == celula
+
+
+def test_na_escrita_a_barra_protege_do_html_e_da_entidade():
+    [item] = _itens_de(r"\<b>x\</b> \&amp; <i>y</i> &amp;")
+
+    assert item["text"]["content"] == "<b>x</b> &amp; y &"
+
+
+def test_sem_escapar_nao_poe_nenhuma_barra():
+    textos = ["1. a", "- a", "---", "`a` `b`", "[x](y)", "<b> &amp;"]
+
+    lido = blocos_para_markdown([_paragrafo(_item(t)) for t in textos], escapar=False)
+
+    assert lido == "\n\n".join(textos)
+
+
+_SINTAXE = [
+    *"`[]()!<>&;#-*_~|\\=+/:.",
+    *("``", "```", "](", f"]({URL})", "![", "[x](y)", "**", "~~", "\\", "---", "===", "---|---"),
+    *("<b>", "</b>", "<br>", '<a href="u">', "</a>", "<img src='u'>", "<h1>", "</h1>"),
+    *("<!--", "-->", f"<{URL}>", "<versão>", "&amp;", "&lt;", "&#45;", "&nada;"),
+    *("1. ", "12. ", "- ", "* ", "+ ", "# ", "## ", "> ", "[ ] ", "[x] "),
+    *(" ", " ", " ", "a", "b", "ação", "x1", "div", "2"),
+]
+
+
+def _itens_com_sintaxe(rng: random.Random) -> list[dict[str, Any]]:
+    itens: list[dict[str, Any]] = []
+    for _ in range(rng.randint(1, 4)):
+        texto = "".join(rng.choice(_SINTAXE) for _ in range(rng.randint(1, 6)))
+        link = URL if rng.random() < 0.12 else None
+        if link:
+            # Um espaço na ponta de um link em negrito volta como um link só de espaço.
+            texto = texto.strip() or "c"
+        anotacoes: dict[str, bool] = {}
+        sorteio = rng.random()
+        if sorteio < 0.12:
+            anotacoes = {"code": True}
+            # Limite do formato: a crase dentro do código e o "](" no código de um link.
+            texto = texto.replace("`", "").replace("(", "") or "c"
+        elif sorteio < 0.3:
+            anotacoes = {rng.choice(["bold", "italic", "strikethrough"]): True}
+        itens.append(_item(texto, link=link, **anotacoes))
+    return itens
+
+
+def test_propriedade_ler_gravar_ler_devolve_o_mesmo_bloco():
+    """Sorteio de semente fixa sobre todos os sinais de sintaxe, em cada tipo de bloco."""
+
+    tipos = ["paragraph"] * 4 + [
+        "heading_1", "heading_3", "quote", "bulleted_list_item", "numbered_list_item", "to_do",
+    ]
+    rng = random.Random(2026)
+    falhas: list[tuple[str, str, str]] = []
+    for _ in range(4000):
+        tipo, itens = rng.choice(tipos), _itens_com_sintaxe(rng)
+        if not "".join(i["text"]["content"] for i in itens).strip():
+            continue
+        if _tem_tres_trechos_formatados_seguidos(itens):
+            continue
+        lido = blocos_para_markdown([_bloco(tipo, *itens)])
+        volta = markdown_para_blocos(lido)
+        relido = blocos_para_markdown(volta)
+        if (
+            [b["type"] for b in volta] != [tipo]
+            or _forma(volta[0][tipo]["rich_text"]) != _forma(itens)
+            or relido != lido
+        ):
+            falhas.append((tipo, lido, relido))
+
+    assert falhas[:5] == []
+
+
+@pytest.mark.parametrize(
+    "texto",
+    ["[" * 4000 + "x] [a](b)", "[a `b` " * 2000 + "](x)", "<b> " * 4000, "&amp;" * 4000],
+)
+def test_ler_linha_longa_de_sinais_literais_e_linear(texto):
+    inicio = time.perf_counter()
+    lido = _markdown(_item(texto))
+    assert time.perf_counter() - inicio < 1.0
+    assert _texto(markdown_para_blocos(lido)[0]) == texto.strip()

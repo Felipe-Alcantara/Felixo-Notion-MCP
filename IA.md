@@ -1101,3 +1101,28 @@ dezembro. O que continua valendo ou em aberto foi resumido no Estado atual, com 
 **Limitações.** (a) O script não decide o que é vigente: esse resumo é manual. (b) Não foram
 reconferidos o nome no PyPI, o Suporte do GitHub, o teste intermitente, a assinatura dos binários e a contagem dos pares de
 subtarefas; as outras pendências foram, no código, na CI ou no schema do Notion.
+
+## [2026-12-29] Ida e volta do Markdown: começo de bloco, crase, colchetes, HTML e entidades também saem com barra
+
+**Contexto.** Fecha a limitação (b) da entrada de 26/10 sobre a ida e volta. Um parágrafo com o texto literal `1. passo`,
+`- item`, `---`, `` `a` ``, `[x](y)`, `<b>` ou `&amp;`, lido por `conteudo` e regravado por `escrever`, virava lista, divisória,
+código, link, ou perdia a tag.
+
+**Decisão.**
+
+- A leitura escapa em três passos, cada um sobre o Markdown já com as barras do anterior: ênfase, crase, HTML e entidade;
+  depois link e imagem; por fim o começo de cada linha. O critério é o de 26/10, só quando a releitura erraria: `[ ] caixa`,
+  `a < b`, `<versão>`, `R&D` e uma crase sozinha ficam sem barra.
+- O começo de bloco vale para o parágrafo e o callout, e para as linhas seguintes de qualquer bloco com quebra de linha. Num
+  item de lista, só o `[ ] ` inicial, que viraria tarefa.
+- **A escrita mudou em dois pontos**, porque a barra sozinha não bastava: a limpeza de HTML rodava antes de alguém ler a barra
+  (`\<b>` perdia a tag), e o rótulo do link acabava no primeiro `]`, mesmo escapado ou dentro de crases. Markdown escrito à mão
+  sem barra é lido como antes, menos o link cujo texto é código com `]` (`a[0]`, por exemplo), que não era reconhecido e agora é.
+
+**O que foi medido.** Num sorteio de 3.914 blocos com todos esses sinais, 2.989 não voltavam iguais; agora, nenhum (o sorteio
+está na suíte). Corpus: 10.945 linhas dos `.md` do repositório, nenhuma pior, e uma lida de outro jeito, a do link com `]` em
+código. Ler e reler linhas de 5 a 40 mil sinais seguidos continua abaixo de 1 s.
+
+**Limitações.** (a) Não foi conferido na API real, só com os blocos em memória. (b) Continuam sem ida e volta: crase **dentro**
+de código inline, `](` dentro do código de um link, entidade na URL de um link, `|` numa célula de tabela. (c) Um parágrafo com
+quebra de linha volta com o mesmo texto, mas em um parágrafo por linha, como já era.
