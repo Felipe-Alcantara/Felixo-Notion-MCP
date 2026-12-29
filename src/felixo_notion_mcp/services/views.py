@@ -49,14 +49,6 @@ class ResultadoOrdenacao:
         return asdict(self)
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do consumidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 def normalizar_direcao(direcao: str) -> str:
     """Traduz ``desc``/``decrescente``/… para o valor da API."""
 
@@ -93,7 +85,7 @@ def ordenar_view(
     view_id: str | None = None,
     tipo: str = "table",
     nome: str | None = None,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResultadoOrdenacao:
     """Ordena uma view por uma propriedade, substituindo a ordenação anterior.
 
@@ -111,7 +103,6 @@ def ordenar_view(
         ValueError: Se a direção for inválida.
     """
 
-    cliente = cliente or _cliente_padrao()
     sorts = [{"property": propriedade.strip(), "direction": normalizar_direcao(direcao)}]
     view = _escolher_view(cliente, database_id, view_id, tipo)
     alteracoes: dict[str, Any] = {"sorts": sorts}

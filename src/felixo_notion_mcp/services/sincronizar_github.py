@@ -101,7 +101,7 @@ def sincronizar(
     usuario: str,
     *,
     github_client: GitHubClient | None = None,
-    notion_client: NotionClient | None = None,
+    notion_client: NotionClient,
     tasklist: TaskList | None = None,
     database_projetos_id: str | None = None,
     database_tarefas_id: str | None = None,
@@ -111,10 +111,6 @@ def sincronizar(
     """Sincroniza repositórios como páginas e tarefas sem criar duplicatas."""
 
     github_client = github_client or GitHubClient()
-    if notion_client is None:
-        from felixo_notion_mcp.integrations.notion import criar_cliente
-
-        notion_client = criar_cliente()
 
     if not database_projetos_id:
         raise ValueError("database_projetos_id é obrigatório.")

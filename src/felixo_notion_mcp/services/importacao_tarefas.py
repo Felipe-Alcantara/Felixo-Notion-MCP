@@ -54,14 +54,6 @@ T = TypeVar("T")
 R = TypeVar("R")
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do consumidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 # -- Leitura da pasta --------------------------------------------------------------
 
 
@@ -315,7 +307,7 @@ def importar_tarefas(
     paralelo: int = 4,
     dry_run: bool = False,
     conferir: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Grava o lote no database (etapas no docstring do módulo).
 
@@ -325,7 +317,7 @@ def importar_tarefas(
         paralelo: Chamadas simultâneas por etapa.
         dry_run: Valida e mostra o plano, sem escrever.
         conferir: Ao fim, relê tudo (:func:`conferir_tarefas`) e devolve os problemas.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Raises:
         ValueError: Lote inválido ou tarefa existente citada que não responde (nada
@@ -333,7 +325,6 @@ def importar_tarefas(
         LoteIncompletoError: Uma etapa falhou em parte; rodar de novo completa.
     """
 
-    cliente = cliente or _cliente_padrao()
     rascunhos = lote.rascunhos
     colunas, problemas = dom.colunas_do_lote(_colunas(cliente, database_id), lote.simetricas)
     problemas.extend(dom.validar_lote(rascunhos, colunas))
@@ -414,7 +405,7 @@ def conferir_tarefas(
     lote: dom.Lote,
     database_id: str,
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> list[str]:
     """Relê o que o lote gravou e aponta o que não ficou como ele pede.
 
@@ -424,7 +415,6 @@ def conferir_tarefas(
     relacionadas" das duas.
     """
 
-    cliente = cliente or _cliente_padrao()
     rascunhos = lote.rascunhos
     colunas, problemas = dom.colunas_do_lote(_colunas(cliente, database_id), lote.simetricas)
     existentes = _titulos_existentes(database_id, cliente)

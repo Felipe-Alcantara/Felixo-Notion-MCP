@@ -16,14 +16,6 @@ from typing import Any
 from felixo_notion_mcp import NotionClient
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do servidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 def _definicao_para_data_source(
     definicao: dict[str, object], *, cliente: NotionClient
 ) -> dict[str, Any]:
@@ -59,7 +51,7 @@ def garantir_coluna(
     nome_coluna: str,
     definicao: dict[str, object],
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> bool:
     """Garante que ``nome_coluna`` exista no schema do database, sem apagar nada.
 
@@ -73,7 +65,7 @@ def garantir_coluna(
         nome_coluna: Nome da propriedade/coluna a garantir.
         definicao: Definição de schema da API do Notion para o tipo desejado
             (ex.: ``{"select": {}}``, ``{"rich_text": {}}``).
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         ``True`` se a coluna foi criada agora, ``False`` se já existia.
@@ -89,22 +81,20 @@ def garantir_coluna(
     if not nome_coluna:
         raise ValueError("nome_coluna é obrigatório.")
 
-    cli = cliente or _cliente_padrao()
-
-    fontes = cli.listar_data_sources(database_id)
+    fontes = cliente.listar_data_sources(database_id)
     if fontes:
         data_source_id = str(fontes[0].get("id") or "")
-        fonte = cli.get_data_source(data_source_id)
+        fonte = cliente.get_data_source(data_source_id)
         if nome_coluna in fonte.get("properties", {}):
             return False
-        adaptada = _definicao_para_data_source(definicao, cliente=cli)
-        cli.atualizar_data_source(data_source_id, propriedades={nome_coluna: adaptada})
+        adaptada = _definicao_para_data_source(definicao, cliente=cliente)
+        cliente.atualizar_data_source(data_source_id, propriedades={nome_coluna: adaptada})
         return True
 
-    database = cli.get_database(database_id)
+    database = cliente.get_database(database_id)
     if nome_coluna in database.get("properties", {}):
         return False
-    cli.atualizar_database(database_id, propriedades={nome_coluna: definicao})
+    cliente.atualizar_database(database_id, propriedades={nome_coluna: definicao})
     return True
 
 
@@ -113,7 +103,7 @@ def renomear_coluna(
     nome_atual: str,
     novo_nome: str,
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Renomeia uma propriedade já existente no schema, sem mexer nas linhas.
 
@@ -128,7 +118,7 @@ def renomear_coluna(
         database_id: ID do database a alterar.
         nome_atual: Nome exato da propriedade a renomear (sensível a maiúsculas).
         novo_nome: Novo nome da propriedade.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         O objeto atualizado (*data source* ou database, conforme o caminho usado).
@@ -149,26 +139,24 @@ def renomear_coluna(
     if not novo_nome:
         raise ValueError("novo_nome é obrigatório.")
 
-    cli = cliente or _cliente_padrao()
-
     def _validar(propriedades: dict[str, object]) -> None:
         if nome_atual not in propriedades:
             raise ValueError(f"Coluna {nome_atual!r} não existe no schema.")
         if novo_nome != nome_atual and novo_nome in propriedades:
             raise ValueError(f"Já existe uma coluna chamada {novo_nome!r}.")
 
-    fontes = cli.listar_data_sources(database_id)
+    fontes = cliente.listar_data_sources(database_id)
     if fontes:
         data_source_id = str(fontes[0].get("id") or "")
-        fonte = cli.get_data_source(data_source_id)
+        fonte = cliente.get_data_source(data_source_id)
         _validar(fonte.get("properties", {}))
-        return cli.atualizar_data_source(
+        return cliente.atualizar_data_source(
             data_source_id, propriedades={nome_atual: {"name": novo_nome}}
         )
 
-    database = cli.get_database(database_id)
+    database = cliente.get_database(database_id)
     _validar(database.get("properties", {}))
-    return cli.atualizar_database(
+    return cliente.atualizar_database(
         database_id, propriedades={nome_atual: {"name": novo_nome}}
     )
 
@@ -177,7 +165,7 @@ def remover_coluna(
     database_id: str,
     nome_coluna: str,
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Remove uma coluna do schema — os valores dela somem de todas as linhas.
 
@@ -191,7 +179,7 @@ def remover_coluna(
     Args:
         database_id: ID do database.
         nome_coluna: Nome exato da coluna (sensível a maiúsculas).
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         ``{"database_id", "coluna", "tipo"}`` da coluna removida.
@@ -208,8 +196,6 @@ def remover_coluna(
     if not nome_coluna:
         raise ValueError("nome_coluna é obrigatório.")
 
-    cli = cliente or _cliente_padrao()
-
     def _tipo(propriedades: dict[str, Any]) -> str:
         definicao = propriedades.get(nome_coluna)
         if not isinstance(definicao, dict):
@@ -223,12 +209,12 @@ def remover_coluna(
         return tipo
 
     remocao: dict[str, Any] = {nome_coluna: None}
-    fontes = cli.listar_data_sources(database_id)
+    fontes = cliente.listar_data_sources(database_id)
     if fontes:
         data_source_id = str(fontes[0].get("id") or "")
-        tipo = _tipo(cli.get_data_source(data_source_id).get("properties", {}))
-        cli.atualizar_data_source(data_source_id, propriedades=remocao)
+        tipo = _tipo(cliente.get_data_source(data_source_id).get("properties", {}))
+        cliente.atualizar_data_source(data_source_id, propriedades=remocao)
     else:
-        tipo = _tipo(cli.get_database(database_id).get("properties", {}))
-        cli.atualizar_database(database_id, propriedades=remocao)
+        tipo = _tipo(cliente.get_database(database_id).get("properties", {}))
+        cliente.atualizar_database(database_id, propriedades=remocao)
     return {"database_id": database_id, "coluna": nome_coluna, "tipo": tipo}

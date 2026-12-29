@@ -52,14 +52,6 @@ _TIPOS_COM_OPCOES = ("select", "status", "multi_select")
 TipoDestino = Literal["page_id", "data_source_id"]
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do consumidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 class MovimentoComPerdasError(NotionSyncError, ValueError):
     """O movimento perderia valores de colunas e ninguém aceitou a perda.
 
@@ -275,7 +267,7 @@ def prever_movimento(
     novo_pai_id: str,
     *,
     tipo_pai: str = "page_id",
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> PrevisaoMovimento:
     """Lê a página e o destino e prevê o que o movimento faz com as colunas.
 
@@ -286,7 +278,7 @@ def prever_movimento(
         page_id: Página a mover.
         novo_pai_id: Destino (página, database ou data source).
         tipo_pai: ``"page_id"``, ``"database_id"`` ou ``"data_source_id"``.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         A :class:`PrevisaoMovimento`.
@@ -303,18 +295,17 @@ def prever_movimento(
     if tipo_pai not in TIPOS_PAI_DE_MOVIMENTO:
         raise ValueError(f"tipo_pai desconhecido: {tipo_pai!r}.")
 
-    cli = cliente or _cliente_padrao()
     # A previsão é o único registro das ligações que o movimento descarta.
-    pagina = completar_relacoes(cli, cli.obter_pagina(page_id))
+    pagina = completar_relacoes(cliente, cliente.obter_pagina(page_id))
     propriedades = pagina.get("properties") if isinstance(pagina.get("properties"), dict) else {}
 
     fonte_id: str | None = None
     schema: dict[str, Any] | None = None
     if tipo_pai != "page_id":
         fonte_id = (
-            cli.resolver_data_source(novo_pai_id) if tipo_pai == "database_id" else novo_pai_id
+            cliente.resolver_data_source(novo_pai_id) if tipo_pai == "database_id" else novo_pai_id
         )
-        fonte = cli.get_data_source(fonte_id)
+        fonte = cliente.get_data_source(fonte_id)
         schema = fonte.get("properties") if isinstance(fonte.get("properties"), dict) else {}
 
     acrescentadas, perdidas, mantidas, calculadas = classificar_colunas(propriedades, schema)
@@ -340,7 +331,7 @@ def mover_pagina(
     tipo_pai: str = "page_id",
     dry_run: bool = False,
     aceitar_perdas: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResultadoMovimento:
     """Prevê, confere e move uma página — sem perda silenciosa de valores.
 
@@ -350,7 +341,7 @@ def mover_pagina(
         tipo_pai: ``"page_id"``, ``"database_id"`` ou ``"data_source_id"``.
         dry_run: Só devolve a previsão, sem mover.
         aceitar_perdas: Move mesmo que algum valor de coluna vá se perder.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         O :class:`ResultadoMovimento` com a previsão e o pai relido.
@@ -361,8 +352,7 @@ def mover_pagina(
         FonteDeDadosIndefinidaError: Database de destino com zero ou várias fontes.
     """
 
-    cli = cliente or _cliente_padrao()
-    previsao = prever_movimento(page_id, novo_pai_id, tipo_pai=tipo_pai, cliente=cli)
+    previsao = prever_movimento(page_id, novo_pai_id, tipo_pai=tipo_pai, cliente=cliente)
     if dry_run:
         return ResultadoMovimento(previsao=previsao, movido=False)
     if previsao.perdidas and not aceitar_perdas:
@@ -370,8 +360,8 @@ def mover_pagina(
     # A fonte já foi resolvida na previsão: mover direto para ela evita que
     # uma fonte nova, criada entre as duas leituras, mude o alvo.
     if previsao.data_source_id:
-        relida = cli.mover_pagina(page_id, previsao.data_source_id, tipo_pai="data_source_id")
+        relida = cliente.mover_pagina(page_id, previsao.data_source_id, tipo_pai="data_source_id")
     else:
-        relida = cli.mover_pagina(page_id, novo_pai_id, tipo_pai="page_id")
+        relida = cliente.mover_pagina(page_id, novo_pai_id, tipo_pai="page_id")
     pai_novo = relida.get("parent") if isinstance(relida.get("parent"), dict) else {}
     return ResultadoMovimento(previsao=previsao, movido=True, pai_novo=dict(pai_novo))

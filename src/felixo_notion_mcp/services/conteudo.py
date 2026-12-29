@@ -7,8 +7,8 @@ só às colunas.
 
 Como as demais camadas de serviço, **não conhece HTTP** (isso é da ``api``/CLI/
 MCP) nem o **formato cru de blocos** (isso é do ``felixo_notion_mcp.domain.content``). O
-:class:`NotionClient` é resolvido da configuração do servidor por padrão, mas
-pode ser **injetado** — mantendo estas funções testáveis sem token nem rede.
+:class:`NotionClient` vem de quem chama, e estas funções continuam testáveis sem
+token nem rede.
 
 Operações destrutivas (``excluir_bloco``) existem por escolha de escopo: a IA
 tem acesso total. Quem expõe (CLI/MCP) é responsável por confirmar antes.
@@ -235,28 +235,16 @@ class ResultadoEscrita:
         return self.limpeza.preservados if self.limpeza else []
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` a partir da configuração do servidor.
-
-    Import tardio de propósito: evita acoplar a camada de casos de uso ao Django
-    no import — a config só é tocada quando nenhum cliente é injetado (uso real).
-    """
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 def ler_conteudo(
     page_id: str,
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> str:
     """Lê o conteúdo de uma página como Markdown.
 
     Args:
         page_id: ID da página (ou bloco) cujo conteúdo será lido.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         O conteúdo da página em Markdown (``""`` se a página não tiver corpo).
@@ -264,7 +252,7 @@ def ler_conteudo(
         para que o conteúdo aninhado não fique de fora.
     """
 
-    blocos = (cliente or _cliente_padrao()).ler_blocos(
+    blocos = cliente.ler_blocos(
         page_id, buscar_todos=True, recursivo=True
     )
     return blocos_para_markdown(blocos)
@@ -273,7 +261,7 @@ def ler_conteudo(
 def ler_pagina_ou_database(
     page_id: str,
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Lê um ID que pode ser página (corpo) ou database (linhas).
 
@@ -290,7 +278,7 @@ def ler_pagina_ou_database(
 
     Args:
         page_id: ID da página ou database.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         ``{"tipo": "pagina", "propriedades": {...}, "markdown": ...}`` para
@@ -306,20 +294,19 @@ def ler_pagina_ou_database(
 
     from felixo_notion_mcp.domain.readers import extrair_valores
 
-    cli = cliente or _cliente_padrao()
     try:
-        pagina = cli.obter_pagina(page_id)
+        pagina = cliente.obter_pagina(page_id)
     except Exception:
         # O ID pode ser um database (o endpoint de página responde 404) — o
         # fallback abaixo resolve; propriedades ficam vazias.
         pagina = {}
     # Fora do try: se o resto de uma relação não puder ser lido, é erro, não página vazia.
-    valores = extrair_valores(completar_relacoes(cli, pagina))
+    valores = extrair_valores(completar_relacoes(cliente, pagina))
     # Só valores preenchidos: coluna vazia não é informação na leitura.
     propriedades = {k: v for k, v in valores.items() if v not in (None, "", [])}
     contexto = _contexto_da_pagina(pagina)
 
-    markdown = ler_conteudo(page_id, cliente=cli)
+    markdown = ler_conteudo(page_id, cliente=cliente)
     if markdown or propriedades:
         return {
             "id": page_id,
@@ -329,7 +316,7 @@ def ler_pagina_ou_database(
             **contexto,
         }
 
-    linhas = listar_linhas(page_id, cliente=cli)
+    linhas = listar_linhas(page_id, cliente=cliente)
     if linhas:
         return {"id": page_id, "tipo": "database", "markdown": "", "linhas": linhas}
     return {"id": page_id, "tipo": "pagina", "propriedades": {}, "markdown": "", **contexto}
@@ -441,7 +428,7 @@ def listar_blocos(
     completo: bool = False,
     recursivo: bool = False,
     contendo: str | None = None,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> list[BlocoListado]:
     """Lista os blocos de topo de uma página com **ID**, tipo e um preview.
 
@@ -463,19 +450,18 @@ def listar_blocos(
             logo depois do pai, com ``nivel`` (0 = topo) e ``pai_id``.
         contendo: Só os blocos cujo texto contém este trecho (sem diferenciar
             maiúsculas) — para achar o ID de um bloco pelo que se leu.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         Uma entrada por bloco, na ordem em que aparecem na página. Sem as
         flags, exatamente ``{"id", "tipo", "preview"}`` como sempre.
     """
 
-    cli = cliente or _cliente_padrao()
     pares: list[tuple[dict[str, Any], int, str]] = [
-        (bloco, 0, page_id) for bloco in cli.ler_blocos(page_id, buscar_todos=True)
+        (bloco, 0, page_id) for bloco in cliente.ler_blocos(page_id, buscar_todos=True)
     ]
     if recursivo:
-        pares = _achatar_com_descendentes(cli, pares)
+        pares = _achatar_com_descendentes(cliente, pares)
     procura = (contendo or "").casefold()
     listados: list[BlocoListado] = []
     for bloco, nivel, pai_id in pares:
@@ -563,7 +549,7 @@ def _ler_subarvore(cliente: NotionClient, bloco_id: str) -> list[dict[str, Any]]
 def ler_bloco(
     block_id: str,
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> BlocoLido:
     """Lê **um** bloco pelo ID, com o Markdown inteiro e os metadados.
 
@@ -574,17 +560,16 @@ def ler_bloco(
 
     Args:
         block_id: ID do bloco.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         Um :class:`BlocoLido`.
     """
 
-    cli = cliente or _cliente_padrao()
-    bloco = cli.obter_bloco(block_id)
+    bloco = cliente.obter_bloco(block_id)
     tipo = str(bloco.get("type", ""))
     if bloco.get("has_children") and tipo not in ("child_page", "child_database"):
-        bloco["_filhos"] = _ler_subarvore(cli, block_id)
+        bloco["_filhos"] = _ler_subarvore(cliente, block_id)
     pai = bloco.get("parent") if isinstance(bloco.get("parent"), dict) else {}
     tipo_pai = str(pai.get("type", ""))
     id_pai = pai.get(tipo_pai)
@@ -744,7 +729,7 @@ def databases_da_pagina(
     page_id: str,
     *,
     profundo: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> list[tuple[str, str]]:
     """Lista as databases que moram **dentro** de uma página.
 
@@ -758,21 +743,20 @@ def databases_da_pagina(
         profundo: Também procura databases **aninhadas** (dentro de colunas,
             toggles, callouts, blocos sincronizados…) — o arranjo comum na
             interface. Custa um GET por bloco com filhos; sem ele, só o topo.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         ``(database_id, título)`` de cada ``child_database`` encontrado, na
         ordem de leitura. Lista vazia quando a página é só conteúdo.
     """
 
-    cli = cliente or _cliente_padrao()
     if profundo:
         databases, _ = _analisar_pagina(
-            cli, page_id, procurar_databases=True, planejar_limpeza=False
+            cliente, page_id, procurar_databases=True, planejar_limpeza=False
         )
         return databases
     encontradas: list[tuple[str, str]] = []
-    for bloco in cli.ler_blocos(page_id, buscar_todos=True):
+    for bloco in cliente.ler_blocos(page_id, buscar_todos=True):
         if bloco.get("type") != "child_database":
             continue
         filho = bloco.get("child_database") or {}
@@ -887,7 +871,7 @@ def escrever_conteudo(
     mesmo_com_database: bool = False,
     apos_bloco_id: str | None = None,
     inicio: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResultadoEscrita:
     """Escreve conteúdo (em Markdown) numa página — por padrão, no **final**.
 
@@ -929,7 +913,7 @@ def escrever_conteudo(
             parented by"). Exclusivo com ``inicio`` e com ``substituir``.
         inicio: Insere no começo da página. Exclusivo com ``apos_bloco_id`` e
             com ``substituir``.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         Um :class:`ResultadoEscrita` com a contagem, os IDs criados e, ao
@@ -967,8 +951,6 @@ def escrever_conteudo(
         raise ValueError("O conteúdo está vazio — nada a escrever.")
     validar_blocos(blocos)
     lotes = planejar_lotes(blocos)
-
-    cliente = cliente or _cliente_padrao()
 
     # Antes de qualquer escrita: esta página é um documento ou a casa de uma
     # tabela? Checar aqui (e não só na borda) faz a proteção valer para CLI,
@@ -1013,7 +995,7 @@ def criar_subpagina(
     titulo: str,
     *,
     markdown: str | None = None,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Cria uma página filha simples dentro de outra página.
 
@@ -1027,7 +1009,7 @@ def criar_subpagina(
         pagina_pai_id: ID da página que receberá a subpágina.
         titulo: Título da subpágina.
         markdown: Conteúdo opcional (em Markdown) já preenchido na criação.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         A resposta crua da API do Notion para a subpágina criada.
@@ -1049,7 +1031,6 @@ def criar_subpagina(
         # Antes do POST: um 400 de limite depois dele deixaria a página criada
         # pela metade.
         validar_blocos(blocos)
-    cliente = cliente or _cliente_padrao()
     return cliente.criar_subpagina(pagina_pai_id, titulo, blocos=blocos)
 
 
@@ -1059,7 +1040,7 @@ def editar_bloco(
     *,
     conferir_atual: bool = False,
     aceitar_perda_de_formatacao: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Substitui o texto de **um** bloco existente por Markdown.
 
@@ -1095,7 +1076,7 @@ def editar_bloco(
         conferir_atual: Lê o bloco antes e aplica as proteções acima.
         aceitar_perda_de_formatacao: Com ``conferir_atual``, grava mesmo que
             menções/cores/sublinhado se percam.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         A resposta JSON do bloco atualizado.
@@ -1114,15 +1095,14 @@ def editar_bloco(
         raise ValueError("O conteúdo está vazio — nada a editar.")
     # Filhos (item recuado) contam: o PATCH de um bloco não aceita children.
     quantidade = sum(contar_elementos(bloco) for bloco in blocos)
-    cli = cliente or _cliente_padrao()
     if not conferir_atual:
         if quantidade != 1:
             raise EdicaoMultiblocoError(quantidade)
         novo = blocos[0]
         tipo = novo["type"]
-        return cli.atualizar_bloco(block_id, {tipo: novo[tipo]})
+        return cliente.atualizar_bloco(block_id, {tipo: novo[tipo]})
 
-    atual = cli.obter_bloco(block_id)
+    atual = cliente.obter_bloco(block_id)
     tipo_atual = str(atual.get("type", ""))
     corpo_atual = atual.get(tipo_atual)
     if not isinstance(corpo_atual, dict) or "rich_text" not in corpo_atual:
@@ -1155,7 +1135,7 @@ def editar_bloco(
         perdas = perdas_de_formatacao(corpo_atual.get("rich_text") or [])
         if perdas:
             raise PerdaDeFormatacaoError(block_id, perdas)
-    return cli.atualizar_bloco(block_id, {tipo_atual: corpo})
+    return cliente.atualizar_bloco(block_id, {tipo_atual: corpo})
 
 
 @dataclass
@@ -1184,7 +1164,7 @@ def trocar_trecho(
     novo: str,
     *,
     todas: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResultadoTroca:
     """Troca um trecho do texto de um bloco **sem reescrever** o resto.
 
@@ -1200,7 +1180,7 @@ def trocar_trecho(
         antigo: Trecho a procurar.
         novo: Texto que entra no lugar.
         todas: Troca todas as ocorrências; sem isso, exige exatamente uma.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         Um :class:`ResultadoTroca`.
@@ -1213,8 +1193,7 @@ def trocar_trecho(
             volta (ex.: menção de prévia de link).
     """
 
-    cli = cliente or _cliente_padrao()
-    atual = cli.obter_bloco(block_id)
+    atual = cliente.obter_bloco(block_id)
     tipo = str(atual.get("type", ""))
     corpo = atual.get(tipo)
     if not isinstance(corpo, dict) or "rich_text" not in corpo:
@@ -1222,7 +1201,7 @@ def trocar_trecho(
     novos, ocorrencias = trocar_trecho_rich_text(
         corpo.get("rich_text") or [], antigo, novo, todas=todas, block_id=block_id
     )
-    resposta = cli.atualizar_bloco(block_id, {tipo: {"rich_text": novos}})
+    resposta = cliente.atualizar_bloco(block_id, {tipo: {"rich_text": novos}})
     lido = resposta if isinstance(resposta, dict) and resposta.get("type") else {}
     return ResultadoTroca(
         id=block_id,
@@ -1236,19 +1215,19 @@ def trocar_trecho(
 def excluir_bloco(
     block_id: str,
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Exclui (arquiva) um bloco. Operação destrutiva — confirme antes de chamar.
 
     Args:
         block_id: ID do bloco a excluir.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         A resposta JSON do bloco arquivado.
     """
 
-    return (cliente or _cliente_padrao()).excluir_bloco(block_id)
+    return cliente.excluir_bloco(block_id)
 
 
 #: Tipos cujo DELETE leva **uma árvore inteira** para a lixeira.
@@ -1276,7 +1255,7 @@ def apagar_bloco_verificado(
     block_id: str,
     *,
     forcar_tipos_arriscados: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResultadoExclusao:
     """Lê o bloco, recusa subpágina/database sem pedido explícito e só então apaga.
 
@@ -1290,7 +1269,7 @@ def apagar_bloco_verificado(
         block_id: ID do bloco.
         forcar_tipos_arriscados: Necessário para apagar ``child_page`` ou
             ``child_database`` — leva tudo o que está dentro.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         Um :class:`ResultadoExclusao`.
@@ -1299,15 +1278,14 @@ def apagar_bloco_verificado(
         ExclusaoArriscadaError: Subpágina/database sem ``forcar_tipos_arriscados``.
     """
 
-    cli = cliente or _cliente_padrao()
-    bloco = cli.obter_bloco(block_id)
+    bloco = cliente.obter_bloco(block_id)
     tipo = str(bloco.get("type", ""))
     titulo = str((bloco.get(tipo) or {}).get("title", "")) if tipo in (
         _TIPOS_DE_EXCLUSAO_ARRISCADA
     ) else ""
     if tipo in _TIPOS_DE_EXCLUSAO_ARRISCADA and not forcar_tipos_arriscados:
         raise ExclusaoArriscadaError(block_id, tipo, titulo)
-    cli.excluir_bloco(block_id)
+    cliente.excluir_bloco(block_id)
     return ResultadoExclusao(
         id=str(bloco.get("id") or block_id),
         tipo=tipo,
@@ -1320,7 +1298,7 @@ def limpar_conteudo(
     page_id: str,
     *,
     incluir_nao_recriaveis: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResultadoLimpeza:
     """Apaga os blocos de topo recriáveis de uma página. Destrutivo — confirme antes.
 
@@ -1344,7 +1322,7 @@ def limpar_conteudo(
         page_id: ID da página (ou bloco) cujo corpo será apagado.
         incluir_nao_recriaveis: Apaga **também** os blocos não recriáveis. Só
             passe ``True`` a partir de um pedido explícito de quem opera.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         Um :class:`ResultadoLimpeza` com o que foi apagado (contagem e IDs) e o
@@ -1356,21 +1334,20 @@ def limpar_conteudo(
             que já foi para a lixeira e o que ficou.
     """
 
-    cli = cliente or _cliente_padrao()
     _, plano = _analisar_pagina(
-        cli,
+        cliente,
         page_id,
         procurar_databases=False,
         planejar_limpeza=True,
         incluir_nao_recriaveis=incluir_nao_recriaveis,
     )
-    return _executar_limpeza(cli, plano)
+    return _executar_limpeza(cliente, plano)
 
 
 def restaurar_blocos(
     block_ids: list[str],
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResultadoRestauracao:
     """Tira blocos da lixeira — o desfazer de :func:`limpar_conteudo`/:func:`excluir_bloco`.
 
@@ -1380,17 +1357,16 @@ def restaurar_blocos(
 
     Args:
         block_ids: IDs a restaurar (ex.: ``ResultadoLimpeza.apagados_ids``).
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         Um :class:`ResultadoRestauracao`.
     """
 
-    cli = cliente or _cliente_padrao()
     resultado = ResultadoRestauracao()
     for bloco_id in block_ids:
         try:
-            cli.restaurar_bloco(bloco_id)
+            cliente.restaurar_bloco(bloco_id)
         except NotionSyncError as erro:
             resultado.falhas.append((bloco_id, str(erro)))
             continue
@@ -1401,19 +1377,19 @@ def restaurar_blocos(
 def buscar(
     query: str | None = None,
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> list[dict[str, str]]:
     """Pesquisa páginas e databases visíveis à integração.
 
     Args:
         query: Texto para casar com o título. ``None`` lista tudo o que é visível.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         Lista de ``{"id", "tipo", "titulo", "url"}`` — uma linha por item.
     """
 
-    itens = (cliente or _cliente_padrao()).buscar(query=query, buscar_todos=True)
+    itens = cliente.buscar(query=query, buscar_todos=True)
     return [
         {
             "id": item.get("id", ""),
@@ -1429,7 +1405,7 @@ def listar_linhas(
     database_id: str,
     *,
     propriedades: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> list[dict[str, Any]]:
     """Lista as linhas (páginas) de um database, resolvendo *data sources*.
 
@@ -1447,7 +1423,7 @@ def listar_linhas(
             ``conteudo``/``obter_pagina`` por linha. Uma relação com mais de 25
             ligações vem inteira, com uma leitura a mais para cada uma dessas.
             ``False`` (padrão) mantém a resposta enxuta de sempre.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         Lista de ``{"id", "titulo", "url"}`` — uma linha por página do
@@ -1456,23 +1432,22 @@ def listar_linhas(
         com a integração no Notion para liberar a leitura).
     """
 
-    cli = cliente or _cliente_padrao()
     if propriedades:
         from felixo_notion_mcp.domain.readers import extrair_valores
 
     linhas: list[dict[str, Any]] = []
-    for fonte in cli.listar_data_sources(database_id):
+    for fonte in cliente.listar_data_sources(database_id):
         fonte_id = fonte.get("id")
         if not fonte_id:
             continue
-        for pagina in cli.consultar_data_source(fonte_id, buscar_todos=True):
+        for pagina in cliente.consultar_data_source(fonte_id, buscar_todos=True):
             linha: dict[str, Any] = {
                 "id": pagina.get("id", ""),
                 "titulo": _titulo_de_item(pagina),
                 "url": pagina.get("url", ""),
             }
             if propriedades:
-                linha["propriedades"] = extrair_valores(completar_relacoes(cli, pagina))
+                linha["propriedades"] = extrair_valores(completar_relacoes(cliente, pagina))
             linhas.append(linha)
     return linhas
 

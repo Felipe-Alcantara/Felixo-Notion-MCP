@@ -81,14 +81,6 @@ CORPO_DIA_PADRAO = """## Tarefas de trabalho
 COLUNA_RELATORIO_TEXTO = "O que fiz"
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do consumidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 # -- Estimativa (sem rede) ---------------------------------------------------
 
 
@@ -260,7 +252,7 @@ def ler_relatorios(
     ate: date,
     *,
     coluna_texto: str = COLUNA_RELATORIO_TEXTO,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[date, list[str]]:
     """Linhas de ``coluna_texto`` dos relatórios diários entre ``desde`` e ``ate``.
 
@@ -268,7 +260,6 @@ def ler_relatorios(
     ``Projeto — HH:MM–HH:MM …``.
     """
 
-    cliente = cliente or _cliente_padrao()
     fonte = cliente.resolver_data_source(database_id)
     linhas = cliente.consultar_data_source(
         fonte,
@@ -299,7 +290,7 @@ def garantir_dia(
     status: str = "Aberto",
     valores: dict[str, str] | None = None,
     conteudo: str | None = None,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Cria a linha do dia se ela não existir; se existir, não mexe em nada.
 
@@ -310,7 +301,6 @@ def garantir_dia(
 
     from felixo_notion_mcp.services import conteudo as svc_conteudo
 
-    cliente = cliente or _cliente_padrao()
     fonte = cliente.resolver_data_source(database_id)
     existente = _linha_do_dia(cliente, fonte, dia)
     if existente is not None:
@@ -375,7 +365,7 @@ def levar_pendencias(
     valores: dict[str, str] | None = None,
     fecho: str | None = None,
     dry_run: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Cria o dia levando as tarefas que ficaram abertas no dia de origem.
 
@@ -399,7 +389,6 @@ def levar_pendencias(
     from felixo_notion_mcp.services import conteudo as svc_conteudo
     from felixo_notion_mcp.services import copia_corpo
 
-    cliente = cliente or _cliente_padrao()
     fonte = cliente.resolver_data_source(database_id)
     existente = _linha_do_dia(cliente, fonte, dia)
     if existente is not None:
@@ -460,7 +449,7 @@ def aplicar_estimativas(
     *,
     sobrescrever: bool = False,
     dry_run: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> list[dict[str, Any]]:
     """Grava as estimativas nas linhas existentes, só nos campos vazios.
 
@@ -470,7 +459,6 @@ def aplicar_estimativas(
 
     from felixo_notion_mcp.services import propriedades as svc_propriedades
 
-    cliente = cliente or _cliente_padrao()
     fonte = cliente.resolver_data_source(database_id)
     acoes: list[dict[str, Any]] = []
     for estimativa in estimativas:
@@ -510,7 +498,7 @@ def estimar_periodo(
     trabalho: list[str] | None = None,
     aplicar: bool = False,
     sobrescrever: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Estima os dias de ``desde`` a ``ate`` e, com ``aplicar``, grava nos campos vazios.
 
@@ -526,7 +514,6 @@ def estimar_periodo(
         raise ValueError("--ate não pode ser antes de --de.")
     if not autor.strip():
         raise ValueError("Informe o login do GitHub em 'autor'.")
-    cliente = cliente or _cliente_padrao()
     vespera = desde - timedelta(days=1)
     commits = github.buscar_commits(
         autor, vespera.isoformat(), (ate + timedelta(days=1)).isoformat()

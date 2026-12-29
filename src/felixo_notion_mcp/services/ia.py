@@ -157,12 +157,11 @@ def _parse_resposta(resposta: str) -> AcaoSugerida:
 def executar_acao(
     acao: AcaoSugerida,
     *,
-    tasklist: TaskList | None = None,
+    tasklist: TaskList,
 ) -> Tarefa | list[Tarefa]:
     """Executa uma ação **já confirmada pelo usuário**.
 
     Delega para ``services.tarefas``, que é fino sobre a ``TaskList``.
-    A ``tasklist`` é injetável para testes.
 
     Raises:
         ValueError: Se a operação não for reconhecida ou faltar parâmetro obrigatório.

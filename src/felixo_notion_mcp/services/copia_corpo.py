@@ -207,14 +207,6 @@ class _Plano:
         return any(sub.pendente for sub in self.embutidos)
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do consumidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 def _sem_nulos(valor: Any) -> Any:
     """Remove, recursivamente, as chaves com ``None`` de dicionários."""
 
@@ -478,7 +470,7 @@ def copiar_corpo(
     mesmo_com_database: bool = False,
     dry_run: bool = False,
     conferir: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResultadoCopia:
     """Copia o corpo de ``origem_id`` para o **fim** do corpo de ``destino_id``.
 
@@ -491,7 +483,7 @@ def copiar_corpo(
             (sem isso, recusa como :func:`~felixo_notion_mcp.services.conteudo.escrever_conteudo`).
         dry_run: Lê e planeja, sem escrever.
         conferir: Relê o destino antes e depois e compara as contagens por tipo.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         O :class:`ResultadoCopia`.
@@ -511,8 +503,7 @@ def copiar_corpo(
     if chave_de_id(origem_id) == chave_de_id(destino_id):
         raise ValueError("Origem e destino são a mesma página: a cópia duplicaria o corpo.")
 
-    cli = cliente or _cliente_padrao()
-    topo_destino = cli.ler_blocos(destino_id, buscar_todos=True)
+    topo_destino = cliente.ler_blocos(destino_id, buscar_todos=True)
     if so_se_vazio and topo_destino:
         return ResultadoCopia(origem=origem_id, destino=destino_id, pulado=True, dry_run=dry_run)
     databases = [
@@ -523,7 +514,7 @@ def copiar_corpo(
     if databases and not mesmo_com_database:
         raise EscritaAbaixoDeDatabaseError(destino_id, databases)
 
-    lidos = cli.ler_blocos(origem_id, buscar_todos=True, recursivo=True)
+    lidos = cliente.ler_blocos(origem_id, buscar_todos=True, recursivo=True)
     ignorados: list[BlocoIgnorado] = []
     degradados: list[str] = []
     nos = _preparar(lidos, ignorados, degradados)
@@ -541,14 +532,14 @@ def copiar_corpo(
 
     antes: Counter[str] = Counter()
     if conferir:
-        _contar_lidos(cli.ler_blocos(destino_id, buscar_todos=True, recursivo=True), antes)
+        _contar_lidos(cliente.ler_blocos(destino_id, buscar_todos=True, recursivo=True), antes)
 
-    criados_topo, escritas = _gravar_ou_desfazer(cli, destino_id, nos)
+    criados_topo, escritas = _gravar_ou_desfazer(cliente, destino_id, nos)
 
     conferencia: dict[str, Any] | None = None
     if conferir:
         depois: Counter[str] = Counter()
-        _contar_lidos(cli.ler_blocos(destino_id, buscar_todos=True, recursivo=True), depois)
+        _contar_lidos(cliente.ler_blocos(destino_id, buscar_todos=True, recursivo=True), depois)
         novos = {tipo: n for tipo, n in (depois - antes).items() if n}
         conferencia = {
             "esperado": dict(sorted(contagem.items())),
@@ -567,7 +558,7 @@ def copiar_blocos(
     blocos: list[dict[str, Any]],
     destino_id: str,
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResultadoCopia:
     """Grava no **fim** de ``destino_id`` blocos já lidos (árvore com ``_filhos``).
 
@@ -583,13 +574,12 @@ def copiar_blocos(
     destino_id = (destino_id or "").strip()
     if not destino_id:
         raise ValueError("destino_id é obrigatório.")
-    cli = cliente or _cliente_padrao()
     ignorados: list[BlocoIgnorado] = []
     degradados: list[str] = []
     nos = _preparar(blocos, ignorados, degradados)
     contagem: Counter[str] = Counter()
     _contar(nos, contagem)
-    criados_topo, escritas = _gravar_ou_desfazer(cli, destino_id, nos) if nos else ([], 0)
+    criados_topo, escritas = _gravar_ou_desfazer(cliente, destino_id, nos) if nos else ([], 0)
     return ResultadoCopia(
         origem="",
         destino=destino_id,
@@ -602,7 +592,7 @@ def copiar_blocos(
 
 
 def _gravar_ou_desfazer(
-    cli: NotionClient, destino_id: str, nos: list[_No]
+    cliente: NotionClient, destino_id: str, nos: list[_No]
 ) -> tuple[list[tuple[str, str]], int]:
     """Grava ``nos`` no destino; numa falha, apaga de novo o que criou no topo.
 
@@ -610,7 +600,7 @@ def _gravar_ou_desfazer(
         ``(blocos de topo criados, requisições de escrita feitas)``.
     """
 
-    gravador = _Gravador(cli)
+    gravador = _Gravador(cliente)
     criados_topo: list[tuple[str, str]] = []
     try:
         gravador.gravar(destino_id, nos, criados_topo)
@@ -618,7 +608,7 @@ def _gravar_ou_desfazer(
         incerto = isinstance(erro, (NotionConnectionError, _LoteIncompleto)) or (
             isinstance(erro, NotionHTTPError) and erro.status_code >= 500
         )
-        desfeitos, ficaram = _desfazer(cli, criados_topo)
+        desfeitos, ficaram = _desfazer(cliente, criados_topo)
         raise EscritaParcialError(
             page_id=destino_id,
             total=len(nos),

@@ -37,14 +37,6 @@ NOMES_SEM_TITULO = frozenset({"", "new page", "untitled", "nova página", "sem t
 AcaoModelo = Literal["preenchido", "completado", "ja_existia", "sem_modelo_vazio"]
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do consumidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 class ManifestoInvalidoError(NotionSyncError, ValueError):
     """O manifesto de modelos tem problemas; nada foi escrito.
 
@@ -215,19 +207,18 @@ def listar_modelos(
     database_id: str,
     *,
     data_source_id: str | None = None,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> list[ModeloNativo]:
     """Lista os modelos nativos do database (da fonte única ou da informada)."""
 
-    cli = cliente or _cliente_padrao()
-    fonte = data_source_id or cli.resolver_data_source(database_id)
+    fonte = data_source_id or cliente.resolver_data_source(database_id)
     return [
         ModeloNativo(
             id=str(m.get("id") or ""),
             nome=str(m.get("name") or ""),
             padrao=bool(m.get("is_default")),
         )
-        for m in cli.listar_modelos(fonte)
+        for m in cliente.listar_modelos(fonte)
     ]
 
 
@@ -263,15 +254,15 @@ def _payloads(
     return payloads
 
 
-def _escrever_corpo(cli: NotionClient, modelo_id: str, item: ItemModelo) -> None:
+def _escrever_corpo(cliente: NotionClient, modelo_id: str, item: ItemModelo) -> None:
     if item.arquivo is not None:
         from felixo_notion_mcp.services.conteudo import escrever_conteudo
 
-        escrever_conteudo(modelo_id, item.arquivo.read_text(encoding="utf-8"), cliente=cli)
+        escrever_conteudo(modelo_id, item.arquivo.read_text(encoding="utf-8"), cliente=cliente)
     elif item.copiar_de:
         from felixo_notion_mcp.services.copia_corpo import copiar_corpo
 
-        copiar_corpo(item.copiar_de, modelo_id, so_se_vazio=True, cliente=cli)
+        copiar_corpo(item.copiar_de, modelo_id, so_se_vazio=True, cliente=cliente)
 
 
 def preencher_modelos(
@@ -280,7 +271,7 @@ def preencher_modelos(
     *,
     data_source_id: str | None = None,
     dry_run: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResultadoModelos:
     """Dá nome, colunas e corpo aos modelos vazios, na ordem do manifesto.
 
@@ -293,7 +284,7 @@ def preencher_modelos(
         itens: Itens do manifesto (ver :func:`carregar_manifesto`).
         data_source_id: Fonte a usar quando o database tem mais de uma.
         dry_run: Só planeja: diz qual modelo receberia cada item.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         O :class:`ResultadoModelos`, com uma ação por item.
@@ -305,17 +296,16 @@ def preencher_modelos(
             ``data_source_id``.
     """
 
-    cli = cliente or _cliente_padrao()
-    fonte = data_source_id or cli.resolver_data_source(database_id)
-    schema = cli.get_data_source(fonte).get("properties") or {}
+    fonte = data_source_id or cliente.resolver_data_source(database_id)
+    schema = cliente.get_data_source(fonte).get("properties") or {}
     payloads = _payloads(itens, schema)
 
-    modelos = [m for m in cli.listar_modelos(fonte) if m.get("id")]
+    modelos = [m for m in cliente.listar_modelos(fonte) if m.get("id")]
     corpo: dict[str, bool] = {}
 
     def tem_corpo(modelo_id: str) -> bool:
         if modelo_id not in corpo:
-            corpo[modelo_id] = bool(cli.ler_blocos(modelo_id))
+            corpo[modelo_id] = bool(cliente.ler_blocos(modelo_id))
         return corpo[modelo_id]
 
     por_nome = {str(m.get("name") or "").strip(): m for m in modelos}
@@ -336,8 +326,8 @@ def preencher_modelos(
                 acoes.append(AcaoNoModelo(item.nome, "ja_existia", modelo_id))
                 continue
             if not dry_run:
-                cli.atualizar_pagina(modelo_id, payloads[item.nome])
-                _escrever_corpo(cli, modelo_id, item)
+                cliente.atualizar_pagina(modelo_id, payloads[item.nome])
+                _escrever_corpo(cliente, modelo_id, item)
             acoes.append(
                 AcaoNoModelo(item.nome, "completado", modelo_id, "tinha o nome, faltava o corpo")
             )
@@ -356,8 +346,8 @@ def preencher_modelos(
         if not dry_run:
             # Nome e colunas primeiro: se o corpo falhar, a próxima rodada acha o
             # modelo pelo nome e só completa o corpo.
-            cli.atualizar_pagina(modelo_id, payloads[item.nome])
-            _escrever_corpo(cli, modelo_id, item)
+            cliente.atualizar_pagina(modelo_id, payloads[item.nome])
+            _escrever_corpo(cliente, modelo_id, item)
         acoes.append(AcaoNoModelo(item.nome, "preenchido", modelo_id))
 
     return ResultadoModelos(

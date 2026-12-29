@@ -31,14 +31,6 @@ if TYPE_CHECKING:
 Mapa = dict[str, Any]
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do consumidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 # -- Coleta -------------------------------------------------------------------
 
 
@@ -54,12 +46,12 @@ def _contar_linhas(cliente: NotionClient, database_ids: list[str]) -> dict[str, 
     return contagem
 
 
-def coletar_mapa(*, query: str | None = None, cliente: NotionClient | None = None) -> Mapa:
+def coletar_mapa(*, query: str | None = None, cliente: NotionClient) -> Mapa:
     """O mapa do workspace como dicionário serializável em JSON.
 
     Args:
         query: Filtro opcional da busca (``/search``); sem ele, tudo o que é visível.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         ``total_paginas``, ``total_databases``, ``itens`` (id, tipo, título, pai, url),
@@ -67,7 +59,6 @@ def coletar_mapa(*, query: str | None = None, cliente: NotionClient | None = Non
         (título → IDs) e ``orfaos`` (IDs cujo pai não está visível).
     """
 
-    cliente = cliente or _cliente_padrao()
     inventario = construir_inventario(cliente.buscar(query=query, buscar_todos=True))
     return montar_mapa(inventario, cliente=cliente)
 

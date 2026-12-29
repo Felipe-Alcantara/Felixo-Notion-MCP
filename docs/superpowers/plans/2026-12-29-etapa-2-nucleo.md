@@ -41,8 +41,8 @@ seções 3, 7 e 8.
 | --- | --- | --- |
 | 1 | **Contratos antes de mexer:** função de cada subcomando e `set_defaults` da CLI, retrato das ferramentas MCP, rotas e respostas do REST | os três contratos passam sobre o código de hoje |
 | 2 | **Camadas presas por teste:** `os.environ` e HTTP fora de `domain/` e `services/`, `domain/tasks.py` sem `integrations`, `_servico_do_starter` simplificado | `tests/test_arquitetura.py` verde, sem exceção registrada |
-| 3 | **`Contexto`:** as bordas montam a partir do perfil local; os serviços perdem o cliente global | nenhum serviço importa `integrations.notion` |
-| 4 | **Registro (`api/operations/`) gerando o MCP**, com os nomes de hoje, e a paridade MCP × CLI medida por teste | retrato do MCP idêntico; o teste lista o que ainda só existe na CLI |
+| 3 | **Serviços sem cliente global:** cliente e tasklist passam a ser obrigatórios, e o REST os entrega | nenhum serviço cria o cliente do Notion |
+| 4 | **`Contexto` e registro (`api/operations/`) gerando o MCP**, com os nomes de hoje, e a paridade MCP × CLI medida por teste | retrato do MCP idêntico; o teste lista o que ainda só existe na CLI |
 | 5 | **REST a partir do registro** | contrato REST idêntico |
 | 6 | **Detecção semântica de colunas** (do AI Core): título, status, "concluída" e prazo em qualquer database | tarefas funcionam num database sem `Etapa`/`Esforço`; no database atual nada muda |
 | 7 | **`importar_artigo` e `registrar_publicacao`** (do Felixo Editor) e o **conversor único de Markdown**, por testes de caracterização com os casos dos dois | casos do blog e do starter passam no mesmo conversor |

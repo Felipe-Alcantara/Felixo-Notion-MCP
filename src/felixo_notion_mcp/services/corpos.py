@@ -41,14 +41,6 @@ LIMITE_VOLUMOSO_PADRAO = 100
 MARCA_META = "<!-- meta\n"
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do consumidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 @dataclass(frozen=True)
 class ResultadoDownload:
     """Resumo de uma rodada de download.
@@ -203,7 +195,7 @@ def baixar_corpos(
     trabalhadores: int = TRABALHADORES_PADRAO,
     limite: int | None = None,
     ao_progredir: Callable[[int, int], None] | None = None,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResultadoDownload:
     """Grava ``destino/<id>.md`` para cada página ainda não baixada.
 
@@ -214,7 +206,7 @@ def baixar_corpos(
         limite: No máximo quantas páginas baixar nesta rodada; o resto fica
             ``adiado`` para a próxima.
         ao_progredir: Callback ``(feitas, total)`` para mostrar progresso.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         O :class:`ResultadoDownload`.
@@ -229,7 +221,6 @@ def baixar_corpos(
         raise ValueError("limite deve ser pelo menos 1.")
     from felixo_notion_mcp.services.conteudo import ler_conteudo
 
-    cli = cliente or _cliente_padrao()
     pasta = Path(destino)
     pasta.mkdir(parents=True, exist_ok=True)
     pendentes = [p for p in paginas if not caminho_do_corpo(pasta, p.id).exists()]
@@ -241,7 +232,7 @@ def baixar_corpos(
     falhas: dict[str, str] = {}
 
     def baixar(registro: RegistroWorkspace) -> None:
-        corpo = ler_conteudo(registro.id, cliente=cli)
+        corpo = ler_conteudo(registro.id, cliente=cliente)
         gravar_texto_atomico(caminho_do_corpo(pasta, registro.id), cabecalho(registro) + corpo)
 
     with ThreadPoolExecutor(max_workers=trabalhadores) as pool:

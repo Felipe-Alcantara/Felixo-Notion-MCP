@@ -27,6 +27,8 @@ from django.views.decorators.http import require_http_methods
 
 from felixo_notion_mcp import NotionAPIError, NotionConfigurationError, NotionHTTPError
 from felixo_notion_mcp.api.http.rest.serializers import tarefa_para_dict
+from felixo_notion_mcp.core.config import carregar_config
+from felixo_notion_mcp.integrations import notion
 from felixo_notion_mcp.integrations.github import GitHubClient
 from felixo_notion_mcp.integrations.notion import ImproperlyConfigured
 from felixo_notion_mcp.services import tarefas as svc
@@ -168,6 +170,7 @@ def tarefas(request: HttpRequest) -> JsonResponse:
                 status=request.GET.get("status") or None,
                 duracao=request.GET.get("duracao") or None,
                 areas=_lista_query(request, "area"),
+                tasklist=notion.criar_tasklist(),
             )
             return JsonResponse({"tarefas": [tarefa_para_dict(t) for t in itens]})
 
@@ -184,6 +187,7 @@ def tarefas(request: HttpRequest) -> JsonResponse:
             prazo=_texto_opcional(dados, "prazo"),
             duracao=_texto_opcional(dados, "duracao"),
             areas=_lista_de_strings(dados.get("areas"), "areas"),
+            tasklist=notion.criar_tasklist(),
         )
         return JsonResponse(tarefa_para_dict(tarefa), status=201)
 
@@ -208,6 +212,7 @@ def tarefa_detalhe(request: HttpRequest, task_id: str) -> JsonResponse:
             prazo=_texto_opcional(dados, "prazo"),
             duracao=_texto_opcional(dados, "duracao"),
             areas=_lista_de_strings(dados.get("areas"), "areas"),
+            tasklist=notion.criar_tasklist(),
         )
         return JsonResponse(tarefa_para_dict(tarefa))
 
@@ -219,7 +224,7 @@ def opcoes(_request: HttpRequest) -> JsonResponse:
     """Devolve opções de status, duração e áreas para seletores."""
 
     def _listar_opcoes() -> JsonResponse:
-        return JsonResponse(svc.listar_opcoes())
+        return JsonResponse(svc.listar_opcoes(tasklist=notion.criar_tasklist()))
 
     return _responder(_listar_opcoes)
 
@@ -229,7 +234,12 @@ def database_atual(_request: HttpRequest) -> JsonResponse:
     """Devolve a database de tarefas ativa, com título e URL do Notion."""
 
     def _obter() -> JsonResponse:
-        return JsonResponse(svc.obter_database_atual())
+        database_id = carregar_config().notion_database_id
+        if not database_id:
+            raise ValueError("NOTION_DATABASE_ID não configurado.")
+        return JsonResponse(
+            svc.obter_database_atual(database_id, cliente=notion.criar_cliente())
+        )
 
     return _responder(_obter)
 
@@ -242,7 +252,7 @@ def databases(request: HttpRequest) -> JsonResponse:
 
     def _listar() -> JsonResponse:
         query = request.GET.get("query") or None
-        itens = exploracao.listar_databases(query)
+        itens = exploracao.listar_databases(query, cliente=notion.criar_cliente())
         return JsonResponse({"databases": itens})
 
     return _responder(_listar)
@@ -257,7 +267,9 @@ def database_detalhe(request: HttpRequest, database_id: str) -> JsonResponse:
     def _descrever() -> JsonResponse:
         if not database_id.strip():
             raise ValueError("database_id é obrigatório")
-        return JsonResponse(exploracao.descrever_database(database_id.strip()))
+        return JsonResponse(
+            exploracao.descrever_database(database_id.strip(), cliente=notion.criar_cliente())
+        )
 
     return _responder(_descrever)
 
@@ -267,7 +279,6 @@ def database_detalhe(request: HttpRequest, database_id: str) -> JsonResponse:
 def atualizar_github(request: HttpRequest) -> JsonResponse:
     """Re-sincroniza o inventário GitHub com as mesmas flags do CLI."""
 
-    from felixo_notion_mcp.integrations.notion import criar_cliente
     from felixo_notion_mcp.services import inventario_github
 
     def _atualizar() -> JsonResponse:
@@ -288,7 +299,7 @@ def atualizar_github(request: HttpRequest) -> JsonResponse:
             contas,
             database_id,
             github_client=GitHubClient(),
-            notion_client=criar_cliente(),
+            notion_client=notion.criar_cliente(),
             sincronizar_readme=not _bool_opcional(dados, "sem_readme"),
             ignorar_arquivados=_bool_opcional(dados, "sem_arquivados"),
             apenas_mudancas=_bool_opcional(dados, "apenas_mudancas"),

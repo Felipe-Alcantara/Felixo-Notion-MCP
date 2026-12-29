@@ -87,7 +87,7 @@ def paginas_por_data(
     database_id: str,
     *,
     propriedade_data: str = PROPRIEDADE_DATA_PADRAO,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, str]:
     """Mapeia ``data ISO -> page_id`` das páginas já existentes no database.
 
@@ -95,9 +95,8 @@ def paginas_por_data(
     primeira ocorrência retornada pela consulta, para que a execução seja
     determinística.
     """
-    client = cliente or NotionClient()
     encontrados: dict[str, str] = {}
-    for pagina in client.consultar_database(database_id, buscar_todos=True):
+    for pagina in cliente.consultar_database(database_id, buscar_todos=True):
         valor = pagina.get("properties", {}).get(propriedade_data, {}).get("date")
         inicio = (valor or {}).get("start")
         if not inicio:
@@ -115,7 +114,7 @@ def publicar_relatorios(
     propriedade_data: str = PROPRIEDADE_DATA_PADRAO,
     modelo_titulo: str = "Relatório — {data}",
     atualizar_propriedades_existentes: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResultadoPublicacao:
     """Cria ou complementa um relatório por data, sem duplicar.
 
@@ -129,14 +128,13 @@ def publicar_relatorios(
             só recebem o corpo novo — as propriedades ficam como estão, porque
             costumam descrever o trabalho de outro projeto no mesmo dia. Ative
             para sobrescrevê-las também.
-        cliente: Cliente já configurado (opcional).
+        cliente: Cliente Notion.
 
     Returns:
         :class:`ResultadoPublicacao` com o destino de cada dia.
     """
-    client = cliente or NotionClient()
-    nome_titulo = _propriedade_titulo(client.get_database(database_id).get("properties", {}))
-    existentes = paginas_por_data(database_id, propriedade_data=propriedade_data, cliente=client)
+    nome_titulo = _propriedade_titulo(cliente.get_database(database_id).get("properties", {}))
+    existentes = paginas_por_data(database_id, propriedade_data=propriedade_data, cliente=cliente)
 
     resultados: list[ResultadoRelatorio] = []
     for relatorio in relatorios:
@@ -150,13 +148,13 @@ def publicar_relatorios(
         propriedades.setdefault(propriedade_data, properties.date(relatorio.data))
 
         if criada:
-            pagina = client.criar_pagina(database_id, propriedades)
+            pagina = cliente.criar_pagina(database_id, propriedades)
             page_id = pagina["id"]
             url = pagina.get("url", "")
             # Mantém o mapa coerente se a mesma data vier repetida na entrada.
             existentes[relatorio.data] = page_id
         elif atualizar_propriedades_existentes:
-            client.atualizar_pagina(page_id, propriedades)
+            cliente.atualizar_pagina(page_id, propriedades)
 
         blocos = 0
         if relatorio.corpo_markdown.strip():
@@ -164,7 +162,7 @@ def publicar_relatorios(
             # (o que anexou e o que a substituição preservou), que converte para
             # a contagem antiga. Converter em vez de ler o campo mantém válido
             # qualquer double que devolva só o número.
-            blocos = int(escrever_conteudo(page_id, relatorio.corpo_markdown, cliente=client))
+            blocos = int(escrever_conteudo(page_id, relatorio.corpo_markdown, cliente=cliente))
 
         resultados.append(
             ResultadoRelatorio(

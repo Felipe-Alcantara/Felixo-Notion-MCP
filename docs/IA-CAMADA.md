@@ -120,6 +120,7 @@ O primeiro caso de uso da IA: **linguagem natural → operação de tasklist**, 
 modo **copiloto que sugere e a pessoa confirma**.
 
 ```python
+from felixo_notion_mcp.integrations.notion import criar_tasklist
 from felixo_notion_mcp.integrations.openrouter import ProvedorOpenRouter
 from felixo_notion_mcp.services.ia import executar_acao, interpretar_comando
 
@@ -131,9 +132,9 @@ acao = interpretar_comando("cria uma tarefa pra revisar o artigo amanhã", prove
 
 # 2. A camada que chamou apresenta a sugestão ao usuário para confirmação
 
-# 3. Se confirmado, executa (delega para services/tarefas.py). Sem tasklist=..., usa a do
-#    NOTION_DATABASE_ID configurado
-tarefa = executar_acao(acao)
+# 3. Se confirmado, executa (delega para services/tarefas.py). criar_tasklist() usa o
+#    NOTION_TOKEN e o NOTION_DATABASE_ID configurados
+tarefa = executar_acao(acao, tasklist=criar_tasklist())
 ```
 
 **Operações suportadas**: `listar_tarefas`, `criar_tarefa`, `mover_status`,
