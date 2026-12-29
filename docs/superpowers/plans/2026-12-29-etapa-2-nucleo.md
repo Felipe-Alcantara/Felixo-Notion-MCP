@@ -37,6 +37,9 @@ seções 3, 7 e 8.
 
 ## Partes
 
+Feitas em 29/12/2026: 1 ([#32](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/32)), 2 ([#33](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/33)), 3 ([#34](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/34)) e 4
+([#35](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/35)). As demais estão abertas.
+
 | # | Parte | Pronta quando |
 | --- | --- | --- |
 | 1 | **Contratos antes de mexer:** função de cada subcomando e `set_defaults` da CLI, retrato das ferramentas MCP, rotas e respostas do REST | os três contratos passam sobre o código de hoje |
@@ -52,6 +55,16 @@ seções 3, 7 e 8.
 | 11 | **API `2025-09-03` como padrão** | ver "Depende do mantenedor" |
 
 As partes 5 a 9 não dependem umas das outras, só da 4.
+
+Pontos a resolver dentro das partes:
+
+- **5:** o REST filtra por `duracao` e `area` e devolve oito campos por tarefa; a operação `listar`
+  aceita só `status` e devolve cinco. Ampliar a operação acrescenta argumento e campos à
+  ferramenta MCP, e o retrato dela muda junto.
+- **6:** `listar` com filtro e `editar` não leem o schema hoje. A detecção não pode custar uma
+  requisição a mais em quem já usa as colunas padrão.
+- **7 e 9:** operação nova precisa de nome no MCP. Decidir a parte 10 antes evita criar nome que
+  depois muda.
 
 ## Depende do mantenedor
 
