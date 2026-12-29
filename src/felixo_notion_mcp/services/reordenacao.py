@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from felixo_notion_mcp import NotionClient
+from felixo_notion_mcp.core.backups import salvar_backup_json
 from felixo_notion_mcp.core.exceptions import (
     NotionConnectionError,
     NotionSyncError,
