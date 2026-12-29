@@ -70,7 +70,7 @@ Os caminhos desta tabela são relativos a `src/felixo_notion_mcp/`.
 | `services/` | **Casos de uso**: uma função por intenção do usuário. Orquestram o domínio e as integrações; não conhecem HTTP nem argparse. | `tarefas.py`, `conteudo.py`, `relacoes.py`, `movimentacao.py`, `copia_corpo.py`, `modelos.py`, `schema.py`, `relatorios_diarios.py`, `relatorios_docx.py`, `sincronizar_github.py`, `ingestao.py`, `inventory.py` |
 | `repositories/` | **Persistência** local: modelos do Django para o estado operacional (jobs e locks). Hoje só existe `operations/`. | `operations/models.py` (`Job`, `Lock`) e a migração `0001_initial` |
 | `integrations/` | **Quem fala com fora.** Só `notion_client.py` conversa com a API do Notion; os adaptadores de GitHub, OpenRouter e Codex CLI ficam aqui também. | `notion_client.py` (`NotionClient`: retries, rate limit, paginação), `notion.py` (fábrica de cliente e `TaskList` a partir da configuração), `github.py`, `openrouter.py`, `codex_cli.py`, `downloads.py` |
-| `api/` | **As bordas**: traduzem entrada e saída e delegam. Sem regra de negócio. | `cli/` (`notion_tasks.py`, `unificada.py`, `erros.py`, `atualizacao_nativa.py`), `mcp/server.py`, `http/` (`config/`, `rest/`, `templates/`, `static/`), `launcher.py` (o menu) |
+| `api/` | **As bordas**: traduzem entrada e saída e delegam. Sem regra de negócio. | `cli/` (`notion_tasks.py`, `unificada.py`, `erros.py`, `atualizacao_nativa.py`), `operations/` (cada operação declarada uma vez), `mcp/server.py` (gerado dela), `http/` (`config/`, `rest/`, `templates/`, `static/`), `launcher.py` (o menu) |
 | `core/` | **Fundação** que todas as camadas podem usar: não depende de nenhuma outra. | `config.py` (ambiente e `.env`), `workspaces.py` (perfis), `exceptions.py` (`NotionSyncError` e derivadas), `backups.py`, `logging.py`, `constants.py`, `utils.py`, `origem.py` |
 
 Fora do pacote:
@@ -195,9 +195,9 @@ cada módulo foram substituídos pelos da raiz. `AGENTS.md`, `CLAUDE.md`, `IA.md
 Esta etapa só reorganiza. Estas peças estão desenhadas na spec e **abertas a quem quiser
 ajudar**:
 
-- **Registro único de operações** (`api/operations/`): cada operação declarada uma vez e as
-  bordas (MCP, CLI e REST) geradas dela, com paridade entre elas e um contexto de execução
-  explícito para os casos de uso (etapa 2).
+- **CLI e REST gerados do registro de operações** (`api/operations/`), como o MCP já é, e as
+  operações que hoje só a CLI tem (etapa 2, no
+  [plano](superpowers/plans/2026-12-29-etapa-2-nucleo.md)).
 - **Modo hospedado**: servidor MCP acessível por URL, com contas, OAuth e isolamento por
   pessoa (etapa 3).
 - **Migração dos consumidores** (Felixo AI Core e Felixo Editor) e a **distribuição**
