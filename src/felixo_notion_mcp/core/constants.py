@@ -53,6 +53,10 @@ NOTION_SCHEMA_CACHE_TTL = 300
 #: Arquivos maiores exigem o modo multi-parte, não coberto por ``enviar_arquivo``.
 NOTION_UPLOAD_MAX_BYTES = 20 * 1024 * 1024
 
+#: Menor limite de upload por arquivo entre os planos do Notion: 5 MiB, no gratuito.
+#: Acima dele, só o workspace diz se aceita (``GET /users/me``).
+NOTION_UPLOAD_LIMITE_GRATUITO = 5 * 1024 * 1024
+
 #: Limite do Notion para o conteúdo de cada item de rich_text (título ou texto),
 #: contado em unidades de código UTF-16. Texto maior precisa ser fatiado em vários
 #: itens, que o Notion concatena no mesmo campo.

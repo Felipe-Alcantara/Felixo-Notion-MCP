@@ -794,7 +794,9 @@ def upload_file(
     propriedade: str = "Arquivos e mídia",
     substituir: bool = False,
 ) -> dict[str, Any]:
-    """Sobe um arquivo local (ate 20 MB) e anexa numa propriedade de arquivos.
+    """Sobe um arquivo local e anexa numa propriedade de arquivos.
+
+    Aceita ate 20 MB, ou 5 MB no plano gratuito do Notion.
 
     Ferramenta de escrita (write) — requer confirmacao do usuario. Por padrao
     o anexo e acrescentado aos existentes, sem apagar nada.

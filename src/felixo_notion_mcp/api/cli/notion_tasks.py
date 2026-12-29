@@ -4970,7 +4970,8 @@ def construir_parser() -> argparse.ArgumentParser:
 
     anexar = sub.add_parser(
         "anexar-arquivo",
-        help="sobe um arquivo local (até 20 MB) e anexa numa propriedade de arquivos",
+        help="sobe um arquivo local (até 20 MB; 5 MB no plano gratuito do Notion) e anexa "
+        "numa propriedade de arquivos",
     )
     anexar.add_argument("page_id", help="linha de database que recebe o anexo")
     anexar.add_argument("caminho", help="arquivo local")

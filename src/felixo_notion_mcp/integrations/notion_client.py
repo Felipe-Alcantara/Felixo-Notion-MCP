@@ -26,6 +26,7 @@ from felixo_notion_mcp.core.constants import (
     NOTION_TIMEOUT_SECONDS,
     NOTION_TOKEN_ENV,
     NOTION_TOKEN_PREFIX,
+    NOTION_UPLOAD_LIMITE_GRATUITO,
     NOTION_UPLOAD_MAX_BYTES,
     NOTION_VERSION,
     NOTION_VIEWS_VERSION,
@@ -1556,6 +1557,9 @@ class NotionClient:
         anexado a uma propriedade ``files`` ou a um bloco, via
         :func:`felixo_notion_mcp.domain.properties.arquivo_enviado`.
 
+        Acima de 5 MB (o limite do plano gratuito), lê antes o limite do
+        workspace e recusa o arquivo que não cabe, sem criar o upload.
+
         Args:
             conteudo: Bytes do arquivo.
             nome_arquivo: Nome do arquivo (com extensão).
@@ -1565,9 +1569,10 @@ class NotionClient:
             O ``id`` do ``file_upload`` pronto para ser referenciado.
 
         Raises:
-            ValueError: Se o arquivo exceder o limite de parte única (20 MB).
-            NotionHTTPError: Se a criação ou o envio falharem após esgotadas
-                as retentativas.
+            ValueError: Se o arquivo exceder o limite de parte única (20 MB)
+                ou o limite por arquivo do workspace.
+            NotionHTTPError: Se a leitura do limite, a criação ou o envio
+                falharem após esgotadas as retentativas.
             NotionConnectionError: Em falha de rede ou timeout no envio após
                 esgotadas as retentativas.
         """
@@ -1579,6 +1584,19 @@ class NotionClient:
                 f"limite de {NOTION_UPLOAD_MAX_BYTES} bytes (20 MB) do upload "
                 f"em parte única da File Upload API."
             )
+        if len(conteudo) > NOTION_UPLOAD_LIMITE_GRATUITO:
+            # A documentação só garante `workspace_limits` a partir desta versão da API.
+            eu = self._request_json(
+                method="GET", path="/users/me", idempotente=True, version=NOTION_VIEWS_VERSION
+            )
+            limites = (eu.get("bot") or {}).get("workspace_limits") or {}
+            limite = limites.get("max_file_upload_size_in_bytes", NOTION_UPLOAD_MAX_BYTES)
+            if len(conteudo) > limite:
+                raise ValueError(
+                    f"Arquivo '{nome_limpo}' tem {len(conteudo)} bytes e excede o limite de "
+                    f"{limite} bytes ({limite / 1024**2:g} MB) por arquivo deste workspace do "
+                    f"Notion. Nada foi enviado."
+                )
         criado = self._request_json(
             method="POST",
             path="/file_uploads",

@@ -63,7 +63,8 @@ def anexar_arquivo(
 
     Args:
         page_id: ID da página (linha de database) que recebe o anexo.
-        caminho: Arquivo local a subir (parte única, até 20 MB).
+        caminho: Arquivo local a subir (parte única, até 20 MB ou o limite do
+            workspace, o que for menor).
         propriedade: Nome da propriedade ``files`` de destino.
         substituir: Quando ``True``, a propriedade fica só com o novo arquivo;
             por padrão o anexo é **acrescentado** aos existentes.
@@ -73,7 +74,7 @@ def anexar_arquivo(
         Resumo com o ``upload_id``, o nome do arquivo e o total de anexos.
 
     Raises:
-        ValueError: Se o arquivo não existir ou exceder o limite de 20 MB.
+        ValueError: Se o arquivo não existir ou exceder o limite de tamanho.
     """
 
     arquivo = Path(caminho)

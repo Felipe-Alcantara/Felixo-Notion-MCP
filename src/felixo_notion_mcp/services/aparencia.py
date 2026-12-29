@@ -12,16 +12,18 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from felixo_notion_mcp.core.constants import NOTION_UPLOAD_LIMITE_GRATUITO
 from felixo_notion_mcp.domain import aparencia
 from felixo_notion_mcp.integrations.notion_client import NotionClient
 from felixo_notion_mcp.services.anexos import descobrir_content_type
 
-#: Limite de upload por arquivo no plano gratuito do Notion.
-LIMITE_UPLOAD = 5 * 1024 * 1024
-
 
 def _objeto(
-    valor: str, *, cliente: NotionClient, campo: str, limite_bytes: int = LIMITE_UPLOAD
+    valor: str,
+    *,
+    cliente: NotionClient,
+    campo: str,
+    limite_bytes: int = NOTION_UPLOAD_LIMITE_GRATUITO,
 ) -> dict[str, Any]:
     tipo = aparencia.classificar(valor)
     if tipo == "emoji":
