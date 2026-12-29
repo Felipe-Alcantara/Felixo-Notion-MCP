@@ -3115,7 +3115,9 @@ def cmd_modelos(args: argparse.Namespace, *, client_factory: ClientFactory) -> A
                 "modelos": [m.para_dict() for m in modelos],
                 "aviso": AVISO_MODELOS,
             }
-        itens = svc_modelos.carregar_manifesto(Path(_texto_obrigatorio(args.manifesto, "--manifesto")))
+        itens = svc_modelos.carregar_manifesto(
+            Path(_texto_obrigatorio(args.manifesto, "--manifesto"))
+        )
         resultado = svc_modelos.preencher_modelos(
             database_id,
             itens,
