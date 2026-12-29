@@ -2274,6 +2274,41 @@ def test_clonar_database_humano_resume():
     assert "Clone criado" in saida
 
 
+def test_clonar_database_que_para_no_meio_diz_onde_ficou_o_clone():
+    from felixo_notion_mcp import NotionHTTPError
+
+    class ClienteQueRecusaOSchema(FakeCloneClient):
+        lixeira_funciona = True
+
+        def atualizar_data_source(self, data_source_id, *, propriedades):
+            raise NotionHTTPError(
+                400, '{"code": "validation_error", "message": "coluna recusada"}'
+            )
+
+        def excluir_bloco(self, block_id):
+            if not self.lixeira_funciona:
+                raise NotionHTTPError(403, "{}")
+            return {"id": block_id, "in_trash": True}
+
+    client = ClienteQueRecusaOSchema()
+    codigo, saida = _executar(["--json", "clonar-database", "db1"], client=client)
+
+    assert codigo == 1
+    erro = saida["erro"]
+    assert erro["codigo"] == "criacao_incompleta"
+    assert erro["http_status"] == 400
+    assert erro["notion_code"] == "validation_error"
+    assert "coluna recusada" in erro["mensagem"]
+    assert erro["proximo_passo"] is None
+    assert erro["detalhes"] == {"clone_id": "db_clone", "desfeito": True}
+
+    client.lixeira_funciona = False
+    _, saida = _executar(["--json", "clonar-database", "db1"], client=client)
+
+    assert saida["erro"]["detalhes"]["desfeito"] is False
+    assert saida["erro"]["proximo_passo"].startswith("notion-tasks apagar-bloco db_clone ")
+
+
 class FakeEstruturaClient(FakeClient):
     """Cliente que sustenta o fluxo de estrutura de projeto (subpáginas/databases)."""
 

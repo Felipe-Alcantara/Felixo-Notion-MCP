@@ -140,6 +140,32 @@ class EscritaParcialError(NotionSyncError, RuntimeError):
         super().__init__(" ".join(partes))
 
 
+class ClonagemIncompletaError(NotionSyncError, RuntimeError):
+    """A clonagem de um database falhou depois de o clone ter sido criado.
+
+    O clone incompleto é mandado para a lixeira, para que repetir o comando não
+    deixe dois.
+
+    Attributes:
+        clone_id: ID do database criado pela metade.
+        desfeito: O clone foi para a lixeira; ``False`` se nem isso funcionou.
+        causa: A exceção original.
+    """
+
+    def __init__(self, clone_id: str, *, desfeito: bool, causa: BaseException) -> None:
+        self.clone_id = clone_id
+        self.desfeito = desfeito
+        self.causa = causa
+        destino = (
+            "foi para a lixeira do Notion: corrija a causa e repita."
+            if desfeito
+            else "continua no Notion: apague-o antes de repetir, ou ficarão dois."
+        )
+        super().__init__(
+            f"A clonagem parou no meio, e o clone incompleto ({clone_id}) {destino}"
+        )
+
+
 class LimpezaIncompletaError(NotionSyncError):
     """Apagar os blocos de uma página falhou no meio.
 

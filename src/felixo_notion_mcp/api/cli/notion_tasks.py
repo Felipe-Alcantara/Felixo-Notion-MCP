@@ -4567,7 +4567,7 @@ def construir_parser() -> argparse.ArgumentParser:
     clonar.add_argument(
         "--com-linhas",
         action="store_true",
-        help="copia também as linhas da origem",
+        help="copia também as linhas da origem, com as ligações entre elas",
     )
     clonar.add_argument(
         "--relacoes",

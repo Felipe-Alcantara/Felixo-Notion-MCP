@@ -30,6 +30,7 @@ from typing import Any, Literal, get_args
 from felixo_notion_mcp.core import workspaces as perfis_workspace
 from felixo_notion_mcp.core.exceptions import (
     BlocoSemTextoError,
+    ClonagemIncompletaError,
     ConteudoInvalidoError,
     EdicaoDeBlocoError,
     EdicaoMultiblocoError,
@@ -330,6 +331,21 @@ def _escrita_parcial(exc: EscritaParcialError) -> ErroClassificado:
     )
 
 
+def _clonagem_incompleta(exc: ClonagemIncompletaError) -> ErroClassificado:
+    http = _causa_http(exc)
+    return ErroClassificado(
+        codigo="criacao_incompleta",
+        mensagem=f"{exc} Causa: {_texto_causa(exc.causa)}",
+        saida=SAIDA_FALHA,
+        proximo_passo=None
+        if exc.desfeito
+        else f"notion-tasks apagar-bloco {exc.clone_id} --forcar-tipos-arriscados --sim",
+        http_status=http.status_code if http else None,
+        notion_code=http.codigo if http else None,
+        detalhes={"clone_id": exc.clone_id, "desfeito": exc.desfeito},
+    )
+
+
 def _limpeza_incompleta(exc: LimpezaIncompletaError) -> ErroClassificado:
     apagados = [bloco_id for bloco_id, _ in exc.apagados]
     desfazer = dados_desfazer(exc.apagados)
@@ -543,6 +559,8 @@ def classificar_erro(exc: BaseException) -> ErroClassificado:
         )
     if isinstance(exc, EscritaParcialError):
         return _escrita_parcial(exc)
+    if isinstance(exc, ClonagemIncompletaError):
+        return _clonagem_incompleta(exc)
     if isinstance(exc, LimpezaIncompletaError):
         return _limpeza_incompleta(exc)
     if isinstance(exc, ReordenacaoIncompletaError):
