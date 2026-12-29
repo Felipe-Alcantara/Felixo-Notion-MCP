@@ -19,7 +19,8 @@
 > `src/felixo_notion_mcp/`. Quando uma entrada datada abaixo citar `notion_starter`,
 > `cli/`, `server/` ou `modules/`, o caminho de hoje está na tabela origem → destino
 > de [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md). O registro completo da mudança é a
-> entrada "Etapa 1 do monolito", no fim deste arquivo.
+> entrada "Etapa 1 do monolito", no fim deste arquivo. (Desde 2026-12-29 essa entrada está
+> em [`docs/ia-archive/IA-ARCHIVE-2026-07-a-10.md`](docs/ia-archive/IA-ARCHIVE-2026-07-a-10.md).)
 
 ---
 
@@ -32,9 +33,9 @@
   protegido nas seções datadas abaixo e nos archives.
 -->
 
-Última atualização: [2026-10-26] — fase, gate, distribuição, segurança do app local,
-instalação do `notion-tasks` dos agentes e próximos passos; dependências, ferramentas
-aposentadas e roteamento são de 2026-10-19 e 2026-10-07 e não foram reconferidos.
+Última atualização: [2026-12-29] — gate, histórico, e as decisões e pendências das entradas
+arquivadas. O resto é de 2026-10-26 ou antes e não foi reconferido: o que mudou em novembro e
+dezembro está nas entradas datadas abaixo.
 
 - **Fase**: etapa 1 do monolito concluída e no `main` (PR #4, mesclado em 2026-10-08). O hub e
   os três módulos (`notion-starter`, `notion-tasks-cli`,
@@ -45,7 +46,7 @@ aposentadas e roteamento são de 2026-10-19 e 2026-10-07 e não foram reconferid
   `docs/superpowers/specs/2026-10-07-monolito-felixo-notion-mcp-design.md` (o andamento
   delas não foi reconferido em 2026-10-26).
 - **Gate**: `uv sync --locked --all-extras`, `uv run ruff check .` e
-  `uv run python -m pytest` (2036 passed, 4 skipped em 2026-10-26), mais
+  `uv run python -m pytest` (2400 passed, 4 skipped no Windows, CI de 2026-12-29), mais
   `uv run python -m scripts.qualidade.verificar_links` quando a mudança toca Markdown; no
   `front/`, `npm run lint` e `npm run build`. A CI roda em Ubuntu, Windows e macOS com
   Python 3.11 a 3.13 (o 3.10 saiu em 2026-10-21), a conferência de links, `pip-audit` em
@@ -73,16 +74,42 @@ aposentadas e roteamento são de 2026-10-19 e 2026-10-07 e não foram reconferid
   escrevem e não tem login nem limite de requisições, por ser de uma pessoa na própria
   máquina. A decisão e a medição estão na entrada datada de 2026-10-26.
 - **Histórico**: registros de junho/2026 (era monorepo) arquivados em
-  [`docs/ia-archive/IA-ARCHIVE-2026-06.md`](docs/ia-archive/IA-ARCHIVE-2026-06.md); os
+  [`docs/ia-archive/IA-ARCHIVE-2026-06.md`](docs/ia-archive/IA-ARCHIVE-2026-06.md); os de
+  **2026-07-06 a 2026-10-21** em [`docs/ia-archive/IA-ARCHIVE-2026-07-a-10.md`](docs/ia-archive/IA-ARCHIVE-2026-07-a-10.md),
+  e é lá que está toda entrada desse período citada neste arquivo; os
   `IA.md` dos três módulos, na íntegra, em
   [`docs/ia-archive/`](docs/ia-archive/) (`IA-notion-starter.md`,
   `IA-notion-tasks-cli.md`, `IA-notion-workspace-app.md`).
 - **Estado legal**: o pacote e o repositório identificam `Felipe Alcantara` como
   titular; colaboradores não alteram essa titularidade.
-- **Próximos passos**: seguir as etapas 2 a 4 da spec. As pendências pontuais estão como
-  tasks no Notion, inclusive a compactação deste arquivo para `docs/ia-archive/` (passa de
-  1900 linhas) e o que a auditoria de 2026-10-26 deixou de fora. Melhorias de produto
-  continuam abertas à comunidade.
+- **Decisões vigentes que estão no archive** (a data leva à entrada):
+  - regra de operação importante vira comportamento da ferramenta, não só texto; escrita em
+    lote começa com `--dry-run`, pode ser interrompida e repetida, espera em 429/409/5xx e
+    termina relendo uma amostra (2026-08-17);
+  - a credencial segue a ordem `--perfil`, perfil ativo, ambiente (2026-08-23); a exceção é
+    `NOTION_SEM_PERFIL=1` (2026-12-22);
+  - backup de conteúdo do Notion nunca fica dentro do repositório (2026-09-26);
+  - script ou decisão nova para editar workspaces vira feature do pacote, com teste (2026-09-27);
+  - pacote único em camadas; até a etapa 4, a interface mantém a marca "Automações do Notion"
+    e nada instala `felixo-notion-mcp` por nome, só pelo checkout (2026-10-07);
+  - no MCP, falha prevista sai como `ToolError` com o motivo, e erro inesperado não leva
+    detalhe interno ao modelo (2026-10-19);
+  - a biblioteca não verifica nem bloqueia por licença de conteúdo; modelo nativo do Notion só
+    se cria pela interface, porque a API pública não tem como (2026-10-20).
+- **Pendências abertas que estão no archive**:
+  - etapa 2: `_servico_do_starter` na CLI e `domain/tasks.py` importando `integrations`, com o
+    teste de arquitetura que falta (2026-10-07);
+  - etapa 4: garantir o nome `felixo-notion-mcp` no PyPI antes de publicar (2026-10-07); binário
+    assinado e avisos do SmartScreen e do Gatekeeper vistos numa tela (2026-10-10 e 2026-10-21);
+  - os 3 avisos do lint do `front/` sobre efeitos do React (2026-10-19) e um teste intermitente
+    sob carga, não identificado (2026-10-19);
+  - "Rodar exemplo" do menu usa `examples/`, que só existe no checkout (2026-10-21);
+  - a CLI só grava a descrição de um database ao criá-lo (2026-08-10);
+  - com o mantenedor: os 51 pares de subtarefas ambíguos e as colunas `(antiga)` (2026-10-21) e
+    as refs dos PRs #2 e #3, que dependem do Suporte do GitHub (2026-09-26).
+- **Próximos passos**: seguir as etapas 2 a 4 da spec. As demais pendências pontuais estão como
+  tasks no Notion, inclusive o que a auditoria de 2026-10-26 deixou de fora. Melhorias de
+  produto continuam abertas à comunidade.
 
 [2026-07-18] Registros de junho/2026 (era monorepo) movidos na íntegra para
 `docs/ia-archive/IA-ARCHIVE-2026-06.md` (compactação sem perda do template).
@@ -1061,3 +1088,16 @@ privado vai para o Notion, com as outras propriedades. (c) Provado com a API do 
 **Limitações.** (a) `replace_text` foi provado com a API do Notion falsa, não com uma menção real. (b) O modelo pode devolver a
 tradução sem o recuo, mesmo recebendo o texto com ele. (c) Se o README for lido e a **escrita** da cópia nova falhar no Notion,
 a antiga já saiu e o hash novo já foi gravado: a cópia só volta quando o README mudar.
+
+## [2026-12-29] `IA.md` compactado: julho a 21/10 vão para o archive
+
+**Contexto.** O arquivo tinha 2.752 linhas e 203 KB. A task de 26/10/2026, aberta com cerca de 1.900
+linhas, pedia arquivar agosto e setembro; dois meses depois, isso ainda deixaria mais de 2.200.
+
+**Decisão.** O corte ficou em 26/10: entre as entradas anteriores, quase toda pendência técnica já foi fechada pelas de
+dezembro. O que continua valendo ou em aberto foi resumido no Estado atual, com a data da entrada.
+`scripts/qualidade/arquivar_ia.py` faz a mudança e se recusa a sobrescrever um archive ou a deixar entrada antiga para trás.
+
+**Limitações.** (a) O script não decide o que é vigente: esse resumo é manual. (b) Não foram
+reconferidos o nome no PyPI, o Suporte do GitHub, o teste intermitente, a assinatura dos binários e a contagem dos pares de
+subtarefas; as outras pendências foram, no código, na CI ou no schema do Notion.
