@@ -82,7 +82,9 @@ Uma mudança só está pronta quando:
 - Documentação viva foi atualizada quando comandos, contratos, arquitetura, UX ou o
   **roteamento** mudam (`README.md`, `AGENTS.md`, `docs/ARQUITETURA.md`, `docs/`).
 - O `IA.md` preserva o histórico: decisões novas entram como registros datados, sem apagar a
-  linha de raciocínio anterior.
+  linha de raciocínio anterior. Quando ele crescer demais, `python -m scripts.qualidade.arquivar_ia`
+  move as entradas antigas para `ia-archive/`; o que ainda vale ou está em aberto é resumido no
+  Estado atual.
 - Scripts e ferramentas reutilizáveis foram priorizados antes de edição manual; exceções foram
   registradas objetivamente.
 - Documentação pública não promete estado futuro já resolvido: instalação, versão, links,
