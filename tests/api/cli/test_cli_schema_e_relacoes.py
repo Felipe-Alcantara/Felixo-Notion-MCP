@@ -28,6 +28,7 @@ class ClienteFalso:
         self.blocos = blocos if blocos is not None else []
         self.patches: list[tuple[str, dict[str, Any]]] = []
         self.anexados: list[dict[str, Any]] = []
+        self.relacionadas: dict[str, list[dict[str, str]]] = {}
 
     def get_database(self, database_id: str) -> dict[str, Any]:
         return {
@@ -52,13 +53,18 @@ class ClienteFalso:
             "id": page_id,
             "parent": {"type": "database_id", "database_id": DATABASE},
             "properties": {
-                "Relacionadas": {"type": "relation", "relation": []},
+                "Relacionadas": {
+                    "type": "relation",
+                    "relation": self.relacionadas.get(page_id, []),
+                },
                 "Prioridade": {"type": "select", "select": None},
             },
         }
 
     def atualizar_pagina(self, page_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         self.patches.append((page_id, payload))
+        if "Relacionadas" in payload:
+            self.relacionadas[page_id] = payload["Relacionadas"]["relation"]
         return {"id": page_id}
 
     def ler_blocos(self, page_id: str, **kwargs: Any) -> list[dict[str, Any]]:
@@ -283,6 +289,36 @@ def test_relacionar_lote_retorna_falha_do_par_e_continua():
     assert "mesma página" in dados["resultados"][0]["erro"]["mensagem"]
     assert dados["resultados"][1]["ok"] is True
     assert [page_id for page_id, _ in cliente.patches] == ["pg-c", "pg-d"]
+
+
+def test_relacionar_lote_ligacao_que_nao_ficou_vira_erro_do_par_e_continua():
+    class ClienteQuePerdeUmaGravacao(ClienteFalso):
+        def atualizar_pagina(self, page_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+            resposta = super().atualizar_pagina(page_id, payload)
+            if page_id == "pg-b":
+                self.relacionadas[page_id] = []
+            return resposta
+
+    codigo, saida = _executar(
+        [
+            "--json",
+            "relacionar",
+            "--coluna",
+            "Relacionadas",
+            "--par",
+            "pg-a:pg-b",
+            "--par",
+            "pg-c:pg-d",
+        ],
+        ClienteQuePerdeUmaGravacao(),
+    )
+
+    assert codigo == 0
+    perdido, ligado = saida["dados"]["resultados"]
+    assert perdido["ok"] is False
+    assert perdido["erro"]["codigo"] == "erro_operacao"
+    assert "faltam pg-a" in perdido["erro"]["mensagem"]
+    assert ligado["ok"] is True
 
 
 def test_relacionar_arquivo_invalido_falha_antes_de_criar_cliente(tmp_path):

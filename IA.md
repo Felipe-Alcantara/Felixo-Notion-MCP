@@ -2675,3 +2675,17 @@ de login, cota esgotada, resposta vazia e tempo limite. Nenhum teste chama o Cod
 **Limitações.** (a) O `--disable shell_tool` foi conferido no `codex features list` da versão 0.163.0, não numa tradução real.
 (b) A `descricao` dos metadados fica no idioma de origem. (c) Não há conferência de imagens e links depois da tradução. (d) A
 ferramenta MCP `notion.translate_markdown` segue só com o OpenRouter e sem tratar metadados.
+
+## [2026-12-29] `relacionar` relê a relação depois de gravar e falha se ela não ficou
+
+**Contexto.** A leitura inteira (mais de 25 ligações) e o limite de 100 já estavam no comando. Faltava a conferência: ligar
+é ler a lista, somar e regravar tudo, então duas sessões na mesma guarda-chuva podem apagar a ligação uma da outra, e o
+comando dizia "ligada" do mesmo jeito.
+
+**Decisão.** Depois de cada PATCH, a ponta é relida pela mesma função da primeira leitura. Se falta um ID gravado, ou se o ID
+desfeito continua lá, sai `RelacaoNaoConfirmadaError` (código `erro_operacao`) com os IDs. No lote, só aquele par falha.
+A resposta do PATCH não serve de prova: ela mostra a própria gravação, e não a que veio por cima.
+
+**Limitações.** (a) Cada ponta gravada custa uma leitura a mais, e outra a cada 100 ligações quando passa de 25. (b) Só vê a
+perda que acontece até a releitura; quem grava por cima depois disso não é detectado. (c) A corrida foi provada com cliente
+falso, não no Notion real.

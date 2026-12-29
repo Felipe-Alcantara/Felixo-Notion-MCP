@@ -23,7 +23,6 @@ from types import ModuleType
 from typing import Any, NoReturn
 
 from felixo_notion_mcp import (
-    NotionAPIError,
     NotionClient,
     NotionHTTPError,  # noqa: F401 - exposto como cli.NotionHTTPError
     TaskList,
@@ -47,6 +46,7 @@ from felixo_notion_mcp.core.exceptions import (
     EscritaParcialError,
     ExclusaoArriscadaError,
     IdNotionInvalidoError,
+    NotionSyncError,
     PerdaDeFormatacaoError,
     TrechoAmbiguoError,
 )
@@ -2729,7 +2729,7 @@ def cmd_relacionar(args: argparse.Namespace, *, client_factory: ClientFactory) -
                 desfazer=args.desfazer,
                 cliente=cliente,
             )
-        except (CLIError, ValueError, NotionAPIError) as exc:
+        except (ValueError, NotionSyncError) as exc:
             item.update(ok=False, erro=_erro_lote(exc))
         else:
             item.update(ok=True, resultado=resultado)
