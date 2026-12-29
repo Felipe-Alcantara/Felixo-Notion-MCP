@@ -52,6 +52,33 @@ jobs:
           uv sync --locked --extra dev
           sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
           unshare --map-current-user --net .venv/bin/python -m pytest -q
+  # O instalador de verdade, duas vezes seguidas: a segunda prova que repetir é seguro.
+  instalador:
+    timeout-minutes: 15
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+      # O insteadOf faz o clone sair deste commit, e não do main publicado.
+      - shell: bash
+        run: |
+          git checkout -q -B main
+          git config --global url."$(pwd -W 2>/dev/null || pwd)".insteadOf \
+            https://github.com/Felipe-Alcantara/Felixo-Notion-MCP.git
+          cp scripts/instalar_notion_tasks.py "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          export PATH="$HOME/.local/bin:$PATH"
+          python instalar_notion_tasks.py
+          python instalar_notion_tasks.py
+          notion-tasks --help > /dev/null
   front:
     timeout-minutes: 15
     runs-on: ubuntu-latest
