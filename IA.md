@@ -97,8 +97,6 @@ dezembro está nas entradas datadas abaixo.
   - a biblioteca não verifica nem bloqueia por licença de conteúdo; modelo nativo do Notion só
     se cria pela interface, porque a API pública não tem como (2026-10-20).
 - **Pendências abertas que estão no archive**:
-  - etapa 2: `_servico_do_starter` na CLI e `domain/tasks.py` importando `integrations`, com o
-    teste de arquitetura que falta (2026-10-07);
   - etapa 4: garantir o nome `felixo-notion-mcp` no PyPI antes de publicar (2026-10-07); binário
     assinado e avisos do SmartScreen e do Gatekeeper vistos numa tela (2026-10-10 e 2026-10-21);
   - os 3 avisos do lint do `front/` sobre efeitos do React (2026-10-19) e um teste intermitente
@@ -107,7 +105,9 @@ dezembro está nas entradas datadas abaixo.
   - a CLI só grava a descrição de um database ao criá-lo (2026-08-10);
   - com o mantenedor: os 51 pares de subtarefas ambíguos e as colunas `(antiga)` (2026-10-21) e
     as refs dos PRs #2 e #3, que dependem do Suporte do GitHub (2026-09-26).
-- **Próximos passos**: seguir as etapas 2 a 4 da spec. As demais pendências pontuais estão como
+- **Próximos passos**: etapa 2 em andamento (partes 1 a 4 de 11 prontas; o que falta e o que
+  depende do mantenedor está no [plano](docs/superpowers/plans/2026-12-29-etapa-2-nucleo.md)),
+  depois as etapas 3 e 4 da spec. As demais pendências pontuais estão como
   tasks no Notion, inclusive o que a auditoria de 2026-10-26 deixou de fora. Melhorias de
   produto continuam abertas à comunidade.
 
@@ -1146,3 +1146,33 @@ criada pela importação continuava nascendo sem `## Sinopse`, sem aviso.
 **Limitações.** (a) Não foi rodado contra o Notion real, só com o database em memória. (b) O rascunho do `blog-para-biblioteca`
 não traz `Data de lançamento`, então o portão não confere o ano nele. (c) O dossiê (`sinopses-pendentes`) só existe para linha
 já criada; antes da importação, a fonte do redator é o rascunho e o PDF.
+
+## [2026-12-29] Etapa 2 do monolito, partes 1 a 4: contratos, camadas, cliente explícito e registro de operações
+
+**Contexto.** A spec (seção 3) pede cada operação declarada uma vez e a credencial vindo de quem chama. O plano da etapa,
+em 11 partes, está em `docs/superpowers/plans/2026-12-29-etapa-2-nucleo.md`.
+
+**Decisão.**
+
+- **Contratos primeiro.** Antes de mexer, a suíte passou a prender a função de cada subcomando da CLI, a lista de ferramentas
+  MCP como o cliente a recebe e as rotas REST. Comandos, saídas, ferramentas e rotas não mudaram.
+- **`tests/test_arquitetura.py`** lê os imports e falha se uma camada importar outra acima dela, ou se `domain/` e `services/`
+  lerem o ambiente, falarem com a rede ou criarem o cliente do Notion.
+- **O cliente do Notion é obrigatório nos serviços.** Antes, 22 deles montavam um com a credencial da máquina quando ninguém
+  passava, o que num servidor com várias pessoas usaria a conta errada sem aviso.
+- **`api/operations/`** declara cada operação uma vez, e o servidor MCP registra uma ferramenta por operação.
+- **O `Contexto` para na operação**, que entrega `cliente=`/`tasklist=` ao serviço. A spec dizia "todo caso de uso recebe um
+  `Contexto`"; o que impedia o multiusuário era o cliente global, e tirá-lo não exigia trocar a assinatura de todos.
+- **O modelo de entrada é a assinatura da função**, de onde o SDK já gera o pydantic e o JSON Schema. A spec previa modelos
+  escritos à mão, que repetiriam os mesmos campos.
+
+**Impacto para quem usa por Python.** Serviço chamado sem `cliente=`/`tasklist=` dá `TypeError`; `ingerir` e `sincronizar` não
+leem mais `NOTION_DATABASE_ID` nem `NOTION_PROJECTS_DATABASE_ID`. A segunda variável não era usada por nenhum comando e saiu
+da documentação.
+
+**Limitações.** (a) A suíte rodou só na CI, e nada foi conferido no workspace real. (b) GitHub e OpenRouter ainda leem a própria
+chave do ambiente dentro das operações: o modo hospedado precisa resolver isso antes de oferecê-las. (c) A CLI e o REST ainda não
+saem do registro, e 37 comandos da CLI não têm ferramenta MCP (lista em `tests/contrato/test_paridade.py`).
+
+**Com o mantenedor.** A data da troca dos nomes `notion.*` por nomes sem ponto, que quebra quem já os configurou, e a medição da
+API `2025-09-03` no workspace real antes de torná-la padrão.
