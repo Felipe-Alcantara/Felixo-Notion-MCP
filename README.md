@@ -236,7 +236,6 @@ Outras integrações são opcionais e só precisam ser configuradas quando usada
 | `GITHUB_TOKEN` | Acesso a repositórios privados e limites ampliados da API GitHub. Para repositórios públicos, normalmente é dispensável. |
 | `GITHUB_TOKEN_<LOGIN>` | Repositórios privados de outra conta no `atualizar-github` (veja [docs/GITHUB-DATABASE.md](docs/GITHUB-DATABASE.md)). |
 | `OPENROUTER_API_KEY` | Tradução de Markdown e recursos da camada de IA via OpenRouter. |
-| `NOTION_PROJECTS_DATABASE_ID` | Database padrão para páginas de projetos importadas do GitHub. |
 | `NOTION_REPORTS_DATABASE_ID` | Database padrão para exportação de relatórios diários. |
 
 Veja [.env.example](.env.example) para as demais opções do app local, do Django e do binário nativo. Nunca coloque tokens ou chaves no controle de versão.

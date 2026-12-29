@@ -47,13 +47,11 @@ As credenciais ficam somente no ambiente ou no `.env` local:
 # Opcional para repositórios públicos; necessário para privados.
 GITHUB_TOKEN=
 
-# Database que recebe as páginas de projetos.
-NOTION_PROJECTS_DATABASE_ID=
-
-# Database de tarefas usado pela TaskList. É também o destino de ingerir() quando
-# database_id não é informado.
-NOTION_DATABASE_ID=
+# Usado por criar_cliente().
+NOTION_TOKEN=
 ```
+
+Os serviços não leem o ambiente: quem chama informa os databases de destino.
 
 O token do GitHub deve ter apenas o acesso necessário. Tokens fine-grained são
 preferíveis; habilite leitura de repositórios privados somente quando esse
@@ -119,6 +117,7 @@ de README é aceita e retorna `None`.
 ## 📁 Ingestão de arquivos
 
 ```python
+from felixo_notion_mcp.integrations.notion import criar_cliente
 from felixo_notion_mcp.services.ingestao import FonteArquivos, ingerir
 
 fonte = FonteArquivos(
@@ -126,7 +125,7 @@ fonte = FonteArquivos(
     extensoes=[".md", ".txt", ".py"],
     recursivo=True,
 )
-resultado = ingerir(fonte)
+resultado = ingerir(fonte, client=criar_cliente(), database_id="<id do database>")
 ```
 
 A fonte:
@@ -139,16 +138,23 @@ A fonte:
 
 O resultado informa quantos itens foram processados, criados, atualizados ou
 rejeitados, com o motivo de cada falha em `falhas`. Uma falha pontual não interrompe o
-restante do lote. `ingerir(fonte, simular=True)` conta sem gravar nada.
+restante do lote. Com `simular=True`, conta sem gravar nada.
 
 ---
 
 ## 🔁 Sincronização GitHub → Notion
 
 ```python
+from felixo_notion_mcp.integrations.notion import criar_cliente
 from felixo_notion_mcp.services.sincronizar_github import sincronizar
 
-resumo = sincronizar("usuario", status_tarefa="Backlog")
+resumo = sincronizar(
+    "usuario",
+    notion_client=criar_cliente(),
+    database_projetos_id="<id do database de projetos>",
+    database_tarefas_id="<id do database de tarefas>",
+    status_tarefa="Backlog",
+)
 ```
 
 Para cada repositório:
