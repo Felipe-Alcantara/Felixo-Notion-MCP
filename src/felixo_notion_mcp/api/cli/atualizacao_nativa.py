@@ -18,6 +18,7 @@ um binário nativo.
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 import os
@@ -29,6 +30,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -414,7 +416,11 @@ def trocar_arquivo(
     *,
     backup: Path | str | None = None,
 ) -> Path:
-    """Troca atomicamente o executável e restaura o anterior se algo falhar."""
+    """Troca atomicamente o executável e restaura o anterior se algo falhar.
+
+    O Windows não deixa sobrescrever nem apagar um ``.previous`` que ainda roda, mas deixa
+    renomeá-lo: ele sai do caminho antes da troca e é apagado aqui ou, em uso, na próxima.
+    """
 
     atual = Path(executavel)
     novo = Path(temporario)
@@ -422,6 +428,7 @@ def trocar_arquivo(
     if not novo.is_file():
         raise AtualizacaoNativaError(f"Binário temporário não encontrado: {novo}.")
 
+    reserva = anterior.with_name(f"{anterior.name}.em-uso-{time.time_ns()}")
     modo: int | None = None
     if atual.exists():
         modo = stat.S_IMODE(atual.stat().st_mode)
@@ -429,17 +436,23 @@ def trocar_arquivo(
         if modo is not None:
             os.chmod(novo, modo)
         if atual.exists():
+            if anterior.exists():
+                _renomear(anterior, reserva)
             _renomear(atual, anterior)
         _renomear(novo, atual)
     except OSError as exc:
-        if anterior.exists() and not atual.exists():
-            try:
+        with suppress(OSError):
+            if anterior.exists() and not atual.exists():
                 _renomear(anterior, atual)
-            except OSError:
-                pass
-        raise AtualizacaoNativaError(
-            f"Não foi possível trocar o executável {atual}: {exc}."
-        ) from exc
+            if reserva.exists():
+                _renomear(reserva, anterior)
+        mensagem = f"Não foi possível trocar o executável {atual}: {exc}."
+        if anterior.exists() and not atual.exists():
+            mensagem += f" O programa anterior está em {anterior}: renomeie-o para {atual.name}."
+        raise AtualizacaoNativaError(mensagem) from exc
+    for sobra in anterior.parent.glob(f"{glob.escape(anterior.name)}.em-uso-*"):
+        with suppress(OSError):
+            sobra.unlink()
     return anterior
 
 
