@@ -69,6 +69,17 @@ def test_ano_e_sobrenome_do_autor_precisam_aparecer():
     assert "autor 'Eduardo Spohr' não aparece" in problemas
 
 
+def test_autor_comite_nao_tem_sobrenome_e_passa_com_uma_sigla():
+    comite = "ISO/IEC JTC1/SC22/WG14 international standardization working group"
+    citado = arquivo_a(autor="O comitê WG14")
+    assert dom.problemas_da_sinopse(citado, ano="2013", autor=comite) == []
+    assert dom.problemas_da_sinopse(arquivo_a(), autor=comite) == [f"autor '{comite}' não aparece"]
+    # Pessoa escrita em maiúsculas continua exigindo o sobrenome, e não qualquer parte do nome.
+    assert dom.problemas_da_sinopse(arquivo_a(autor="ROBERT"), autor="ROBERT FISHER") == [
+        "autor 'ROBERT FISHER' não aparece"
+    ]
+
+
 def test_marcador_de_pendencia_pega_todo_em_maiusculas_mas_nao_a_palavra_todo():
     assert "marcador de pendência" in dom.problemas_da_sinopse(arquivo_a() + "TODO revisar")
     assert "marcador de pendência" in dom.problemas_da_sinopse(arquivo_a() + "Lorem Ipsum")

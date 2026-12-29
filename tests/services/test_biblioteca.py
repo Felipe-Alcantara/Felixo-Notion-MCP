@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -175,3 +176,112 @@ def test_rascunho_le_anexos_e_aparencia(tmp_path: Path):
     [carregado] = importador.carregar_rascunhos(tmp_path)
     assert carregado.anexos == {"PDF": "C:/x.pdf"}
     assert carregado.aparencia == {"icone": "📘"}
+
+
+# ---------------------------------------------------------------- sinopse da linha nova
+
+SINOPSE = (
+    f"## Sinopse\n\nObra de Raphael Amorim em 2024. {' '.join(['texto'] * 70)}\n\n"
+    "- **Quando:** 2024.\n- **Autor:** Raphael Amorim é programador."
+)
+
+
+def rascunho(pasta: Path, chave: str, sinopse: str | None = None) -> None:
+    dados = {
+        "titulo": f"Artigo {chave}",
+        "propriedades": {"URL da fonte": f"https://exemplo.dev/{chave}/"},
+    }
+    (pasta / f"{chave}.json").write_text(json.dumps(dados), encoding="utf-8")
+    (pasta / f"{chave}.md").write_text("## Sobre\n", encoding="utf-8")
+    if sinopse is not None:
+        (pasta / f"{chave}.sinopse.md").write_text(sinopse + "\n", encoding="utf-8")
+
+
+@pytest.fixture
+def notion(monkeypatch) -> SimpleNamespace:
+    """Database em memória: as linhas, o corpo de cada uma e a ordem das escritas."""
+
+    estado = SimpleNamespace(linhas=[], corpos={}, escritas=[])
+
+    def criar_pagina(database, payload):
+        id_ = f"p{len(estado.linhas) + 1}"
+        url = payload["URL da fonte"]["url"]
+        estado.linhas.append({"id": id_, "propriedades": {"URL da fonte": url}})
+        return {"id": id_}
+
+    def escrever(page_id, markdown, **_):
+        estado.escritas.append(page_id)
+        estado.corpos[page_id] = estado.corpos.get(page_id, "") + markdown
+
+    estado.cliente = SimpleNamespace(
+        criar_pagina=criar_pagina,
+        get_database=lambda _: {
+            "id": "db",
+            "properties": {"Name": {"type": "title"}, "URL da fonte": {"type": "url"}},
+        },
+    )
+    servico = importador.conteudo
+    monkeypatch.setattr(servico, "listar_linhas", lambda *a, **k: list(estado.linhas))
+    monkeypatch.setattr(servico, "ler_conteudo", lambda id_, **k: estado.corpos.get(id_, ""))
+    monkeypatch.setattr(servico, "escrever_conteudo", escrever)
+    return estado
+
+
+def importar(pasta: Path, notion: SimpleNamespace, **opcoes: object) -> dict:
+    return importador.importar_artigos(
+        importador.carregar_rascunhos(pasta), "db", cliente=notion.cliente, **opcoes
+    )
+
+
+def test_linha_nova_nasce_com_a_sinopse_e_a_segunda_rodada_nao_muda_nada(tmp_path, notion):
+    rascunho(tmp_path, "x", SINOPSE)
+
+    primeira = importar(tmp_path, notion)
+
+    assert primeira["contagem"] == {"criar": 1}
+    assert primeira["sem_sinopse"] == []
+    assert notion.corpos == {"p1": f"{SINOPSE}\n\n## Sobre"}
+
+    segunda = importar(tmp_path, notion)
+
+    assert segunda["contagem"] == {"sem_mudanca": 1}
+    assert segunda["sem_sinopse"] == []
+    assert notion.escritas == ["p1"]
+
+
+def test_linha_nova_sem_sinopse_e_listada_e_ja_no_dry_run(tmp_path, notion):
+    rascunho(tmp_path, "com", SINOPSE)
+    rascunho(tmp_path, "sem")
+
+    plano = importar(tmp_path, notion, dry_run=True)
+
+    assert plano["sem_sinopse"] == ["sem"]
+    assert notion.escritas == []
+    assert importar(tmp_path, notion)["sem_sinopse"] == ["sem"]
+
+
+def test_linha_que_ja_tem_corpo_nao_e_tocada_pela_sinopse_do_rascunho(tmp_path, notion):
+    rascunho(tmp_path, "x", SINOPSE)
+    notion.linhas = [
+        {"id": "antiga", "propriedades": {"URL da fonte": "https://exemplo.dev/x/"}},
+    ]
+    notion.corpos = {"antiga": "Anotações do dono."}
+
+    resultado = importar(tmp_path, notion)
+
+    assert resultado["contagem"] == {"sem_mudanca": 1}
+    assert notion.corpos == {"antiga": "Anotações do dono."}
+
+
+def test_sinopse_do_rascunho_passa_pelo_portao_antes_de_gravar():
+    colunas = {**COLUNAS, "Data de lançamento": {"nome": "Data de lançamento", "tipo": "date"}}
+    boa = artigo("a", **{"Data de lançamento": "2024-05-01"})
+    boa.sinopse = SINOPSE
+    assert importador.validar([boa], colunas, {}) == []
+
+    boa.propriedades["Data de lançamento"] = "1999-05-01"
+    boa.corpo = "## Sinopse\n\nOutra."
+    assert importador.validar([boa], colunas, {}) == [
+        "a: o corpo já tem '## Sinopse'",
+        "a: sinopse: o ano 1999 não aparece no texto",
+    ]

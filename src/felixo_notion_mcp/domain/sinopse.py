@@ -67,7 +67,8 @@ def problemas_da_sinopse(
         texto: Conteúdo do arquivo escrito pelo redator.
         formato: ``"A"`` (arquivo inteiro) ou ``"B"`` (só a lista, sem título).
         ano: Ano da obra (da coluna de data da linha); precisa aparecer no texto.
-        autor: Autor da linha; o sobrenome precisa aparecer no texto.
+        autor: Autor da linha; o sobrenome precisa aparecer no texto. Comitê não tem sobrenome
+            ("ISO/IEC JTC1/SC22/WG14 ... working group"): basta uma das siglas.
 
     Returns:
         Lista vazia quando o arquivo passa no portão.
@@ -100,8 +101,12 @@ def problemas_da_sinopse(
         erros.append("contém <, >, cerca de código ou link")
     if ano and ano not in texto:
         erros.append(f"o ano {ano} não aparece no texto")
-    sobrenome = (autor or "").split()[-1:]
-    if sobrenome and sobrenome[0].lower().strip(".") not in texto.lower():
+    nome = autor or ""
+    sobrenome = nome.split()[-1:]
+    # Nome todo em maiúsculas ("ROBERT FISHER") é de pessoa, não uma fila de siglas.
+    siglas = set() if nome.isupper() else set(re.findall(r"\b[A-Z][A-Z0-9]{2,}\b", nome))
+    citado = bool(siglas & set(re.findall(r"\w+", texto)))
+    if sobrenome and sobrenome[0].lower().strip(".") not in texto.lower() and not citado:
         erros.append(f"autor '{autor}' não aparece")
     if _MARCADOR_DE_PENDENCIA.search(texto) or re.search("lorem ipsum", texto, flags=re.IGNORECASE):
         erros.append("marcador de pendência")

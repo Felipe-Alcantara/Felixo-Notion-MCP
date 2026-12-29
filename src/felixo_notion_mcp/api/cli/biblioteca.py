@@ -118,7 +118,8 @@ def registrar(sub: argparse._SubParsersAction) -> None:
 
     importar = sub.add_parser(
         "importar-artigos",
-        help="grava rascunhos (<chave>.json/.md) num database sem duplicar nem apagar",
+        help="grava rascunhos (<chave>.json/.md e, opcional, .sinopse.md) num database sem "
+        "duplicar nem apagar",
     )
     importar.add_argument("pasta", type=Path)
     importar.add_argument("--database", required=True)
