@@ -2569,3 +2569,22 @@ outras pedia seguir a receita do `AGENTS.md` passo a passo.
 **Limitações.** (a) A instalação de 2026-10-26 usa outro venv: o script a trata como alheia, e os três executáveis copiados à
 mão precisam sair antes. (b) Nenhuma máquina da equipe foi trocada ainda. (c) Os dois casos do Windows foram testados só por
 simulação.
+
+## [2026-12-28] O anexo acima do limite do workspace é recusado antes do upload (fecha a limitação (a) de 2026-11-04)
+
+**Contexto.** A guarda local era de 20 MB fixos. Num workspace gratuito, que aceita 5 MB por arquivo, um arquivo entre 5 e
+20 MB passava por ela e só falhava na API.
+
+**Decisão.** A checagem fica em `NotionClient.enviar_arquivo`, por onde passam a CLI, o MCP, a biblioteca, o ícone e a capa.
+
+- Até 5 MB nada muda: é o menor limite entre os planos, segundo a documentação oficial, e não há consulta extra.
+- Acima disso, lê `bot.workspace_limits.max_file_upload_size_in_bytes` em `GET /users/me` e recusa com `ValueError` antes de
+  criar o upload. O teto de 20 MB (parte única) continua valendo.
+- A leitura vai com `Notion-Version: 2026-03-11`: a documentação atual só descreve essa versão e a `2026-12-01`, e nelas o
+  campo é obrigatório. As outras chamadas seguem na versão padrão.
+- Sem o campo na resposta (`bot` vazio), vale só o teto de 20 MB, e a API decide. Erro na própria leitura sobe como os outros.
+- O limite não fica em cache: é uma leitura curta por arquivo grande, e o servidor MCP, que vive muito, não guarda o limite de
+  um plano que mudou.
+
+**Limitações.** (a) Testado com HTTP simulado; nada foi lido nem enviado no Notion real desta vez. (b) O envio em várias partes,
+para arquivos acima de 20 MB em plano pago, continua fora. (c) Ícone e capa seguem reduzidos a 5 MB em qualquer plano.

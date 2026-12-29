@@ -423,6 +423,35 @@ def test_enviar_arquivo_acima_do_limite_levanta():
 
 
 @responses.activate
+def test_enviar_arquivo_acima_do_limite_do_workspace_recusa_antes_de_subir():
+    limite = 5 * 1024 * 1024
+    responses.add(
+        responses.GET,
+        f"{NOTION_BASE_URL}/users/me",
+        json={"bot": {"workspace_limits": {"max_file_upload_size_in_bytes": limite}}},
+    )
+    with pytest.raises(ValueError, match=r"\(5 MB\) por arquivo deste workspace"):
+        criar_client().enviar_arquivo(b"\0" * (limite + 1), "livro.pdf")
+    # Só a leitura do limite: nenhum upload foi criado.
+    assert [c.request.method for c in responses.calls] == ["GET"]
+
+
+@pytest.mark.parametrize(
+    "bot",
+    [
+        {"workspace_limits": {"max_file_upload_size_in_bytes": 5 * 1024**3}},
+        {},  # a documentação admite `bot` vazio: aí vale só o teto de 20 MB
+    ],
+)
+@responses.activate
+def test_enviar_arquivo_sobe_quando_o_workspace_aceita(bot):
+    responses.add(responses.GET, f"{NOTION_BASE_URL}/users/me", json={"bot": bot})
+    responses.add(responses.POST, f"{NOTION_BASE_URL}/file_uploads", json={"id": "u1"})
+    responses.add(responses.POST, f"{NOTION_BASE_URL}/file_uploads/u1/send", json={"id": "u1"})
+    assert criar_client().enviar_arquivo(b"\0" * (5 * 1024 * 1024 + 1), "livro.pdf") == "u1"
+
+
+@responses.activate
 def test_enviar_arquivo_retenta_send_em_429(monkeypatch):
     monkeypatch.setattr("time.sleep", lambda *_: None)
     responses.add(
