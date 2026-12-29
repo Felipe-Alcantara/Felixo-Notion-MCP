@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import responses
 
-from felixo_notion_mcp.services import downloads
+from felixo_notion_mcp.integrations import downloads
 
 
 @responses.activate

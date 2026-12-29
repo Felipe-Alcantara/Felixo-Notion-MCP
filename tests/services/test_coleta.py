@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-from felixo_notion_mcp.services import coleta, downloads
+from felixo_notion_mcp.integrations import downloads
+from felixo_notion_mcp.services import coleta
 
 
 def baixador(paginas):

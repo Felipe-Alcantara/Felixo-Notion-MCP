@@ -28,8 +28,8 @@ from felixo_notion_mcp import NotionClient
 from felixo_notion_mcp.core.constants import MAX_ITENS_ARRAY
 from felixo_notion_mcp.core.exceptions import NotionSyncError
 from felixo_notion_mcp.core.utils import chave_de_id
+from felixo_notion_mcp.domain.readers import completar_relacoes
 from felixo_notion_mcp.domain.schema import descrever_database
-from felixo_notion_mcp.integrations.notion_client import completar_relacoes
 
 
 def _cliente_padrao() -> NotionClient:

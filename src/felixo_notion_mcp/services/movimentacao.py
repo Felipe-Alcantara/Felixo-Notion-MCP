@@ -28,8 +28,8 @@ from typing import Any, Literal
 
 from felixo_notion_mcp import NotionClient
 from felixo_notion_mcp.core.exceptions import NotionSyncError
-from felixo_notion_mcp.domain.readers import ler_propriedade
-from felixo_notion_mcp.integrations.notion_client import TIPOS_PAI_DE_MOVIMENTO, completar_relacoes
+from felixo_notion_mcp.domain.readers import completar_relacoes, ler_propriedade
+from felixo_notion_mcp.integrations.notion_client import TIPOS_PAI_DE_MOVIMENTO
 
 #: Tipos calculados pelo Notion: no destino passam a valer as regras de lá.
 TIPOS_CALCULADOS = frozenset(

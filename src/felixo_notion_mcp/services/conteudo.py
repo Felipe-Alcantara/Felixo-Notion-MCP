@@ -47,7 +47,7 @@ from felixo_notion_mcp.domain.content import (
     trocar_trecho_rich_text,
     validar_blocos,
 )
-from felixo_notion_mcp.integrations.notion_client import completar_relacoes
+from felixo_notion_mcp.domain.readers import completar_relacoes
 
 #: Prefixos de Markdown (``5. ``, ``- ``, ``> ``) que, num bloco de **outro** tipo, são o começo
 #: do texto: o tipo de um bloco não muda de qualquer forma, e um título como "5. Desligar..." é

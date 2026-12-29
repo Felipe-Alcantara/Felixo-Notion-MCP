@@ -12,11 +12,14 @@ padrões batem com um database de tarefas típico do Notion.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from felixo_notion_mcp.domain import properties as p
+from felixo_notion_mcp.domain.readers import completar_relacoes
 from felixo_notion_mcp.domain.schema import descrever_database
-from felixo_notion_mcp.integrations.notion_client import NotionClient, completar_relacoes
+
+if TYPE_CHECKING:
+    from felixo_notion_mcp.integrations.notion_client import NotionClient
 
 
 @dataclass

@@ -15,7 +15,6 @@ ajuste manual no Word depois de exportar.
 from __future__ import annotations
 
 import re
-import urllib.request
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from io import BytesIO
@@ -24,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 from felixo_notion_mcp.domain import readers
 from felixo_notion_mcp.domain.content import blocos_para_markdown
+from felixo_notion_mcp.integrations.downloads import ler_bytes
 
 if TYPE_CHECKING:  # pragma: no cover - só para as anotações
     from docx.shared import RGBColor
@@ -717,9 +717,7 @@ def _adicionar_imagem(documento: Any, alt: str, url: str) -> None:
     """
 
     try:
-        with urllib.request.urlopen(url, timeout=20) as resposta:
-            dados = resposta.read()
-        imagem = documento.add_picture(BytesIO(dados))
+        imagem = documento.add_picture(BytesIO(ler_bytes(url, timeout=20)))
         maximo = Cm(_LARGURA_UTIL_CM)
         if imagem.width > maximo:
             imagem.height = Emu(int(imagem.height * (maximo / imagem.width)))
