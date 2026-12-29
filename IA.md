@@ -1219,3 +1219,24 @@ coluna for reconhecida.
 
 **Limitações.** (a) Provado com cliente falso que recusa como a API, não no Notion real. (b) `duracao` e `areas` seguem só pelos
 nomes padrão. (c) Num database com coluna de status **e** checkbox de concluída, só o status é gravado.
+
+## [2026-12-29] Etapa 2, parte 7: funções do blog e um conversor de Markdown só
+
+**Contexto.** O Felixo Editor importava artigos do Notion e gravava de volta a URL e o status, com um conversor próprio. A spec
+(3.3) traz as duas funções para cá e pede um conversor único.
+
+**Decisão.**
+
+- **Um conversor, com `artigo=True`** para o Markdown que vai ser publicado: listas sem linha em branco, numeração real, callout
+  com emoji, texto alternativo em toda imagem e comentário HTML no bloco sem equivalente. O padrão não mudou, porque é a saída de
+  `conteudo` na CLI e de `notion.read_page_content` no MCP.
+- **Os casos do editor viraram testes** (`tests/domain/test_content_artigo.py`). Duas saídas diferem de propósito: itálico com
+  `*`, e tabela convertida em vez de comentário. O conteúdo aninhado, que lá sumia, aqui aparece.
+- **`services/publicacao.py`** tem `importar_artigo` (baixa as imagens ou avisa que as URLs expiram) e `registrar_publicacao`.
+- **`registrar_publicacao` erra menos que o original.** Ele casava qualquer "public" na opção e gravaria "A publicar" ou "Não
+  publicado"; agora a opção tem de começar por "publicado". E um link que já existe só é trocado na coluna da publicação.
+- **Sem comando nem ferramenta por enquanto.** O nome no MCP depende da troca dos nomes `notion.*`, e o teste de paridade recusa
+  comando da CLI sem ferramenta. As funções só são chamadas por Python até lá.
+
+**Limitações.** (a) Provado com cliente falso, não no Notion real nem no editor. (b) O `felixo-blog` segue com o código dele: a
+troca é da etapa 4. (c) O Markdown de artigo é para publicar; regravá-lo no Notion perderia o callout.
