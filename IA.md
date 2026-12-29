@@ -2476,3 +2476,26 @@ provocada (falta o arquivo a instalar), não um bloqueio real do Windows. (c) O 
 mais no GitHub, e o job dele aparece como cancelado. (d) O job do `macos-15` reprovou nas duas tentativas porque a
 consulta ao GitHub falhou, na segunda também com a `v0.4.1` publicada; a causa provável é a cota da API por IP, como em
 21/10. Na primeira, o ciclo com o binário parado passou inteiro.
+
+## [2026-12-28] `clonar-database --com-linhas` preserva as ligações entre as linhas (fecha a pendência de 2026-10-26)
+
+**Contexto.** Numa relação do database consigo mesmo, a cópia levava os IDs da origem para uma coluna que aponta para o
+clone, e a API os descartava em silêncio: `A` ligada a `B` virava `A -> []` (medido em 26/10).
+
+**Decisão.**
+
+- Duas passadas: criar todas as linhas, trocar cada ID da origem pelo da cópia e só então gravar as ligações. Assim a
+  ordem das linhas não importa.
+- Uma coluna dupla da origem consigo mesma continua dupla no clone. Antes virava duas colunas simples e independentes;
+  como uma simples pode espelhar em si mesma (medido em 17/08), "Bloqueia" ganharia ligações ao contrário. O Notion cria
+  o espelho com nome genérico, e a clonagem o renomeia. Só um lado é gravado: o de listas mais curtas, para que uma
+  linha com mais de 100 ligações entre pelo outro lado.
+- As linhas são lidas antes de criar o clone. Mais de 100 ligações numa coluna simples é recusa sem nada criado.
+- Falha depois de o clone existir: ele vai para a lixeira e o erro (`criacao_incompleta`) diz isso, então repetir não
+  deixa dois. Se nem isso funcionar, o erro traz o ID e o comando para apagar. Descartado continuar o clone pela metade:
+  sem um lugar para guardar o par origem/cópia de cada linha, casar por título erraria com títulos repetidos.
+
+**Limitações.** (a) **Não medido na API real**: os testes usam um Notion falso com os comportamentos já medidos
+(descarte silencioso, espelho com nome genérico). (b) Interromper com Ctrl+C, ou perder a resposta da própria criação do
+database, ainda deixa o que já foi criado. (c) Ligação para página que não foi copiada, como uma linha na lixeira, fica
+de fora. (d) Uma coluna dupla com outro database continua virando simples no clone, para não criar coluna no outro.
