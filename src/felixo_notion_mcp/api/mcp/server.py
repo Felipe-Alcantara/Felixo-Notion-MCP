@@ -1261,6 +1261,9 @@ def import_articles(
 ) -> dict[str, Any]:
     """Grava rascunhos (``<chave>.json``/``.md``) numa biblioteca sem duplicar nem apagar.
 
+    ``<chave>.sinopse.md``, opcional, abre o corpo da linha nova; ``sem_sinopse`` lista as que
+    ficaram sem.
+
     Ferramenta de escrita — requer confirmação. ``dry_run`` (padrão) só mostra o plano.
     """
 

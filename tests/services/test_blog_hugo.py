@@ -10,6 +10,7 @@ import pytest
 pytest.importorskip("yaml")  # o script declara pyyaml no cabeçalho PEP 723
 
 from felixo_notion_mcp.services import blog_hugo as blog  # noqa: E402
+from felixo_notion_mcp.services.biblioteca import carregar_rascunhos  # noqa: E402
 
 MAPA = {
     "regras": [
@@ -113,3 +114,21 @@ def test_posts_do_mesmo_dia_com_o_mesmo_titulo_ganham_arquivos_distintos(tmp_pat
         "2013-05-26 Visão do Passado (2).pdf",
         "2013-05-26 Outro.pdf",
     }
+
+
+def test_gerar_o_rascunho_de_novo_mantem_a_sinopse_que_esta_ao_lado(tmp_path: Path):
+    post = tmp_path / "blog" / "content" / "2024" / "01" / "02" / "um-post" / "index.md"
+    post.parent.mkdir(parents=True)
+    post.write_text("---\ntitle: Um post\ndate: 2024-01-02\n---\nTexto.\n", encoding="utf-8")
+    opcoes = blog.OpcoesLote(
+        repo=tmp_path / "blog", base_url="https://blog.dev", mapa=MAPA, licenca="",
+        pdfs=tmp_path / "pdfs", rascunhos=tmp_path / "rascunhos", so_rascunhos=True,
+    )
+    assert blog.gerar_lote(opcoes)["falhas"] == []
+    sinopse = opcoes.rascunhos / "2024-01-02-um-post.sinopse.md"
+    sinopse.write_text("## Sinopse\n\nTexto.\n", encoding="utf-8")
+
+    assert blog.gerar_lote(opcoes)["falhas"] == []
+
+    [artigo] = carregar_rascunhos(opcoes.rascunhos)
+    assert artigo.sinopse == "## Sinopse\n\nTexto."

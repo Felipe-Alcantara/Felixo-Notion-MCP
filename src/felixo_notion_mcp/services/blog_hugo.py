@@ -15,7 +15,8 @@ Para cada post no idioma padrão (``content/**/index.md``, sem ``draft: true``):
    HTML de dentro) e gera o PDF com ``integrations.pdf.gerar_pdf`` — em paralelo,
    pulando o PDF que já existe, então dá para interromper e retomar;
 4. escreve ``<chave>.json`` (título, propriedades, anexos e aparência) e ``<chave>.md``
-   (corpo da página no Notion), no formato de ``services.biblioteca``.
+   (corpo da página no Notion), no formato de ``services.biblioteca``. Gerar de novo não
+   toca no ``<chave>.sinopse.md`` que alguém tenha posto ao lado.
 
 A capa é a primeira imagem do post; sem imagem, a miniatura do primeiro vídeo do
 YouTube; sem nenhum dos dois, a capa reserva da regra. Nada aqui fala com o Notion.

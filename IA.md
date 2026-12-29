@@ -1126,3 +1126,23 @@ código. Ler e reler linhas de 5 a 40 mil sinais seguidos continua abaixo de 1 s
 **Limitações.** (a) Não foi conferido na API real, só com os blocos em memória. (b) Continuam sem ida e volta: crase **dentro**
 de código inline, `](` dentro do código de um link, entidade na URL de um link, `|` numa célula de tabela. (c) Um parágrafo com
 quebra de linha volta com o mesmo texto, mas em um parágrafo por linha, como já era.
+
+## [2026-12-29] `importar-artigos` aceita a sinopse da linha nova e diz quais ficaram sem
+
+**Contexto.** Fecha o que faltava da task aberta com a entrada de 15/12 sobre sinopses: o pipeline virou comando, mas a linha
+criada pela importação continuava nascendo sem `## Sinopse`, sem aviso.
+
+**Decisão.**
+
+- A sinopse vem num arquivo à parte, `<chave>.sinopse.md`, e não dentro do `<chave>.md`, porque o `blog-para-biblioteca`
+  reescreve o `.md` a cada rodada. O rascunho com sinopse fora do formato A é recusado antes de gravar, como os outros
+  problemas do lote.
+- O resultado ganhou `sem_sinopse`, também no `--dry-run`: dá para redigir antes de importar. A falta não impede a importação.
+- Página que já tem corpo continua intocada; para ela existe o `sinopses-gravar`.
+- Nenhum comando chama modelo, como em 15/12: a redação segue sendo de quem opera.
+- O portão reprovava autor que é comitê (`ISO/IEC JTC1/SC22/WG14 ... working group`), porque procurava "group" como sobrenome.
+  Agora basta uma das siglas, com maiúsculas e palavra inteira.
+
+**Limitações.** (a) Não foi rodado contra o Notion real, só com o database em memória. (b) O rascunho do `blog-para-biblioteca`
+não traz `Data de lançamento`, então o portão não confere o ano nele. (c) O dossiê (`sinopses-pendentes`) só existe para linha
+já criada; antes da importação, a fonte do redator é o rascunho e o PDF.

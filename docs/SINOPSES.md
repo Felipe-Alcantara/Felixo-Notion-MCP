@@ -59,6 +59,27 @@ notion-tasks sinopses-gravar ./sinopses/A --log ./sinopses/gravados_A.json
 notion-tasks sinopses-gravar ./sinopses/B --complemento --log ./sinopses/gravados_B.json
 ```
 
+### Linha nova: a sinopse entra já na importação
+
+O `importar-artigos` aceita a sinopse num arquivo ao lado do rascunho, `<chave>.sinopse.md`, no
+formato A. Ela passa pelo mesmo portão do `sinopses-validar` antes de qualquer gravação e abre o
+corpo da linha nova.
+
+```bash
+# 1. O dry-run lista em sem_sinopse as linhas que nasceriam sem ela.
+notion-tasks importar-artigos ./rascunhos --database <database> --dry-run
+# 2. Redigir ./rascunhos/<chave>.sinopse.md para cada uma, pelo briefing abaixo.
+# 3. Importar.
+notion-tasks importar-artigos ./rascunhos --database <database>
+```
+
+O `blog-para-biblioteca` reescreve o `<chave>.md` a cada rodada, mas não toca no
+`<chave>.sinopse.md`. Rascunho sem sinopse é importado do mesmo jeito, e a linha continua em
+`sem_sinopse`: o fluxo de cima a pega depois. Página que já tem corpo não recebe a sinopse do
+rascunho; para ela, use o `sinopses-gravar`.
+
+### Colunas e lotes
+
 As colunas que o fluxo lê têm padrão do Books e se trocam por opção: `--coluna-url`
 (`URL da fonte`), `--coluna-data` (`Data de lançamento`) e `--coluna-autor` (`Author`). A data e o
 autor da linha entram no dossiê e conferem o texto no portão: o ano e o sobrenome do autor
@@ -114,7 +135,8 @@ trata, de quando é e quem é o autor**.
 - Sem `<` nem `>` (o Notion trata como marcação), sem cerca de código, sem links e sem títulos
   além de `## Sinopse` (no formato B, nenhum título).
 - As linhas `Quando` e `Autor` são obrigatórias; o ano da obra e o sobrenome do autor precisam
-  aparecer no texto.
+  aparecer no texto. Autor que é comitê (`ISO/IEC JTC1/SC22/WG14 ...`) não tem sobrenome: basta
+  uma das siglas.
 - Datas por extenso ("2 de setembro de 2026"). Se a coluna de data e o texto divergirem, escreva só
   o que se sustenta (o ano, ou o mês) e diga a divergência em vez de escolher um dia.
 

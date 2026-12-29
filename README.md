@@ -169,7 +169,7 @@ Os comandos recentes transformam fontes web e blogs em material organizado para 
 - `artigo-pdf` gera PDF a partir de Markdown com autoria, URL de origem e aviso de licença opcional.
 - `gerar-capa` cria uma capa PNG; `ajustar-imagem` reduz dimensões e tamanho de imagens.
 - `blog-para-biblioteca` processa posts Hugo em lote, gerando PDFs e rascunhos com organização por tags; paralelismo, largura/qualidade das imagens e limite de upload são configuráveis.
-- `importar-artigos` faz upsert idempotente dos rascunhos em um database do Notion, anexa os PDFs e aplica ícone/capa; aceita execução paralela e `--dry-run` para mostrar o plano sem gravar.
+- `importar-artigos` faz upsert idempotente dos rascunhos em um database do Notion, anexa os PDFs e aplica ícone/capa; um `<chave>.sinopse.md` ao lado do rascunho abre o corpo da linha nova, e o resultado lista em `sem_sinopse` as que ficaram sem; aceita execução paralela e `--dry-run` para mostrar o plano sem gravar.
 - `sinopses-pendentes`, `sinopses-validar` e `sinopses-gravar` escrevem a seção `## Sinopse` no corpo de cada linha da biblioteca sem apagar nada: separam as linhas que precisam de sinopse e montam os dossiês dos redatores, conferem os arquivos escritos e os gravam de forma idempotente e retomável. O fluxo e o briefing de quem redige estão em [`docs/SINOPSES.md`](docs/SINOPSES.md).
 - `aparencia` aplica ou atualiza ícone e capa de páginas/linhas; `anexar-arquivo` acrescenta arquivo local preservando os anexos existentes.
 - `garantir-coluna` adiciona uma coluna ao schema sem recriar a database, prepara as opções de `select`/`multi_select` e pode criar relações com outra database.

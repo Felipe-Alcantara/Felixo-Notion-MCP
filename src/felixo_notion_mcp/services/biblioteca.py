@@ -9,6 +9,10 @@ aparência (``{"icone", "capa"}``). A ``URL da fonte`` identifica o artigo:
   faltam; o corpo é escrito só se a página estiver sem corpo;
 - anexos sobem só com a coluna vazia; ícone e capa que a página já tem são mantidos.
 
+A sinopse é opcional e vem num arquivo à parte, ``<chave>.sinopse.md`` (formato A de
+``docs/SINOPSES.md``): passa pelo mesmo portão de ``sinopses-validar`` e abre o corpo que
+for escrito. O resultado lista em ``sem_sinopse`` as páginas que ficaram sem ela.
+
 Antes de gravar, :func:`validar` confere tudo contra o schema real (coluna existe e
 aceita escrita, opção de select existe ou foi liberada, URL única no lote). Rodar de
 novo não repete nada. Não há HTTP aqui além do :class:`NotionClient` injetado.
@@ -17,6 +21,7 @@ novo não repete nada. Não há HTTP aqui além do :class:`NotionClient` injetad
 from __future__ import annotations
 
 import json
+import re
 import threading
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
@@ -25,10 +30,13 @@ from pathlib import Path
 from typing import Any
 
 from felixo_notion_mcp.domain import schema as dominio_schema
+from felixo_notion_mcp.domain import sinopse as dominio_sinopse
 from felixo_notion_mcp.integrations.notion_client import NotionClient
 from felixo_notion_mcp.services import anexos, aparencia, conteudo, propriedades
+from felixo_notion_mcp.services.sinopses import COLUNA_AUTOR, COLUNA_DATA
 
 COLUNA_CHAVE = "URL da fonte"
+_SECAO_SINOPSE = re.compile(rf"^## {dominio_sinopse.TITULO}\s*$", re.MULTILINE)
 
 
 @dataclass
@@ -39,10 +47,17 @@ class Artigo:
     corpo: str
     anexos: dict[str, str] = field(default_factory=dict)
     aparencia: dict[str, str] = field(default_factory=dict)
+    sinopse: str = ""
 
     @property
     def url(self) -> str:
         return str(self.propriedades.get(COLUNA_CHAVE, "")).strip()
+
+    @property
+    def corpo_da_pagina(self) -> str:
+        """O que vai para a página: a sinopse, quando há, e depois o corpo."""
+
+        return f"{self.sinopse}\n\n{self.corpo}" if self.sinopse else self.corpo
 
 
 # ---------------------------------------------------------------------------
@@ -57,7 +72,10 @@ def vazio(valor: Any) -> bool:
 
 
 def carregar_rascunhos(pasta: Path) -> list[Artigo]:
-    """Lê os pares ``<chave>.json`` + ``<chave>.md`` da pasta, em ordem de nome."""
+    """Lê os pares ``<chave>.json`` + ``<chave>.md`` da pasta, em ordem de nome.
+
+    ``<chave>.sinopse.md`` é opcional.
+    """
 
     artigos: list[Artigo] = []
     for arquivo in sorted(Path(pasta).glob("*.json")):
@@ -65,6 +83,7 @@ def carregar_rascunhos(pasta: Path) -> list[Artigo]:
         corpo_arquivo = arquivo.with_suffix(".md")
         if not corpo_arquivo.is_file():
             raise ValueError(f"{arquivo.name}: falta o corpo {corpo_arquivo.name}")
+        sinopse = arquivo.with_suffix(".sinopse.md")
         titulo = str(dados.get("titulo", "")).strip()
         props = dados.get("propriedades")
         if not titulo or not isinstance(props, dict):
@@ -77,6 +96,7 @@ def carregar_rascunhos(pasta: Path) -> list[Artigo]:
                 corpo=corpo_arquivo.read_text(encoding="utf-8").strip(),
                 anexos=dict(dados.get("anexos") or {}),
                 aparencia={k: v for k, v in (dados.get("aparencia") or {}).items() if v},
+                sinopse=sinopse.read_text(encoding="utf-8").strip() if sinopse.is_file() else "",
             )
         )
     if not artigos:
@@ -130,6 +150,17 @@ def validar(
             vistas[artigo.url] = artigo.chave
         if not artigo.corpo:
             problemas.append(f"{artigo.chave}: corpo vazio")
+        if artigo.sinopse:
+            if _SECAO_SINOPSE.search(artigo.corpo):
+                problemas.append(f"{artigo.chave}: o corpo já tem '## {dominio_sinopse.TITULO}'")
+            problemas.extend(
+                f"{artigo.chave}: sinopse: {problema}"
+                for problema in dominio_sinopse.problemas_da_sinopse(
+                    artigo.sinopse,
+                    ano=str(artigo.propriedades.get(COLUNA_DATA) or "")[:4] or None,
+                    autor=como_texto(artigo.propriedades.get(COLUNA_AUTOR) or "") or None,
+                )
+            )
         problemas.extend(
             f"{artigo.chave}: {problema}"
             for problema in dominio_schema.problemas_de_valores(
@@ -212,7 +243,9 @@ def _criar(artigo: Artigo, database: str, colunas: Mapping[str, Mapping[str, Any
         )
     pagina = cliente.criar_pagina(database, payload)
     page_id = str(pagina["id"])
-    conteudo.escrever_conteudo(page_id, artigo.corpo, mesmo_com_database=True, cliente=cliente)
+    conteudo.escrever_conteudo(
+        page_id, artigo.corpo_da_pagina, mesmo_com_database=True, cliente=cliente
+    )
     return page_id
 
 
@@ -248,7 +281,7 @@ def _processar(artigo: Artigo, existente: Mapping[str, Any] | None, *, database:
             )
         if escrever:
             conteudo.escrever_conteudo(
-                page_id, artigo.corpo, mesmo_com_database=True, cliente=cliente
+                page_id, artigo.corpo_da_pagina, mesmo_com_database=True, cliente=cliente
             )
     for coluna, caminho in pendentes.items():
         anexos.anexar_arquivo(page_id, caminho, propriedade=coluna, cliente=cliente)
@@ -305,4 +338,17 @@ def importar_artigos(
     contagem: dict[str, int] = {}
     for item in itens:
         contagem[item["acao"]] = contagem.get(item["acao"], 0) + 1
-    return {"database": database, "dry_run": dry_run, "contagem": contagem, "itens": itens}
+    com_corpo_novo = {
+        item["chave"] for item in itens if item["acao"] == "criar" or item.get("corpo") == "escrito"
+    }
+    return {
+        "database": database,
+        "dry_run": dry_run,
+        "contagem": contagem,
+        "sem_sinopse": [
+            artigo.chave
+            for artigo in artigos
+            if artigo.chave in com_corpo_novo and not _SECAO_SINOPSE.search(artigo.corpo_da_pagina)
+        ],
+        "itens": itens,
+    }
