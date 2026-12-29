@@ -24,36 +24,43 @@ from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from felixo_notion_mcp import NotionClient, NotionConfigurationError, TaskList
 from felixo_notion_mcp.api.mcp.server import (
     _criar_tasklist,
+    _ferramenta,
     _resolver_transporte,
-    _tarefa_dict,
-    append_content,
-    clone_database,
-    conclude_task,
-    create_database,
-    create_task,
-    delete_block,
-    edit_block,
-    import_spreadsheet,
-    list_database_rows,
-    list_tasks,
     main,
     mcp,
-    move_database,
-    move_page,
-    move_status,
-    read_page_content,
-    replace_text,
-    search,
-    translate_markdown,
-    update_github_inventory,
-    update_project_page,
-    upload_file,
 )
+from felixo_notion_mcp.api.operations import OPERACOES
+from felixo_notion_mcp.api.operations.tarefas import tarefa_dict as _tarefa_dict
 from felixo_notion_mcp.core.constants import NOTION_BASE_URL
 from felixo_notion_mcp.core.exceptions import ClonagemIncompletaError
 
 TOKEN = "ntn_test_token"
 DB = "db_mcp_test"
+
+# As funções que o servidor registra no SDK, pelo nome da ferramenta sem o prefixo.
+_FERRAMENTAS = {op.mcp.removeprefix("notion."): _ferramenta(op) for op in OPERACOES}
+append_content = _FERRAMENTAS["append_content"]
+carry_over_daily_log = _FERRAMENTAS["carry_over_daily_log"]
+clone_database = _FERRAMENTAS["clone_database"]
+conclude_task = _FERRAMENTAS["conclude_task"]
+create_database = _FERRAMENTAS["create_database"]
+create_task = _FERRAMENTAS["create_task"]
+delete_block = _FERRAMENTAS["delete_block"]
+edit_block = _FERRAMENTAS["edit_block"]
+import_spreadsheet = _FERRAMENTAS["import_spreadsheet"]
+import_tasks = _FERRAMENTAS["import_tasks"]
+list_database_rows = _FERRAMENTAS["list_database_rows"]
+list_tasks = _FERRAMENTAS["list_tasks"]
+move_database = _FERRAMENTAS["move_database"]
+move_page = _FERRAMENTAS["move_page"]
+move_status = _FERRAMENTAS["move_status"]
+read_page_content = _FERRAMENTAS["read_page_content"]
+replace_text = _FERRAMENTAS["replace_text"]
+search = _FERRAMENTAS["search"]
+translate_markdown = _FERRAMENTAS["translate_markdown"]
+update_github_inventory = _FERRAMENTAS["update_github_inventory"]
+update_project_page = _FERRAMENTAS["update_project_page"]
+upload_file = _FERRAMENTAS["upload_file"]
 
 
 def _tasklist() -> TaskList:
@@ -1167,8 +1174,6 @@ class TestRegistroDiario:
     def test_repassa_dia_origem_colunas_fecho_e_dry_run_ao_servico(self):
         from datetime import date
 
-        from felixo_notion_mcp.api.mcp.server import carry_over_daily_log
-
         cliente = object()
         with (
             mock.patch(
@@ -1201,8 +1206,6 @@ class TestRegistroDiario:
         )
 
     def test_sem_dia_anterior_vira_erro_de_entrada_com_o_caminho(self):
-        from felixo_notion_mcp.api.mcp.server import carry_over_daily_log
-
         with (
             mock.patch(
                 "felixo_notion_mcp.api.mcp.server._criar_notion_client", return_value=object()
@@ -1229,8 +1232,6 @@ class TestImportarTarefas:
     def test_repassa_pasta_database_e_opcoes(self, tmp_path):
         from pathlib import Path
 
-        from felixo_notion_mcp.api.mcp.server import import_tasks
-
         cliente = object()
         with (
             mock.patch(
@@ -1256,8 +1257,6 @@ class TestImportarTarefas:
         )
 
     def test_lote_invalido_vira_erro_de_entrada(self, tmp_path):
-        from felixo_notion_mcp.api.mcp.server import import_tasks
-
         with (
             mock.patch(
                 "felixo_notion_mcp.api.mcp.server._criar_notion_client", return_value=object()
