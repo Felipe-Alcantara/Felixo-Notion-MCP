@@ -35,23 +35,33 @@ Não precisa de checkout nem de módulos locais. O CLI já tem tudo pronto. Ver 
 > **Máquina de agentes enquanto o pacote único não é publicado (etapa 4): clone fixo do `main`, num venv próprio.**
 > O `notion-tasks` do PATH não deve apontar para o checkout onde se edita (uma edição pela metade quebra a ferramenta
 > de todos os agentes) nem para um clone parado (medido em 2026-10-26: o do PATH estava 8 commits atrás e importava o
-> legado). O clone só do PATH muda quando alguém roda o `pull`, e por isso fica fora de disco cheio: em 28/09/2026 um
-> `git pull` interrompido pelo E: lotado deixou 7 arquivos zerados e derrubou a CLI por cerca de 5 min. Instale uma vez,
-> em PowerShell, com `<clone>` e `<venv>` em pastas fora do checkout de trabalho:
+> legado). O script faz tudo: clone, venv, comandos no PATH e `doctor`. Precisa de Git e Python 3.11+, e não pede
+> administrador.
 >
 > ```powershell
-> git clone https://github.com/Felipe-Alcantara/Felixo-Notion-MCP.git <clone>
-> python -m venv <venv>
-> <venv>\Scripts\python -m pip install -e "<clone>[app,planilha]"
+> # Windows (PowerShell)
+> irm https://raw.githubusercontent.com/Felipe-Alcantara/Felixo-Notion-MCP/main/scripts/instalar_notion_tasks.py -OutFile instalar_notion_tasks.py
+> python instalar_notion_tasks.py
 > ```
 >
-> Depois copie `notion-tasks.exe`, `notion-automacoes.exe` e `felixo-notion-mcp.exe` de `<venv>\Scripts` para uma pasta
-> do PATH. Antes, desinstale do pip os registros antigos que também são donos desses executáveis (`notion-automacoes`,
-> `notion-tasks-cli`, `notion-starter`); senão eles apagam ou sombreiam a cópia. O venv é de propósito: o monólito exige
-> `mcp>=2.3,<3`, e instalar no Python do usuário trocaria o `mcp` de outras ferramentas (medido: 1.28.1 → 2.3.0).
-> Para receber correções basta `git -C <clone> pull --ff-only` (a instalação é editável, não precisa reinstalar). Conferir:
-> `felixo-notion-mcp doctor` (a linha do pacote termina em `checkout editável` e aponta para `<clone>`; a linha `Clone`
-> diz quantos commits ele está atrás do `origin/main`).
+> ```bash
+> # Linux e macOS
+> curl -fsSLO https://raw.githubusercontent.com/Felipe-Alcantara/Felixo-Notion-MCP/main/scripts/instalar_notion_tasks.py
+> python3 instalar_notion_tasks.py
+> ```
+>
+> - **Atualizar:** rode de novo, ou só `git -C <clone> pull --ff-only` se as dependências não mudaram.
+> - **Onde fica:** `clone-do-path` e `venv-do-path` em `%LOCALAPPDATA%\felixo-notion-mcp` (Windows) ou
+>   `~/.local/share/felixo-notion-mcp`; `--pasta` troca. Fuja de disco cheio: em 28/09/2026 um `git pull` interrompido
+>   pelo E: lotado deixou 7 arquivos zerados e derrubou a CLI por cerca de 5 min.
+> - **Comandos:** `%LOCALAPPDATA%\Microsoft\WindowsApps`, que já vem no PATH do Windows, ou `~/.local/bin`.
+> - **O que ele não toca:** clone com mudanças ou fora da `main`, comando de outra instalação e o PATH. Nesses casos ele
+>   para, ou avisa, e diz o que fazer; instalação antiga (`notion-automacoes`, `notion-tasks-cli`, `notion-starter`) é
+>   você quem desinstala.
+> - **Por que um venv:** o monólito exige `mcp>=2.3,<3`, e instalar no Python do usuário trocaria o `mcp` de outras
+>   ferramentas (medido: 1.28.1 → 2.3.0).
+> - **Conferir:** `felixo-notion-mcp doctor` (a linha do pacote termina em `checkout editável` e aponta para `<clone>`; a
+>   linha `Clone` diz quantos commits ele está atrás do `origin/main`).
 
 **Regras de operação no Notion (valem para CLI e MCP):**
 
@@ -273,6 +283,7 @@ Localize o alvo (os caminhos de `src/` são o arquivo a editar):
 | Servidor MCP (ferramentas `notion.*`) | `src/felixo_notion_mcp/api/mcp/server.py` |
 | Interface web (kanban, filtros, exploração) | `front/src/` (o build vai para `src/felixo_notion_mcp/api/http/static/frontend/`, ignorado pelo git) |
 | Menu de entrada (Iniciar, Instalar/Setup, Configurar, Status) | `start_app.py` (a porta, na raiz) e `src/felixo_notion_mcp/api/launcher.py` (a implementação) |
+| Instalar ou atualizar o `notion-tasks` do PATH (clone e venv só dele) | `scripts/instalar_notion_tasks.py` (só biblioteca padrão: roda baixado sozinho) |
 | Build do binário nativo, smoke do binário, conferência do wheel | `scripts/empacotamento/` |
 | Validar os binários de uma Release em máquina limpa, sem Python (scripts `validar_binario_limpo.sh`/`.ps1` e o workflow manual que os roda em contêineres e nos runners macOS) | `scripts/empacotamento/` e `.github/workflows/validar-binarios.yml` |
 | Validar o **auto-update e o rollback** dos binários numa máquina real: ciclo de update com as Releases publicadas, `.previous`, rollback pela Release anterior, relançamento do comando original e o caminho "arquivo em uso" do Windows (`python -m scripts.empacotamento.validar_atualizacao_nativa`; o workflow manual roda em Linux, macOS Intel/ARM e Windows, com as Releases publicadas e com um build deste checkout) | `scripts/empacotamento/validar_atualizacao_nativa.py` e `.github/workflows/validar-atualizacao-nativa.yml` |

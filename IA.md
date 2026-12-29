@@ -2548,3 +2548,24 @@ sem git no PATH, só avisa.
 
 **Limitações.** (a) `--perfil` continua sem efeito no `doctor`. (b) O Status do menu não mostra o atraso. (c) A comparação é
 sempre com a `main`: quem trabalha numa branch também vê o aviso quando a `main` avança.
+
+## [2026-12-28] A troca do `notion-tasks` do PATH vira um script que se pode repetir
+
+**Contexto.** A instalação de 2026-10-26 (clone fixo, venv próprio, comandos copiados) foi feita à mão numa máquina. Repetir nas
+outras pedia seguir a receita do `AGENTS.md` passo a passo.
+
+**Decisão.** `scripts/instalar_notion_tasks.py`, um arquivo só com a biblioteca padrão, igual nos três sistemas.
+
+- **O que é da pessoa não muda.** Clone sujo ou fora da `main`, comando de outra origem: o script para. Desinstalar o legado
+  continua manual. O comando é reconhecido como nosso pelo caminho do venv, que o pip grava dentro do executável.
+- **O PATH não é editado.** No Windows os comandos vão para `%LOCALAPPDATA%\Microsoft\WindowsApps`, que já está no PATH da conta.
+  Gravar no registro foi descartado: um erro ali estragaria o PATH da pessoa. Nos outros sistemas, `~/.local/bin`.
+- **Cópia, e não atalho.** Um `.cmd` estragaria argumentos com `%` e `&`, e link simbólico no Windows pede permissão.
+- **Dois casos do Windows param antes de começar:** Python da Microsoft Store (grava em área isolada) e caminho com acento em
+  Python anterior ao 3.13 (o `.pth` do pacote editável não é lido; entrada de 2026-10-21).
+
+**Validação.** A CI roda o script de verdade, duas vezes seguidas, em Ubuntu, Windows e macOS; as recusas têm teste sem rede.
+
+**Limitações.** (a) A instalação de 2026-10-26 usa outro venv: o script a trata como alheia, e os três executáveis copiados à
+mão precisam sair antes. (b) Nenhuma máquina da equipe foi trocada ainda. (c) Os dois casos do Windows foram testados só por
+simulação.

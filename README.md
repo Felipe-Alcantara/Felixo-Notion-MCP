@@ -194,7 +194,7 @@ notion-automacoes doctor
 
 > **Em transição.** Os pacotes publicados no PyPI hoje são `notion-automacoes` (CLI), `notion-starter` e `notion-workspace-app`. O pacote `felixo-notion-mcp` é construído a partir deste repositório e será publicado na etapa 4. Os comandos `notion-tasks` são os mesmos nos dois. Os detalhes estão em [`docs/DISTRIBUICAO.md`](docs/DISTRIBUICAO.md).
 
-> **Funcionalidades recentes:** a coleta e curadoria de artigos, os comandos de PDF/imagens e a integração completa da biblioteca estão no checkout unificado. Para usá-los antes da etapa 4, instale e execute este checkout em modo editável.
+> **Funcionalidades recentes:** a coleta e curadoria de artigos, os comandos de PDF/imagens e a integração completa da biblioteca estão no checkout unificado. Para usá-los antes da etapa 4, instale e execute este checkout em modo editável, ou deixe o [`scripts/instalar_notion_tasks.py`](scripts/instalar_notion_tasks.py) pôr o `notion-tasks` no PATH a partir de um clone só dele (Git e Python 3.11+; o [`AGENTS.md`](AGENTS.md) traz o comando).
 
 ### Opção 2: pelo checkout (para mexer no código) 🛠️
 
