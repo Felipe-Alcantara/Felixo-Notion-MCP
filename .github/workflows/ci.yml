@@ -79,6 +79,8 @@ jobs:
           python instalar_notion_tasks.py
           python instalar_notion_tasks.py
           notion-tasks --help > /dev/null
+          # Sem "=", a CLI recusa e repete o que recebeu: a segunda linha tem de estar lá.
+          (notion-tasks --json editar-linha x --append $'linha um\nlinha dois' || true) | grep "linha dois"
   front:
     timeout-minutes: 15
     runs-on: ubuntu-latest
