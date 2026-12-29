@@ -4,8 +4,9 @@
 > pacote Python único, `felixo-notion-mcp` (import `felixo_notion_mcp`, versão
 > `0.6.0.dev0`), organizado em camadas. Este documento mostra quais são as camadas, o que
 > cada uma guarda, em que direção elas dependem umas das outras e de onde veio cada
-> arquivo. A decisão e o histórico estão no [`IA.md`](../IA.md); o desenho completo das
-> quatro etapas, na
+> arquivo. A decisão está na entrada "Etapa 1 do monolito" do
+> [archive do `IA.md`](ia-archive/IA-ARCHIVE-2026-07-a-10.md); o desenho completo das quatro
+> etapas, na
 > [spec do monólito](superpowers/specs/2026-10-07-monolito-felixo-notion-mcp-design.md).
 
 ---
