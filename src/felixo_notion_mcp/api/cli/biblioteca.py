@@ -66,11 +66,23 @@ def registrar(sub: argparse._SubParsersAction) -> None:
     pdf.add_argument("--qualidade-imagens", type=int, default=82)
     pdf.add_argument("--tempo-limite-s", type=int, default=300)
 
-    traduzir = sub.add_parser("traduzir", help="traduz um Markdown pelo OpenRouter, código intacto")
+    traduzir = sub.add_parser(
+        "traduzir", help="traduz um Markdown por IA, com código e metadados intactos"
+    )
     traduzir.add_argument("entrada", type=Path)
     traduzir.add_argument("saida", type=Path)
     traduzir.add_argument("--idioma", default="português do Brasil")
-    traduzir.add_argument("--modelo", help="modelo do OpenRouter (padrão do provedor)")
+    traduzir.add_argument("--modelo", help="modelo do provedor escolhido (sem isto, o padrão dele)")
+    traduzir.add_argument(
+        "--provedor",
+        choices=("openrouter", "codex"),
+        default="openrouter",
+        help="openrouter (padrão) usa a OPENROUTER_API_KEY; codex dispensa a chave, mas GASTA A "
+        "COTA da conta do ChatGPT logada no Codex CLI desta máquina",
+    )
+    traduzir.add_argument(
+        "--titulo", help="título já traduzido; o de origem fica em titulo_original nos metadados"
+    )
 
     capa = sub.add_parser("gerar-capa", help="desenha uma capa 1500x600 original (PNG)")
     capa.add_argument("titulo")
@@ -209,17 +221,25 @@ def executar(args: argparse.Namespace, *, client_factory: Callable[[], NotionCli
         return {"pdf": str(saida), "bytes": saida.stat().st_size}
 
     if comando == "traduzir":
+        from felixo_notion_mcp.integrations.codex_cli import ProvedorCodexCLI
         from felixo_notion_mcp.integrations.openrouter import ProvedorOpenRouter
         from felixo_notion_mcp.services import traducao
 
-        texto = traducao.traduzir_markdown(
+        texto = traducao.traduzir_artigo(
             args.entrada.read_text(encoding="utf-8"),
-            provedor=ProvedorOpenRouter(),
+            provedor=ProvedorCodexCLI() if args.provedor == "codex" else ProvedorOpenRouter(),
+            titulo=args.titulo,
             idioma=args.idioma,
             modelo=args.modelo,
         )
         args.saida.write_text(texto, encoding="utf-8")
-        return {"saida": str(args.saida), "caracteres": len(texto)}
+        resultado = {"saida": str(args.saida), "caracteres": len(texto)}
+        if not args.titulo and texto.startswith("---\n") and "\ntitulo:" in texto:
+            resultado["aviso"] = (
+                "sem --titulo, o título ficou no idioma de origem e o artigo-pdf trata o texto "
+                "como não traduzido"
+            )
+        return resultado
 
     if comando == "gerar-capa":
         from felixo_notion_mcp.integrations import imagens

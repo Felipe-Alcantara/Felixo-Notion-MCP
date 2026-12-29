@@ -2651,3 +2651,27 @@ ficou fora do Markdown era patrocínio, chamada de outro post ou título repetid
 **Limitações.** (a) Célula de tabela vira parágrafo solto. (b) Página montada por JavaScript ou atrás de login não traz o texto.
 (c) Sem data na página, `data` sai vazia e o `artigo-pdf` pede para preencher. (d) Site sem `<article>`, `<main>` nem classe
 conhecida pode trazer sobras do menu.
+
+## [2026-12-28] `traduzir` aceita o Codex CLI como provedor e preserva os metadados do Markdown
+
+**Contexto.** Em 2026-11-16 um artigo precisou de tradução numa máquina sem `OPENROUTER_API_KEY`, e o comando só sabia usar o
+OpenRouter: saiu por um script avulso que ligava o Codex CLI, já logado, ao `traduzir_markdown`. O comando também mandava o bloco
+de metadados para a IA, que podia traduzir as chaves que o `artigo-pdf` lê.
+
+**Decisão.**
+
+- `integrations/codex_cli.py` implementa o `ProvedorIA` com um `codex exec` por trecho. O comando é o que o script avulso
+  mediu (cerca de 30 s por trecho), mais `--disable shell_tool`: o texto vem da web e não deve poder ler arquivos da máquina.
+- `traduzir --provedor codex` é sempre um pedido explícito. Sem chave, o comando **não** troca para o Codex sozinho: isso
+  gastaria a cota da conta do ChatGPT sem a pessoa pedir.
+- `traduzir_artigo` traduz só o corpo, com qualquer provedor. `--titulo` troca o `titulo` e guarda o de origem em
+  `titulo_original`. Sem ele, a saída avisa: o `artigo-pdf` entende título igual ao original como texto não traduzido.
+- No tempo limite (5 min por trecho), morre a árvore de processos: o `codex` do PATH costuma ser um atalho, e matar só ele
+  deixaria o Codex rodando.
+
+**Validação.** Testes com um `codex` de mentira no PATH, com processos de verdade nos três sistemas da CI: prompt em UTF-8, falta
+de login, cota esgotada, resposta vazia e tempo limite. Nenhum teste chama o Codex real.
+
+**Limitações.** (a) O `--disable shell_tool` foi conferido no `codex features list` da versão 0.163.0, não numa tradução real.
+(b) A `descricao` dos metadados fica no idioma de origem. (c) Não há conferência de imagens e links depois da tradução. (d) A
+ferramenta MCP `notion.translate_markdown` segue só com o OpenRouter e sem tratar metadados.

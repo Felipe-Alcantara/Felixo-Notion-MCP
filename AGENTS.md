@@ -201,7 +201,7 @@ A CLI gerencia os perfis locais de workspaces/keys com
 | Importar planilha (.xlsx/.csv) para um database | `notion-tasks importar-planilha <database_id> <arquivo> --chave "Coluna"` (upsert idempotente pela coluna-chave; sem `--chave`, a posição da linha é a chave e reordenar a planilha sobrescreveria outros registros). `--dry-run` mostra o plano e os conflitos; `--tipo "Coluna=numero/data/..."` converte formato BR, inválidos vão para Observações) |
 | **Biblioteca: descobrir os artigos de um site** (feed, sitemap e links da página inicial) | `notion-tasks coletar-artigos <site> [--extrair]` — `services/coleta.py`; para ler um blog direto do GitHub, `coleta.baixar_pasta_do_repositorio` |
 | Biblioteca: um link de artigo vira Markdown limpo (só o miolo, imagens no lugar, metadados do `artigo-pdf`) | `notion-tasks artigo-markdown <url> <saida.md>` — `integrations/html_markdown.py` (regras genéricas, nunca por site) |
-| Biblioteca: traduzir um Markdown preservando código, links e estrutura | `notion-tasks traduzir <entrada.md> <saida.md> [--idioma] [--modelo]` — `services/traducao.py`, via OpenRouter |
+| Biblioteca: traduzir um Markdown preservando código, links, estrutura e metadados | `notion-tasks traduzir <entrada.md> <saida.md> --titulo "<título traduzido>" [--provedor openrouter\|codex] [--idioma] [--modelo]` — `services/traducao.py`. O padrão é o OpenRouter; `codex` dispensa a chave, mas gasta a cota da conta do ChatGPT logada no Codex CLI |
 | Biblioteca: Markdown com metadados vira PDF (Edge/Chrome headless), com aviso de licença opcional e imagens reduzidas | `notion-tasks artigo-pdf <md> <pdf> --url-original <url> --autor <nome> [--licenca] [--reduzir-imagens <cache>]` — `integrations/pdf.py` |
 | Biblioteca: capa original 1500x600 e ajuste de largura/peso de imagem | `notion-tasks gerar-capa <titulo> <subtitulo> <png> [--estilo]` / `ajustar-imagem <origem> <destino> [--limite-mb]` — `integrations/imagens.py` |
 | Biblioteca: posts de um blog Hugo viram PDFs e rascunhos categorizados | `notion-tasks blog-para-biblioteca <repo> --base-url <url> --mapa <mapa|akitaonrails> --pdfs <pasta> --rascunhos <pasta>` — `services/blog_hugo.py` + `services/organizacao.py` |
@@ -281,7 +281,7 @@ Localize o alvo (os caminhos de `src/` são o arquivo a editar):
 | Garantir, renomear e remover coluna de schema | `src/felixo_notion_mcp/services/schema.py` |
 | Comando da CLI que carrega um serviço sob demanda (import dentro do comando; se o serviço falta, a instalação está quebrada e a mensagem diz isso) | `src/felixo_notion_mcp/api/cli/notion_tasks.py` (`_servico_do_starter`) |
 | Editar propriedades de linha genérica (`editar-linha`, set/append) | `src/felixo_notion_mcp/services/propriedades.py` |
-| Adaptadores GitHub/OpenRouter/Notion | `src/felixo_notion_mcp/integrations/github.py`, `openrouter.py`, `notion.py` |
+| Adaptadores GitHub/OpenRouter/Codex CLI/Notion | `src/felixo_notion_mcp/integrations/github.py`, `openrouter.py`, `codex_cli.py`, `notion.py` |
 | Endpoints REST, serializers, rotas; settings, urls e ASGI do Django | `src/felixo_notion_mcp/api/http/rest/`; `src/felixo_notion_mcp/api/http/config/` |
 | Estado operacional local (modelos `Job` e `Lock`, migrações) | `src/felixo_notion_mcp/repositories/operations/` |
 | Servidor MCP (ferramentas `notion.*`) | `src/felixo_notion_mcp/api/mcp/server.py` |

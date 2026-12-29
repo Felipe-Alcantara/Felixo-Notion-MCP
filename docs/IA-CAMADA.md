@@ -1,9 +1,9 @@
 # 🤖 Camada de IA — OpenRouter e provedores plugáveis
 
 > **O que é**: a camada de inteligência artificial do projeto, plugável por design.
-> Hoje há um provedor pronto, o **OpenRouter (pague por uso)**; o contrato aceita outros,
-> como as **assinaturas** que a pessoa já paga (Codex, Claude Code Pro, Cursor), que ainda
-> não foram implementadas. Espelha os padrões do
+> Há dois provedores prontos: o **OpenRouter (pague por uso)** e o **Codex CLI**, que usa a
+> **assinatura** que a pessoa já paga. O contrato aceita outros (Claude Code Pro, Cursor),
+> que ainda não foram implementados. Espelha os padrões do
 > [Openia](https://github.com/Felipe-Alcantara/Openia).
 >
 > **Quem usa hoje**: a tradução de Markdown (`notion-tasks traduzir` e a ferramenta MCP
@@ -21,6 +21,7 @@
 - [Arquitetura](#arquitetura)
 - [ProvedorIA — o contrato](#provedoria--o-contrato)
 - [ProvedorOpenRouter](#provedoropenrouter)
+- [ProvedorCodexCLI](#provedorcodexcli)
 - [Catálogo de modelos](#catálogo-de-modelos)
 - [Caso de uso: NL → tasklist (copiloto)](#caso-de-uso-nl--tasklist-copiloto)
 - [Configuração (chaves)](#configuração-chaves)
@@ -76,6 +77,17 @@ resposta = provedor.completar("Resuma esta tarefa.", modelo="anthropic/claude-so
 - `modelo_padrao`: usado quando nenhum modelo é passado na chamada.
 - `timeout`: tempo máximo de espera (padrão: 60 s).
 - A chave é resolvida de `OPENROUTER_API_KEY` no momento da chamada.
+
+---
+
+## ProvedorCodexCLI
+
+`integrations/codex_cli.py` chama `codex exec` numa pasta temporária vazia, com o prompt pela
+entrada padrão. Não pede chave: **gasta a cota da conta do ChatGPT** logada no Codex. Por isso só
+entra quando a pessoa pede (`notion-tasks traduzir ... --provedor codex`), nunca sozinho.
+
+- Sandbox só de leitura e sem shell: o texto traduzido vem da web e não deve comandar nada.
+- Codex ausente, sem login, sem cota ou sem resposta em 5 minutos vira `ProvedorErro`.
 
 ---
 
@@ -151,19 +163,19 @@ ambiente, o adaptador carrega o `.env` por `carregar_env_file()`, de `core/confi
 
 ## Extensão: adicionando provedores
 
-Para adicionar um novo provedor (ex.: modo assinatura), basta implementar
-`ProvedorIA`:
+Para adicionar um novo provedor, basta implementar `ProvedorIA`, como faz o
+`ProvedorCodexCLI`:
 
 ```python
 class ProvedorAssinatura:
     def completar(self, prompt: str, *, modelo: str | None = None) -> str:
-        # delega para a CLI da assinatura (ex.: claude, codex)
+        # delega para a CLI da assinatura (ex.: claude)
         ...
 ```
 
 Quem chama passa a instância (`interpretar_comando(..., provedor=ProvedorAssinatura())`),
-sem mexer no núcleo. Ainda não há um registro para escolher o provedor pelo nome; o do
-Openia (`interfaces/registry.py`) é a referência para quando houver mais de um.
+sem mexer no núcleo. O `traduzir` escolhe entre os dois pelo nome (`--provedor`); com mais
+provedores, o registro do Openia (`interfaces/registry.py`) é a referência.
 
-Provedores abertos a contribuição: Codex (OpenAI), Claude Code Pro (Anthropic),
-Cursor, Gemini CLI (Google), Copilot CLI (GitHub).
+Provedores abertos a contribuição: Claude Code Pro (Anthropic), Cursor, Gemini CLI
+(Google), Copilot CLI (GitHub).

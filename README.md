@@ -165,7 +165,7 @@ Os comandos recentes transformam fontes web e blogs em material organizado para 
 - `coletar-artigos` descobre URLs por feed, sitemap e página inicial; `--extrair` também baixa e extrai os artigos.
 - `artigo-markdown` baixa um artigo pelo link e grava só o miolo em Markdown, com as imagens no lugar e os metadados que o `artigo-pdf` lê.
 - Para blogs versionados, a biblioteca também pode baixar uma pasta de conteúdo diretamente do GitHub, sem clonar o repositório.
-- `traduzir` traduz Markdown preservando blocos de código e estrutura.
+- `traduzir` traduz Markdown preservando blocos de código, estrutura e metadados. Usa o OpenRouter; sem chave, `--provedor codex` usa o Codex CLI já logado e gasta a cota da conta do ChatGPT.
 - `artigo-pdf` gera PDF a partir de Markdown com autoria, URL de origem e aviso de licença opcional.
 - `gerar-capa` cria uma capa PNG; `ajustar-imagem` reduz dimensões e tamanho de imagens.
 - `blog-para-biblioteca` processa posts Hugo em lote, gerando PDFs e rascunhos com organização por tags; paralelismo, largura/qualidade das imagens e limite de upload são configuráveis.
@@ -293,7 +293,8 @@ notion-tasks relatorios-do-git --database <id> --descobrir ./repositorios --dry-
 # Biblioteca de conteúdo (disponível no checkout unificado)
 notion-tasks coletar-artigos https://exemplo.com --extrair
 notion-tasks artigo-markdown https://exemplo.com/um-artigo artigo.md
-notion-tasks traduzir artigo.md artigo-pt.md --idioma "português do Brasil"
+notion-tasks traduzir artigo.md artigo-pt.md --titulo "Título em português"
+notion-tasks traduzir artigo.md artigo-pt.md --titulo "Título em português" --provedor codex  # sem chave do OpenRouter
 notion-tasks artigo-pdf artigo.md artigo.pdf --url-original https://exemplo.com/artigo --autor "Nome"
 notion-tasks gerar-capa "Título" "Subtítulo" capa.png
 notion-tasks ajustar-imagem original.jpg reduzida.jpg --limite-mb 5
