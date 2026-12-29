@@ -2448,3 +2448,29 @@ cru dizia "repita o comando", e repetir o lote duplicaria as linhas.
 uma coluna de mesmo nome precisa do JSON, em `propriedades`. `Conteúdo`, com acento, e o CSV do `editar-linha` não
 mudam. (b) Rodar o mesmo arquivo duas vezes continua criando as linhas duas vezes; quem precisa pular títulos
 existentes usa o `importar-tarefas`. (c) O corpo vem no próprio arquivo: não há `arquivo_md` por linha.
+
+## [2026-12-28] Windows: a troca que falha é avisada e o `.previous` em uso não a impede (fecha a pendência de 2026-10-21)
+
+**Contexto.** Em 21/10 ficaram dois defeitos. O helper que troca o executável roda sem console, e o erro dele se perdia:
+o cache já previa o status `troca_falhou`, mas nada o gravava. E uma segunda atualização com o `.previous` ainda em uso
+não era aplicada, porque o Windows não deixa sobrescrever um executável que roda.
+
+**Decisão.**
+
+- O helper grava `troca_falhou` com a versão e o motivo no cache da verificação. Todo comando do binário mostra isso no
+  stderr até a próxima tentativa ou até a versão mudar. O aviso se repete de propósito: mostrado uma vez só, poderia
+  sair num processo sem tela, como o servidor MCP.
+- `trocar_arquivo` renomeia o `.previous` antigo para `.previous.em-uso-<número>` antes da troca, o que o Windows permite.
+  Ele volta ao lugar se a troca falha e é apagado depois dela ou, se ainda em uso, na seguinte.
+- Se nem a restauração funciona, o erro diz onde está o programa anterior. O `.download` não instalado é apagado.
+- Descartado relançar o comando original no executável antigo depois da falha: com `update`, ele agendaria outra troca
+  sem parar. O aviso pede para repetir o comando.
+
+**Medido** (run `52414422398`, binário deste checkout com a versão 0.4.9 atualizado para a `v0.5.0`): no Windows Server
+2022 e 2025, a segunda atualização com o `.previous` em uso foi aplicada; no mesmo run, a `v0.4.1` publicada não a
+aplicou em nenhum dos dois. O aviso apareceu em todos os sistemas que rodaram. O validador agora exige os dois pontos no
+binário do checkout.
+
+**Limitações.** (a) Os binários publicados continuam com os dois defeitos até uma Release nova. (b) A falha do teste é
+provocada (falta o arquivo a instalar), não um bloqueio real do Windows. (c) O runner `macos-14` do workflow não existe
+mais no GitHub, e o job dele aparece como cancelado.
