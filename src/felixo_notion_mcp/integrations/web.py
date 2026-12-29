@@ -1,6 +1,6 @@
 """Integração com a web aberta: feeds, sitemaps e extração do texto de um artigo.
 
-Só interpreta HTML/XML já baixado (a rede fica em :mod:`services.downloads`), com a
+Só interpreta HTML/XML já baixado (a rede fica em :mod:`integrations.downloads`), com a
 biblioteca padrão: ``xml.etree`` para RSS/Atom/sitemap e ``html.parser`` para páginas.
 """
 

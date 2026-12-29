@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from felixo_notion_mcp.core.exceptions import NotionHTTPError
-from felixo_notion_mcp.integrations.notion_client import completar_relacoes
+from felixo_notion_mcp.domain.readers import completar_relacoes
 from felixo_notion_mcp.services import conteudo
 from felixo_notion_mcp.services.movimentacao import prever_movimento
 

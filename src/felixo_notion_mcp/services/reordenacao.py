@@ -12,7 +12,7 @@ bloco:
    ``synced_block``, ``image``… não passam), o bloco não pode ter filhos e o
    texto precisa ser regravável;
 2. gravar o backup em JSON (fora do diretório corrente, ver
-   :mod:`felixo_notion_mcp.services.backups`);
+   :mod:`felixo_notion_mcp.core.backups`);
 3. **anexar a cópia** na posição pedida (``start`` ou ``after_block``) e
    conferir o ID que a API devolveu;
 4. **só então apagar o original**.
@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from felixo_notion_mcp import NotionClient
+from felixo_notion_mcp.core.backups import salvar_backup_json
 from felixo_notion_mcp.core.exceptions import (
     NotionConnectionError,
     NotionSyncError,
@@ -48,7 +49,6 @@ from felixo_notion_mcp.core.exceptions import (
 )
 from felixo_notion_mcp.core.utils import chave_de_id, extrair_id
 from felixo_notion_mcp.domain.content import rich_text_para_requisicao
-from felixo_notion_mcp.services.backups import salvar_backup_json
 
 #: Tipos que se recriam por ``PATCH .../children`` sem perda — a lista branca.
 _TIPOS_SEGUROS = frozenset(
@@ -328,7 +328,7 @@ def reordenar_bloco(
             ``child_page`` passou a ser recusado sempre (ver o docstring do
             módulo).
         diretorio_backup: Pasta do backup; ``None`` usa a pasta de estado do
-            usuário (:func:`~felixo_notion_mcp.services.backups.diretorio_backup_padrao`),
+            usuário (:func:`~felixo_notion_mcp.core.backups.diretorio_backup_padrao`),
             nunca o diretório corrente.
         cliente: Cliente Notion opcional (injeção para testes).
 

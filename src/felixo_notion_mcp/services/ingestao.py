@@ -14,7 +14,6 @@ registra a divergência em ``conflitos`` em vez de sobrescrever.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -593,7 +592,7 @@ def ingerir(
     Args:
         fonte: Qualquer :class:`Fonte`.
         client: Cliente Notion (padrão: o da configuração).
-        database_id: Database de destino (padrão: ``NOTION_DATABASE_ID``).
+        database_id: Database de destino.
         simular: Não grava nada; os contadores e ``conflitos`` dizem o que
             seria feito (a leitura das páginas existentes acontece).
 
@@ -606,14 +605,10 @@ def ingerir(
 
         client = criar_cliente()
 
-    db_id = database_id or os.environ.get("NOTION_DATABASE_ID", "").strip()
-    if not db_id:
-        raise ValueError(
-            "database_id é obrigatório. Passe como argumento ou defina "
-            "NOTION_DATABASE_ID no ambiente."
-        )
+    if not database_id:
+        raise ValueError("database_id é obrigatório.")
 
-    schema = _schema_do_database(client, db_id)
+    schema = _schema_do_database(client, database_id)
     # Sem a coluna "Origem" (rich_text) no destino não há chave de
     # idempotência: filtrar por ela devolveria 400, então cada item é criado
     # direto.
@@ -625,7 +620,7 @@ def ingerir(
         try:
             props = _propriedades_de_item(item, schema)
             existente, conflito = (
-                _localizar_existente(client, db_id, item, resultado)
+                _localizar_existente(client, database_id, item, resultado)
                 if upsert_por_origem
                 else (None, False)
             )
@@ -637,7 +632,7 @@ def ingerir(
                 resultado.atualizados += 1
             else:
                 if not simular:
-                    client.criar_pagina(db_id, props)
+                    client.criar_pagina(database_id, props)
                 resultado.criados += 1
         except Exception as exc:
             # Ingestão é lote: uma fonte inválida ou item rejeitado não impede

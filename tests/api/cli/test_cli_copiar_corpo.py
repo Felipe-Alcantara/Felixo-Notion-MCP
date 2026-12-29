@@ -6,7 +6,6 @@ humana e a recusa amigável quando falta o serviço.
 
 from __future__ import annotations
 
-import importlib
 from typing import Any
 
 from felixo_notion_mcp.api.cli import notion_tasks as cli
@@ -97,25 +96,3 @@ def test_mesma_pagina_e_recusada_como_validacao():
 
     assert codigo == 2
     assert saida["erro"]["codigo"] == "validacao"
-
-
-def test_starter_sem_o_servico_recusa_com_configuracao(monkeypatch):
-    original = importlib.import_module
-
-    def sem_servico(nome: str, *args: Any, **kwargs: Any):
-        if nome == "felixo_notion_mcp.services.copia_corpo":
-            raise ImportError(nome)
-        return original(nome, *args, **kwargs)
-
-    monkeypatch.setattr(cli.importlib, "import_module", sem_servico)
-    cliente = ClienteCopia()
-
-    codigo, saida = _executar(["--json", "copiar-corpo", ORIGEM, DESTINO], cliente)
-
-    assert codigo == 2
-    assert saida["erro"]["codigo"] == "configuracao"
-    # No pacote único, serviço ausente é instalação quebrada, não "atualize o notion-starter".
-    assert "felixo_notion_mcp.services.copia_corpo" in saida["erro"]["mensagem"]
-    assert "notion-starter" not in saida["erro"]["mensagem"]
-    assert "doctor" in saida["erro"]["proximo_passo"]
-    assert cliente.anexos == []

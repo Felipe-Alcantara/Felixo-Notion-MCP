@@ -20,8 +20,11 @@ Exemplo:
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any
+from collections.abc import Callable, Collection
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from felixo_notion_mcp.integrations.notion_client import NotionClient
 
 NotionPropertyValue = dict[str, Any]
 
@@ -235,3 +238,36 @@ def extrair_valores(pagina: dict[str, Any]) -> dict[str, Any]:
 
     props = (pagina or {}).get("properties", {})
     return {nome: ler_propriedade(prop) for nome, prop in props.items()}
+
+
+def completar_relacoes(
+    cliente: NotionClient, pagina: dict[str, Any], colunas: Collection[str] | None = None
+) -> dict[str, Any]:
+    """Devolve a página com as relações inteiras, e não só as 25 primeiras ligações.
+
+    ``GET /pages`` e as consultas cortam cada relação em 25 referências e avisam por
+    ``has_more``. Quem mostra, compara ou regrava esses IDs passa a página por aqui. Só a
+    coluna cortada custa requisição (uma a cada 100 ligações); as demais, nenhuma.
+
+    Args:
+        cliente: Cliente que lê a propriedade paginada.
+        pagina: Página como a API devolve; não é modificada.
+        colunas: Só as colunas que quem chama vai usar; ``None`` completa todas.
+
+    Raises:
+        NotionHTTPError: Se a leitura do restante falhar; a lista cortada não é devolvida.
+    """
+
+    propriedades = pagina.get("properties") or {}
+    completas: dict[str, Any] = {}
+    for nome, prop in propriedades.items():
+        if not isinstance(prop, dict) or prop.get("type") != "relation":
+            continue
+        if not prop.get("has_more") or (colunas is not None and nome not in colunas):
+            continue
+        itens = cliente.ler_itens_de_propriedade(pagina["id"], str(prop.get("id") or ""))
+        ids = [(item.get("relation") or {}).get("id") for item in itens]
+        completas[nome] = {**prop, "relation": [{"id": i} for i in ids if i], "has_more": False}
+    if not completas:
+        return pagina
+    return {**pagina, "properties": {**propriedades, **completas}}

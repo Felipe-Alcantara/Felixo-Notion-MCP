@@ -7,7 +7,6 @@ quando falta o serviço.
 
 from __future__ import annotations
 
-import importlib
 import json
 from pathlib import Path
 from typing import Any
@@ -131,19 +130,3 @@ def test_dry_run_humano_marca_simulacao(tmp_path):
     assert codigo == 0
     assert saida == "[simulação] preenchido: Nova"
     assert cliente.patches == []
-
-
-def test_starter_sem_o_servico_recusa_com_configuracao(monkeypatch):
-    original = importlib.import_module
-
-    def sem_servico(nome: str, *args: Any, **kwargs: Any):
-        if nome == "felixo_notion_mcp.services.modelos":
-            raise ImportError(nome)
-        return original(nome, *args, **kwargs)
-
-    monkeypatch.setattr(cli.importlib, "import_module", sem_servico)
-
-    codigo, saida = _executar(["--json", "modelos", "listar", DATABASE], ClienteModelos())
-
-    assert codigo == 2
-    assert saida["erro"]["codigo"] == "configuracao"

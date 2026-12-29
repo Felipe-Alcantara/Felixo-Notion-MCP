@@ -39,9 +39,8 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from felixo_notion_mcp.core.exceptions import LoteIncompletoError
 from felixo_notion_mcp.core.utils import chave_de_id
 from felixo_notion_mcp.domain import rascunhos_de_tarefas as dom
-from felixo_notion_mcp.domain.readers import extrair_valores
+from felixo_notion_mcp.domain.readers import completar_relacoes, extrair_valores
 from felixo_notion_mcp.domain.schema import descrever_database
-from felixo_notion_mcp.integrations.notion_client import completar_relacoes
 from felixo_notion_mcp.services import conteudo, relacoes
 from felixo_notion_mcp.services.propriedades import valor_de_propriedade
 

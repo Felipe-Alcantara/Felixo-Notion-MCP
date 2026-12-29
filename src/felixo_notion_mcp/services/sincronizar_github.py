@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -117,21 +116,13 @@ def sincronizar(
 
         notion_client = criar_cliente()
 
-    db_projetos = database_projetos_id or os.environ.get("NOTION_PROJECTS_DATABASE_ID", "").strip()
-    if not db_projetos:
-        raise ValueError(
-            "database_projetos_id é obrigatório. Passe como argumento ou defina "
-            "NOTION_PROJECTS_DATABASE_ID no ambiente."
-        )
+    if not database_projetos_id:
+        raise ValueError("database_projetos_id é obrigatório.")
 
     if tasklist is None:
-        db_tarefas = database_tarefas_id or os.environ.get("NOTION_DATABASE_ID", "").strip()
-        if not db_tarefas:
-            raise ValueError(
-                "database_tarefas_id é obrigatório. Passe como argumento ou defina "
-                "NOTION_DATABASE_ID no ambiente."
-            )
-        tasklist = TaskList(notion_client, db_tarefas)
+        if not database_tarefas_id:
+            raise ValueError("database_tarefas_id é obrigatório sem tasklist.")
+        tasklist = TaskList(notion_client, database_tarefas_id)
 
     campos = campos_projeto or CamposProjeto()
     repos = github_client.listar_repos(usuario)
@@ -143,7 +134,7 @@ def sincronizar(
             props = _propriedades_pagina(repo, campos)
             existente = _pagina_existente(
                 notion_client,
-                db_projetos,
+                database_projetos_id,
                 repo,
                 campos,
             )
@@ -151,7 +142,7 @@ def sincronizar(
                 notion_client.atualizar_pagina(str(existente["id"]), props)
                 resumo.paginas_atualizadas += 1
             else:
-                notion_client.criar_pagina(db_projetos, props)
+                notion_client.criar_pagina(database_projetos_id, props)
                 resumo.paginas_criadas += 1
         except Exception:
             resumo.erros += 1

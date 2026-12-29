@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import importlib
 import json
 import os
 import re
@@ -19,7 +18,6 @@ import traceback
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date, datetime
 from pathlib import Path
-from types import ModuleType
 from typing import Any, NoReturn
 
 from felixo_notion_mcp import (
@@ -56,14 +54,20 @@ from felixo_notion_mcp.domain import schema as starter_schema
 from felixo_notion_mcp.integrations.github import GitHubClient
 from felixo_notion_mcp.services import anexos as svc_anexos
 from felixo_notion_mcp.services import aparencia as svc_aparencia
+from felixo_notion_mcp.services import busca_conteudo as svc_busca
 from felixo_notion_mcp.services import clonagem as svc_clonagem
 from felixo_notion_mcp.services import conteudo as svc_conteudo
+from felixo_notion_mcp.services import copia_corpo as svc_copia_corpo
+from felixo_notion_mcp.services import corpos as svc_corpos
 from felixo_notion_mcp.services import estrutura_projeto as svc_estrutura
 from felixo_notion_mcp.services import (
     historico_repositorios as svc_historico,
 )
 from felixo_notion_mcp.services import ingestao as svc_ingestao
 from felixo_notion_mcp.services import inventario_github as svc_inventario
+from felixo_notion_mcp.services import inventario_workspace as svc_inventario_workspace
+from felixo_notion_mcp.services import modelos as svc_modelos
+from felixo_notion_mcp.services import movimentacao as svc_movimentacao
 from felixo_notion_mcp.services import normalizacao as svc_normalizacao
 from felixo_notion_mcp.services import preflight as svc_preflight
 from felixo_notion_mcp.services import propriedades as svc_propriedades
@@ -142,37 +146,6 @@ def _id_opcional(valor: str | None, campo: str, *, bloco: bool = False) -> str |
     if _normalizar_texto(valor) is None:
         return None
     return _id_notion(valor, campo, bloco=bloco)
-
-
-#: Próximo passo mostrado quando um serviço do próprio pacote não pode ser importado.
-PROXIMO_PASSO_INSTALACAO_QUEBRADA = (
-    "Rode 'felixo-notion-mcp doctor' para ver de onde o pacote é importado e reinstale-o "
-    "(no checkout: uv sync --locked --all-extras)."
-)
-
-
-def _servico_do_starter(nome: str, *, comando: str) -> ModuleType:
-    """Importa ``felixo_notion_mcp.services.<nome>`` só quando o comando roda.
-
-    Os comandos de organização do workspace (``mover-pagina`` verificado,
-    ``modelos``, ``copiar-corpo``, ``inventario``…) carregam o serviço sob
-    demanda. A função vem do tempo em que esses serviços podiam faltar no
-    ``notion-starter`` publicado; no pacote único eles sempre estão presentes,
-    então um ``ImportError`` aqui significa instalação incompleta ou quebrada, e
-    só o comando que precisa do serviço recusa, com uma mensagem que diz isso.
-    As chamadas são simplificadas na etapa 2.
-    """
-
-    try:
-        return importlib.import_module(f"felixo_notion_mcp.services.{nome}")
-    except ImportError as exc:
-        raise CLIError(
-            f"'{comando}' precisa do serviço felixo_notion_mcp.services.{nome}, que não "
-            "pôde ser importado. No pacote único isso indica uma instalação incompleta "
-            "ou quebrada, não uma dependência desatualizada.",
-            codigo="configuracao",
-            proximo_passo=PROXIMO_PASSO_INSTALACAO_QUEBRADA,
-        ) from exc
 
 
 def _markdown_da_entrada(
@@ -3085,8 +3058,7 @@ def cmd_copiar_corpo(args: argparse.Namespace, *, client_factory: ClientFactory)
 
     origem = _id_notion(args.origem_id, "origem_id")
     destino = _id_notion(args.destino_id, "destino_id")
-    copia = _servico_do_starter("copia_corpo", comando="copiar-corpo")
-    resultado = copia.copiar_corpo(
+    resultado = svc_copia_corpo.copiar_corpo(
         origem,
         destino,
         so_se_vazio=getattr(args, "so_se_vazio", False) is True,
@@ -3127,7 +3099,6 @@ def cmd_modelos(args: argparse.Namespace, *, client_factory: ClientFactory) -> A
     antes de escrever) vive em ``felixo_notion_mcp.services.modelos``.
     """
 
-    servico = _servico_do_starter("modelos", comando="modelos")
     from felixo_notion_mcp.core.exceptions import FonteDeDadosIndefinidaError
 
     database_id = _id_notion(args.database_id, "database_id")
@@ -3135,7 +3106,7 @@ def cmd_modelos(args: argparse.Namespace, *, client_factory: ClientFactory) -> A
     comando = f"notion-tasks modelos {args.acao_modelos} {database_id}"
     try:
         if args.acao_modelos == "listar":
-            modelos = servico.listar_modelos(
+            modelos = svc_modelos.listar_modelos(
                 database_id, data_source_id=fonte, cliente=client_factory()
             )
             return {
@@ -3144,15 +3115,17 @@ def cmd_modelos(args: argparse.Namespace, *, client_factory: ClientFactory) -> A
                 "modelos": [m.para_dict() for m in modelos],
                 "aviso": AVISO_MODELOS,
             }
-        itens = servico.carregar_manifesto(Path(_texto_obrigatorio(args.manifesto, "--manifesto")))
-        resultado = servico.preencher_modelos(
+        itens = svc_modelos.carregar_manifesto(
+            Path(_texto_obrigatorio(args.manifesto, "--manifesto"))
+        )
+        resultado = svc_modelos.preencher_modelos(
             database_id,
             itens,
             data_source_id=fonte,
             dry_run=getattr(args, "dry_run", False) is True,
             cliente=client_factory(),
         )
-    except servico.ManifestoInvalidoError as erro:
+    except svc_modelos.ManifestoInvalidoError as erro:
         raise CLIError(
             str(erro), codigo="validacao", detalhes={"problemas": list(erro.problemas)}
         ) from erro
@@ -3165,16 +3138,15 @@ def cmd_modelos(args: argparse.Namespace, *, client_factory: ClientFactory) -> A
 def cmd_inventario(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
     """Grava o inventário plano do workspace (datas, caminho, colunas) em JSON."""
 
-    servico = _servico_do_starter("inventario_workspace", comando="inventario")
     saida = Path(_texto_obrigatorio(args.saida, "--saida"))
     inicio = time.monotonic()
-    registros = servico.varrer_workspace(
+    registros = svc_inventario_workspace.varrer_workspace(
         filtro=getattr(args, "filtro", None), cliente=client_factory()
     )
-    servico.salvar_inventario(registros, saida)
+    svc_inventario_workspace.salvar_inventario(registros, saida)
     return {
         "saida": str(saida.resolve()),
-        **servico.resumir(registros),
+        **svc_inventario_workspace.resumir(registros),
         "segundos": round(time.monotonic() - inicio, 1),
         "proximo_passo": f"notion-tasks baixar-corpos {saida} --destino <pasta>",
     }
@@ -3193,9 +3165,7 @@ def _progresso_stderr(rotulo: str, a_cada: int) -> Callable[[int, int], None]:
 def cmd_baixar_corpos(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
     """Baixa o Markdown das páginas do inventário, retomável e priorizado."""
 
-    inventario = _servico_do_starter("inventario_workspace", comando="baixar-corpos")
-    corpos = _servico_do_starter("corpos", comando="baixar-corpos")
-    registros = inventario.carregar_inventario(
+    registros = svc_inventario_workspace.carregar_inventario(
         Path(_texto_obrigatorio(args.inventario, "inventario"))
     )
     priorizar = None
@@ -3206,15 +3176,15 @@ def cmd_baixar_corpos(args: argparse.Namespace, *, client_factory: ClientFactory
             raise CLIError(f"--priorizar não é uma expressão regular válida: {exc}") from exc
     somente = [_id_notion(d, "--somente-database") for d in args.somente_database or []]
     ignorar = [_id_notion(d, "--ignorar-database") for d in args.ignorar_database or []]
-    paginas = corpos.selecionar_paginas(
+    paginas = svc_corpos.selecionar_paginas(
         registros,
         ignorar_caminhos=args.ignorar_caminho or [],
         ignorar_databases=ignorar,
         somente_databases=somente or None,
         incluir_arquivados=getattr(args, "incluir_arquivados", False) is True,
     )
-    paginas = corpos.ordenar_por_prioridade(paginas, priorizar=priorizar)
-    resultado = corpos.baixar_corpos(
+    paginas = svc_corpos.ordenar_por_prioridade(paginas, priorizar=priorizar)
+    resultado = svc_corpos.baixar_corpos(
         paginas,
         Path(_texto_obrigatorio(args.destino, "--destino")),
         trabalhadores=args.trabalhadores,
@@ -3234,8 +3204,7 @@ def cmd_baixar_corpos(args: argparse.Namespace, *, client_factory: ClientFactory
 def cmd_buscar_conteudo(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
     """Procura uma expressão regular no texto completo baixado por ``baixar-corpos``."""
 
-    busca = _servico_do_starter("busca_conteudo", comando="buscar-conteudo")
-    ocorrencias = busca.buscar_no_conteudo(
+    ocorrencias = svc_busca.buscar_no_conteudo(
         Path(_texto_obrigatorio(args.pasta, "pasta")),
         args.expressao,
         ignorar_acentos=not getattr(args, "com_acentos", False),
@@ -3330,17 +3299,7 @@ def cmd_remover_coluna(args: argparse.Namespace, *, client_factory: ClientFactor
             "do database. Confira com 'schema' e repita com --sim.",
             proximo_passo=f'notion-tasks remover-coluna {database_id} "{coluna}" --sim',
         )
-    schema_starter = _servico_do_starter("schema", comando="remover-coluna")
-    remover = getattr(schema_starter, "remover_coluna", None)
-    if remover is None:
-        raise CLIError(
-            "'remover-coluna' precisa de felixo_notion_mcp.services.schema.remover_coluna, "
-            "que não foi encontrada. No pacote único isso indica uma instalação "
-            "incompleta ou quebrada.",
-            codigo="configuracao",
-            proximo_passo=PROXIMO_PASSO_INSTALACAO_QUEBRADA,
-        )
-    return remover(database_id, coluna, cliente=client_factory())
+    return svc_schema.remover_coluna(database_id, coluna, cliente=client_factory())
 
 
 def _resumo_inventario_dict(resumo: Any) -> dict[str, Any]:
@@ -3496,12 +3455,11 @@ def cmd_mover_pagina(args: argparse.Namespace, *, client_factory: ClientFactory)
 
     page_id = _id_notion(args.page_id, "page_id")
     destino = _id_notion(args.novo_pai_id, "novo_pai_id")
-    movimentacao = _servico_do_starter("movimentacao", comando="mover-pagina")
     from felixo_notion_mcp.core.exceptions import FonteDeDadosIndefinidaError
 
     dry_run = getattr(args, "dry_run", False) is True
     try:
-        resultado = movimentacao.mover_pagina(
+        resultado = svc_movimentacao.mover_pagina(
             page_id,
             destino,
             tipo_pai=args.tipo_pai,
@@ -3509,7 +3467,7 @@ def cmd_mover_pagina(args: argparse.Namespace, *, client_factory: ClientFactory)
             aceitar_perdas=getattr(args, "aceitar_perdas", False) is True,
             cliente=client_factory(),
         )
-    except movimentacao.MovimentoComPerdasError as erro:
+    except svc_movimentacao.MovimentoComPerdasError as erro:
         raise CLIError(
             str(erro),
             codigo="validacao",

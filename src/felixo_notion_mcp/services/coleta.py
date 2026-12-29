@@ -14,8 +14,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin
 
-from felixo_notion_mcp.integrations import web
-from felixo_notion_mcp.services import downloads
+from felixo_notion_mcp.integrations import downloads, web
 
 CAMINHOS_DE_FEED = ("feed.xml", "rss.xml", "atom.xml", "index.xml", "feed", "rss")
 

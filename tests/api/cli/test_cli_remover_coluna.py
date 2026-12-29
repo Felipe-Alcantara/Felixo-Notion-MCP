@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Any
 
 from felixo_notion_mcp.api.cli import notion_tasks as cli
-from felixo_notion_mcp.services import schema as schema_starter
 
 DB = "30296e2d-cd39-4cf3-8bbd-3fb2f53c0195"
 
@@ -69,20 +68,6 @@ def test_coluna_de_titulo_e_recusada():
 
     assert (codigo, saida["erro"]["codigo"]) == (2, "validacao")
     assert cliente.remocoes == []
-
-
-def test_starter_sem_remover_coluna_recusa_com_configuracao(monkeypatch):
-    monkeypatch.delattr(schema_starter, "remover_coluna", raising=False)
-
-    codigo, saida = _executar(
-        ["--json", "remover-coluna", DB, "Tema/Pilar", "--sim"], ClienteSchema()
-    )
-
-    assert (codigo, saida["erro"]["codigo"]) == (2, "configuracao")
-    # No pacote único, serviço ausente é instalação quebrada, não "atualize o notion-starter".
-    assert "felixo_notion_mcp.services.schema.remover_coluna" in saida["erro"]["mensagem"]
-    assert "notion-starter" not in saida["erro"]["mensagem"]
-    assert "doctor" in saida["erro"]["proximo_passo"]
 
 
 def test_linhas_completo_mostra_a_data_de_criacao():

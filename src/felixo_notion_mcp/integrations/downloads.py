@@ -1,4 +1,4 @@
-"""Caso de uso: baixar arquivos da web com cache, retentativa e limite de tamanho.
+"""Baixa arquivos da web com cache, retentativa e limite de tamanho.
 
 Usado pela coleta de artigos, pela redução de imagens dos PDFs e por quem precisa
 de uma cópia local de um recurso remoto. O cache é por URL (hash), então baixar de
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import time
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -100,3 +101,14 @@ def baixar_texto(url: str, *, timeout: float = 60, sessao: requests.Session | No
         raise DownloadErro(f"{url}: {erro}") from erro
     resposta.encoding = resposta.encoding or resposta.apparent_encoding
     return resposta.text
+
+
+def ler_bytes(url: str, *, timeout: float) -> bytes:
+    """Lê um recurso para a memória, sem cache nem retentativa.
+
+    Usa ``urllib`` porque ``exportar-docx`` sempre aceitou imagem ``data:`` e ``file:``, que o
+    ``requests`` recusa.
+    """
+
+    with urllib.request.urlopen(url, timeout=timeout) as resposta:
+        return resposta.read()

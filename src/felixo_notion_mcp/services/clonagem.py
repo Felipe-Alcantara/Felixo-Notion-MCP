@@ -30,7 +30,7 @@ from felixo_notion_mcp import NotionClient
 from felixo_notion_mcp.core.constants import MAX_ITENS_ARRAY
 from felixo_notion_mcp.core.exceptions import ClonagemIncompletaError, NotionSyncError
 from felixo_notion_mcp.core.utils import chave_de_id
-from felixo_notion_mcp.integrations.notion_client import completar_relacoes
+from felixo_notion_mcp.domain.readers import completar_relacoes
 from felixo_notion_mcp.services.relacoes import RelacaoGrandeDemaisError
 
 # Tipos de propriedade gerados pelo Notion: existem no schema mas não aceitam

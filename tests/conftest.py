@@ -18,7 +18,7 @@ import os
 import pytest
 
 from felixo_notion_mcp.core import config, workspaces
-from felixo_notion_mcp.services.backups import VARIAVEL_DIRETORIO_BACKUP
+from felixo_notion_mcp.core.backups import VARIAVEL_DIRETORIO_BACKUP
 
 os.environ[config.ENV_SEM_ENV_FILE] = "1"
 

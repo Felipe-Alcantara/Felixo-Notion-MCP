@@ -186,7 +186,7 @@ def test_sincronizar_sem_repos():
 
 
 def test_sincronizar_exige_database_de_projetos(monkeypatch):
-    monkeypatch.delenv("NOTION_PROJECTS_DATABASE_ID", raising=False)
+    monkeypatch.setenv("NOTION_PROJECTS_DATABASE_ID", "db-do-ambiente")
     with pytest.raises(ValueError, match="database_projetos_id"):
         sincronizar(
             "felipe",
@@ -197,7 +197,7 @@ def test_sincronizar_exige_database_de_projetos(monkeypatch):
 
 
 def test_sincronizar_exige_database_de_tarefas_sem_tasklist(monkeypatch):
-    monkeypatch.delenv("NOTION_DATABASE_ID", raising=False)
+    monkeypatch.setenv("NOTION_DATABASE_ID", "db-do-ambiente")
     with pytest.raises(ValueError, match="database_tarefas_id"):
         sincronizar(
             "felipe",

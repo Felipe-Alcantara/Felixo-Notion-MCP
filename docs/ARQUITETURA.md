@@ -69,9 +69,9 @@ Os caminhos desta tabela são relativos a `src/felixo_notion_mcp/`.
 | `domain/` | **Regras puras**: transformar e comparar dados do Notion, sem rede e sem E/S própria. | `content.py` (Markdown ↔ blocos), `properties.py` e `readers.py` (escrever e ler propriedades), `schema.py` (comparar e descrever databases), `tasks.py` (`Tarefa`, `TaskList`), `valores_br.py`, `git_historico.py` |
 | `services/` | **Casos de uso**: uma função por intenção do usuário. Orquestram o domínio e as integrações; não conhecem HTTP nem argparse. | `tarefas.py`, `conteudo.py`, `relacoes.py`, `movimentacao.py`, `copia_corpo.py`, `modelos.py`, `schema.py`, `relatorios_diarios.py`, `relatorios_docx.py`, `sincronizar_github.py`, `ingestao.py`, `inventory.py` |
 | `repositories/` | **Persistência** local: modelos do Django para o estado operacional (jobs e locks). Hoje só existe `operations/`. | `operations/models.py` (`Job`, `Lock`) e a migração `0001_initial` |
-| `integrations/` | **Quem fala com fora.** Só `notion_client.py` conversa com a API do Notion; os adaptadores de GitHub, OpenRouter e Codex CLI ficam aqui também. | `notion_client.py` (`NotionClient`: retries, rate limit, paginação), `notion.py` (fábrica de cliente e `TaskList` a partir da configuração), `github.py`, `openrouter.py`, `codex_cli.py` |
+| `integrations/` | **Quem fala com fora.** Só `notion_client.py` conversa com a API do Notion; os adaptadores de GitHub, OpenRouter e Codex CLI ficam aqui também. | `notion_client.py` (`NotionClient`: retries, rate limit, paginação), `notion.py` (fábrica de cliente e `TaskList` a partir da configuração), `github.py`, `openrouter.py`, `codex_cli.py`, `downloads.py` |
 | `api/` | **As bordas**: traduzem entrada e saída e delegam. Sem regra de negócio. | `cli/` (`notion_tasks.py`, `unificada.py`, `erros.py`, `atualizacao_nativa.py`), `mcp/server.py`, `http/` (`config/`, `rest/`, `templates/`, `static/`), `launcher.py` (o menu) |
-| `core/` | **Fundação** que todas as camadas podem usar: não depende de nenhuma outra. | `config.py` (ambiente e `.env`), `workspaces.py` (perfis), `exceptions.py` (`NotionSyncError` e derivadas), `logging.py`, `constants.py`, `utils.py`, `origem.py` |
+| `core/` | **Fundação** que todas as camadas podem usar: não depende de nenhuma outra. | `config.py` (ambiente e `.env`), `workspaces.py` (perfis), `exceptions.py` (`NotionSyncError` e derivadas), `backups.py`, `logging.py`, `constants.py`, `utils.py`, `origem.py` |
 
 Fora do pacote:
 
@@ -105,12 +105,9 @@ repositories fica ao lado: o Django o descobre por INSTALLED_APPS e ninguém o i
   uso em `services/`.
 - **`services/` e `domain/` não conhecem HTTP**: quem faz requisição é `integrations/`, e só
   `integrations/notion_client.py` fala com a API do Notion.
-- **Exceção conhecida:** `domain/tasks.py` importa `integrations/notion_client.py` (a
-  `TaskList` usa o `NotionClient` diretamente). A dívida veio assim dos módulos originais e
-  segue registrada para a etapa 2.
-- A verificação **automática** dessas regras (um teste de arquitetura que falha se
-  `domain/` ou `services/` importarem `os.environ`, Django, `mcp` ou `argparse`) está
-  prevista para a etapa 2. Até lá, as regras valem por revisão.
+- **`services/` e `domain/` não leem o ambiente**: credencial e database vêm de quem chama.
+- `tests/test_arquitetura.py` prende estas regras lendo os imports do código, inclusive os que
+  ficam dentro de funções. O que está sob `if TYPE_CHECKING:` não roda e não conta.
 
 ## 🚪 Pontos de entrada
 
@@ -202,7 +199,6 @@ ajudar**:
   explícito para os casos de uso (etapa 2).
 - **Modo hospedado**: servidor MCP acessível por URL, com contas, OAuth e isolamento por
   pessoa (etapa 3).
-- **Teste de arquitetura** que prende as regras de dependência desta página (etapa 2).
 - **Migração dos consumidores** (Felixo AI Core e Felixo Editor) e a **distribuição**
   do pacote `felixo-notion-mcp` no PyPI e dos binários nativos (etapa 4). Até lá, os pacotes
   publicados continuam `notion-automacoes`, `notion-starter` e `notion-workspace-app`

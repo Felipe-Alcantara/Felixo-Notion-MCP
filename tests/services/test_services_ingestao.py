@@ -242,7 +242,7 @@ def test_ingerir_item_invalido_e_contabilizado():
 
 
 def test_ingerir_sem_database_id_levanta_erro(monkeypatch):
-    monkeypatch.delenv("NOTION_DATABASE_ID", raising=False)
+    monkeypatch.setenv("NOTION_DATABASE_ID", "db-do-ambiente")
     with pytest.raises(ValueError, match="database_id"):
         ingerir(
             _FonteFixa([]),

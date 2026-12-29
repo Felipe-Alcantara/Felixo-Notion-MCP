@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from felixo_notion_mcp.services.backups import resolver_diretorio_backup, salvar_backup_json
+from felixo_notion_mcp.core.backups import resolver_diretorio_backup, salvar_backup_json
 
 
 def test_variavel_de_ambiente_vence(tmp_path):

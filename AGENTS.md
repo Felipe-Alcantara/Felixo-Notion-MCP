@@ -261,6 +261,8 @@ Localize o alvo (os caminhos de `src/` são o arquivo a editar):
 | Envelope de erro da CLI (`codigo`, `proximo_passo`) | `src/felixo_notion_mcp/api/cli/erros.py` |
 | Atualização dos binários nativos, versão embutida | `src/felixo_notion_mcp/api/cli/atualizacao_nativa.py`, `versao.py` |
 | Contrato de linha de comando (retrato do parser) | `src/felixo_notion_mcp/api/cli/retrato.py` e `tests/contrato/retrato_cli.json` |
+| Contrato das ferramentas MCP, das rotas REST e do despacho da CLI | `tests/contrato/` |
+| Regras de dependência entre as camadas | `tests/test_arquitetura.py` |
 | `doctor`: de onde o pacote é importado e o atraso do clone | `src/felixo_notion_mcp/core/origem.py` (usado por `api/cli/unificada.py`; a origem também pelo Status do launcher) |
 | Regra de negócio compartilhada (tarefas, clonagem, conteúdo, ingestão, sync GitHub, exportação DOCX, anexos, import retomável) | `src/felixo_notion_mcp/services/` |
 | Relatório por dia em um database (upsert pela data; anexa em vez de duplicar) — padrão de hora/duração em [`docs/PADRAO-RELATORIOS.md`](docs/PADRAO-RELATORIOS.md) | `src/felixo_notion_mcp/services/relatorios_diarios.py` |
@@ -279,7 +281,6 @@ Localize o alvo (os caminhos de `src/` são o arquivo a editar):
 | Sinopses da biblioteca: formato A/B, portão de qualidade (`problemas_da_sinopse`), leitura da seção e situação da página (`secao_sinopse`, `situacao`) | `src/felixo_notion_mcp/domain/sinopse.py` |
 | Sinopses da biblioteca: dossiês, validação da pasta e gravação idempotente e retomável (`montar_pendentes`, `validar_pasta`, `gravar_pasta`) | `src/felixo_notion_mcp/services/sinopses.py`; os subcomandos ficam em `src/felixo_notion_mcp/api/cli/biblioteca.py`; briefing de quem redige em [`docs/SINOPSES.md`](docs/SINOPSES.md) |
 | Garantir, renomear e remover coluna de schema | `src/felixo_notion_mcp/services/schema.py` |
-| Comando da CLI que carrega um serviço sob demanda (import dentro do comando; se o serviço falta, a instalação está quebrada e a mensagem diz isso) | `src/felixo_notion_mcp/api/cli/notion_tasks.py` (`_servico_do_starter`) |
 | Editar propriedades de linha genérica (`editar-linha`, set/append) | `src/felixo_notion_mcp/services/propriedades.py` |
 | Adaptadores GitHub/OpenRouter/Codex CLI/Notion | `src/felixo_notion_mcp/integrations/github.py`, `openrouter.py`, `codex_cli.py`, `notion.py` |
 | Endpoints REST, serializers, rotas; settings, urls e ASGI do Django | `src/felixo_notion_mcp/api/http/rest/`; `src/felixo_notion_mcp/api/http/config/` |
