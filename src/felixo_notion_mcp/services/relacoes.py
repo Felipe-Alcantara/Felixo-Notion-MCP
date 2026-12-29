@@ -65,6 +65,38 @@ class RelacaoGrandeDemaisError(NotionSyncError, ValueError):
         )
 
 
+class RelacaoNaoConfirmadaError(NotionSyncError, RuntimeError):
+    """A releitura depois do PATCH não trouxe a relação como foi gravada.
+
+    Duas sessões que ligam tarefas na mesma página leem a mesma lista, e a última
+    a gravar apaga a ligação da outra.
+
+    Attributes:
+        page_id: Página cuja relação foi gravada.
+        coluna: Coluna de relação.
+        faltando: IDs gravados que a releitura não trouxe.
+        sobrando: O ID que devia ter saído (``desfazer``) e continua ligado.
+    """
+
+    def __init__(
+        self, page_id: str, coluna: str, *, faltando: list[str], sobrando: list[str]
+    ) -> None:
+        self.page_id = page_id
+        self.coluna = coluna
+        self.faltando = faltando
+        self.sobrando = sobrando
+        partes = []
+        if faltando:
+            partes.append(f"faltam {', '.join(faltando)}")
+        if sobrando:
+            partes.append(f"continua ligada a {', '.join(sobrando)}")
+        super().__init__(
+            f"A coluna '{coluna}' da página {page_id} não ficou como foi gravada: "
+            f"{'; '.join(partes)}. Outra sessão pode ter gravado a mesma relação ao mesmo "
+            "tempo. Confira e repita só essas ligações (repetir é seguro)."
+        )
+
+
 @dataclass
 class ResultadoRelacao:
     """O que a operação mudou em cada ponta da ligação.
@@ -142,7 +174,7 @@ def _aplicar(
     desfazer: bool,
     cliente: NotionClient,
 ) -> bool:
-    """Grava a ponta se ela ainda não estiver no estado desejado.
+    """Grava a ponta se ela ainda não estiver no estado desejado, e relê para confirmar.
 
     Returns:
         ``True`` se houve escrita; ``False`` se já estava como se queria.
@@ -164,6 +196,12 @@ def _aplicar(
     cliente.atualizar_pagina(
         page_id, {coluna: {"relation": [{"id": item} for item in novos]}}
     )
+    _, gravados = _relacao_da_coluna(page_id, coluna, cliente=cliente)
+    finais = {chave_de_id(item) for item in gravados}
+    faltando = [item for item in novos if chave_de_id(item) not in finais]
+    sobrando = [alvo] if desfazer and chave_de_id(alvo) in finais else []
+    if faltando or sobrando:
+        raise RelacaoNaoConfirmadaError(page_id, coluna, faltando=faltando, sobrando=sobrando)
     return True
 
 
@@ -208,6 +246,8 @@ def relacionar(
             Numa relação auto-referente de mão única a ponta ``A`` é gravada
             antes de ``B`` ser relida; se só ``B`` estourar, ``A`` fica gravada
             e a mensagem diz qual página faltou.
+        RelacaoNaoConfirmadaError: Se a releitura de uma ponta gravada não
+            trouxer a relação como foi gravada.
 
     Note:
         Relações com mais de 25 páginas são lidas por inteiro (o ``GET

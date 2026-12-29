@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from felixo_notion_mcp.services.relacoes import relacionar
+from felixo_notion_mcp.services.relacoes import RelacaoNaoConfirmadaError, relacionar
 
 DATABASE = "30296e2d-cd39-4cf3-8bbd-3fb2f53c0195"
 OUTRO_DATABASE = "38e91f95-497e-818b-ab08-ff19918d6c7c"
@@ -287,6 +287,20 @@ class GuardaChuva(ClienteFalso):
         ]
 
 
+class OutraSessaoGravaPorCima(GuardaChuva):
+    """Outra sessão, que leu a mesma lista antes, regrava ``pagina-b`` logo depois."""
+
+    def __init__(self, por_cima: list[str], **ligados: list[str]) -> None:
+        super().__init__(**ligados)
+        self.por_cima = por_cima
+
+    def atualizar_pagina(self, page_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        resposta = super().atualizar_pagina(page_id, payload)
+        if page_id == "pagina-b":
+            self.ligados[page_id] = list(self.por_cima)
+        return resposta
+
+
 def _filhas(total: int) -> list[str]:
     return [f"f{i:02d}" for i in range(total)]
 
@@ -329,3 +343,25 @@ def test_alvo_ja_ligado_alem_da_25a_na_guarda_chuva_nao_escreve_nada():
 
     assert cliente.patches == []
     assert resultado["paginas_ja_no_estado"] == ["nova", "pagina-b"]
+
+
+def test_ligacao_apagada_por_outra_sessao_falha_em_vez_de_dizer_sucesso():
+    """Sem a releitura, o comando dizia que ligou e a guarda-chuva ficava sem a tarefa."""
+
+    cliente = OutraSessaoGravaPorCima([*_filhas(30), "de-outra"], pagina_b=_filhas(30))
+
+    with pytest.raises(RelacaoNaoConfirmadaError, match="pagina-b.*faltam nova") as erro:
+        relacionar("nova", "pagina-b", "Relacionadas", cliente=cliente)
+
+    assert erro.value.faltando == ["nova"]
+    assert erro.value.sobrando == []
+
+
+def test_desfazer_revertido_por_outra_sessao_falha():
+    cliente = OutraSessaoGravaPorCima(_filhas(30), pagina_b=_filhas(30), f28=["pagina-b"])
+
+    with pytest.raises(RelacaoNaoConfirmadaError, match="continua ligada a f28") as erro:
+        relacionar("f28", "pagina-b", "Relacionadas", desfazer=True, cliente=cliente)
+
+    assert erro.value.faltando == []
+    assert erro.value.sobrando == ["f28"]
