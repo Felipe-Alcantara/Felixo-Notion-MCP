@@ -53,10 +53,11 @@ class Efeito(Enum):
 class Operacao:
     """Uma operação e como cada borda a chama.
 
-    ``cli`` é o comando equivalente da CLI, ou ``None`` quando não há.
+    ``mcp`` é o nome da ferramenta, ou ``None`` enquanto a operação não tem uma. ``cli`` é o
+    comando equivalente da CLI, ou ``None`` quando não há.
     """
 
-    mcp: str
+    mcp: str | None
     efeito: Efeito
     cli: str | None
     executar: Callable[..., Any]
@@ -72,7 +73,7 @@ class Operacao:
 OPERACOES: list[Operacao] = []
 
 
-def operacao(mcp: str, efeito: Efeito, *, cli: str | None) -> Callable[[_F], _F]:
+def operacao(mcp: str | None, efeito: Efeito, *, cli: str | None) -> Callable[[_F], _F]:
     """Registra a função decorada, que recebe o ``Contexto`` como primeiro argumento."""
 
     def registrar(executar: _F) -> _F:

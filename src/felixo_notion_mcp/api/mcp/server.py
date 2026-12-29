@@ -1,6 +1,6 @@
 """Servidor MCP — expoe as capacidades de Notion como ferramentas MCP.
 
-Cada ferramenta sai de uma operacao de ``api.operations``: nome, descricao,
+Cada ferramenta sai de uma operacao com nome MCP em ``api.operations``: nome, descricao,
 argumentos e anotacoes estao la.  Um cliente MCP (stdio) usa estas ferramentas
 para ler e editar o Notion sem acessa-lo diretamente.  O Felixo-AI-Core nao consome
 o servidor por conta propria: ele chega a um agente quando a pessoa o cadastra
@@ -178,7 +178,7 @@ def _executar(acao: Callable[[], _T]) -> _T:
 
 
 # ---------------------------------------------------------------------------
-# Ferramentas MCP: uma por operacao do registro
+# Ferramentas MCP: uma por operacao com nome MCP
 # ---------------------------------------------------------------------------
 
 
@@ -201,9 +201,10 @@ def _ferramenta(operacao: Operacao) -> Callable[..., Any]:
 
 
 for _operacao in OPERACOES:
-    mcp.add_tool(
-        _ferramenta(_operacao), name=_operacao.mcp, annotations=_ANOTACOES[_operacao.efeito]
-    )
+    if _operacao.mcp:
+        mcp.add_tool(
+            _ferramenta(_operacao), name=_operacao.mcp, annotations=_ANOTACOES[_operacao.efeito]
+        )
 
 
 # ---------------------------------------------------------------------------

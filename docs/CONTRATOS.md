@@ -110,9 +110,9 @@ de cada um:
 ## 2. Contrato das rotas REST
 
 Base: `/api/`. Corpo e resposta em JSON. As rotas estão em `api/http/rest/urls.py` e as views,
-em `api/http/rest/views.py`, são **finas** (parse, validação, delegação para `services/`); a
-regra de negócio fica nos casos de uso (nas tarefas, `services/tarefas.py`, fino sobre a
-`TaskList`).
+em `api/http/rest/views.py`, são **finas**: leem a requisição e chamam uma operação de
+`api/operations/`, que declara os argumentos aceitos e os campos devolvidos. A regra de negócio
+fica nos casos de uso (nas tarefas, `services/tarefas.py`, fino sobre a `TaskList`).
 
 Toda rota que lê corpo (`POST` e `PATCH`) exige `Content-Type: application/json` e responde
 `400 validacao` para qualquer outro tipo (texto, formulário ou sem tipo), antes de falar com o
@@ -279,9 +279,10 @@ conhece HTTP; integração externa fica isolada.**
 src/felixo_notion_mcp/
 ├── api/
 │   ├── http/config/   projeto Django (settings, urls, wsgi/asgi) — só fiação
-│   ├── http/rest/     borda HTTP: views finas + urls (parse/validação/delegação)
+│   ├── http/rest/     borda HTTP: views finas + urls, sobre as operações
+│   ├── operations/    cada operação declarada uma vez, para o MCP e o REST
 │   ├── cli/           CLI para IA: borda fina sobre services/ (ler/editar/mover/…)
-│   └── mcp/           servidor MCP: outra borda fina sobre services/
+│   └── mcp/           servidor MCP: as operações como ferramentas
 ├── services/          casos de uso (orquestram a TaskList, ingestão, sync) — a regra
 ├── domain/            regras puras: propriedades, schema, Markdown ↔ blocos, tarefas
 ├── integrations/      adaptadores externos isolados (Notion, GitHub, OpenRouter…)

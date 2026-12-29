@@ -37,8 +37,9 @@ seções 3, 7 e 8.
 
 ## Partes
 
-Feitas em 29/12/2026: 1 ([#32](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/32)), 2 ([#33](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/33)), 3 ([#34](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/34)) e 4
-([#35](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/35)). As demais estão abertas.
+Feitas em 29/12/2026: 1 ([#32](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/32)), 2 ([#33](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/33)), 3 ([#34](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/34)), 4
+([#35](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/35)) e 5
+([#36](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/36)). As demais estão abertas.
 
 | # | Parte | Pronta quando |
 | --- | --- | --- |
@@ -58,9 +59,10 @@ As partes 5 a 9 não dependem umas das outras, só da 4.
 
 Pontos a resolver dentro das partes:
 
-- **5:** o REST filtra por `duracao` e `area` e devolve oito campos por tarefa; a operação `listar`
-  aceita só `status` e devolve cinco. Ampliar a operação acrescenta argumento e campos à
-  ferramenta MCP, e o retrato dela muda junto.
+- **5 (resolvido):** o REST filtra por `duracao` e `area` e devolve oito campos por tarefa;
+  `notion.list_tasks` aceita só `status` e devolve cinco. As operações completas entraram sem
+  ferramenta (`mcp=None`), e as duas ferramentas seguem como recorte delas. Juntar os pares
+  muda o contrato do MCP: fica para a parte 10.
 - **6:** `listar` com filtro e `editar` não leem o schema hoje. A detecção não pode custar uma
   requisição a mais em quem já usa as colunas padrão.
 - **7 e 9:** operação nova precisa de nome no MCP. Decidir a parte 10 antes evita criar nome que

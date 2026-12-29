@@ -91,7 +91,7 @@ qual arquivo cada tipo de mudança entra.
     subcomandos — o teste de contrato `tests/contrato/` compara a CLI com um retrato do que
     ela aceita, e uma falha ali é regressão, não motivo para regravar o retrato;
   - o apelido `notion-tasks`, que é permanente;
-  - as rotas REST, os serializers, o envelope de erro (`validacao`, `nao_encontrado`,
+  - as rotas REST, os campos das respostas, o envelope de erro (`validacao`, `nao_encontrado`,
     `erro_upstream`, `erro_interno`) e as ferramentas `notion.*` do MCP.
 - **Tipos e validação.** `TypedDict` para payloads, `dataclass` para resultados; valide
   entradas externas. Operações destrutivas exigem confirmação explícita (ex.:
