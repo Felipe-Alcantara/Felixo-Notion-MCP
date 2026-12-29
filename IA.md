@@ -2588,3 +2588,19 @@ simulação.
 
 **Limitações.** (a) Testado com HTTP simulado; nada foi lido nem enviado no Notion real desta vez. (b) O envio em várias partes,
 para arquivos acima de 20 MB em plano pago, continua fora. (c) Ícone e capa seguem reduzidos a 5 MB em qualquer plano.
+
+## [2026-12-28] "Tarefas relacionadas" traz o motivo mesmo quando o corpo já cita a tarefa
+
+**Contexto.** O `importar-tarefas` pulava a ligação cujo link aparecia em qualquer lugar da página. Um rascunho que citava
+`chave:b` no contexto ficava sem a linha de B na seção, e o motivo da relação se perdia. O `--conferir` usava a mesma regra e
+não acusava.
+
+**Decisão.** Só conta a linha própria dentro da seção "Tarefas relacionadas": a tarefa da linha é a do primeiro link dela.
+`itens_sem_linha` (`domain/rascunhos_de_tarefas.py`) decide isso para a gravação e para a conferência.
+
+- Link no motivo de outra ligação também não conta.
+- Rodar de novo um lote antigo acrescenta, uma vez, as linhas que faltaram. Nada do corpo é reescrito.
+
+**Limitações.** (a) Duas relações diferentes entre as mesmas tarefas: se a segunda entra numa importação posterior, a linha da
+primeira já basta e o motivo novo não é escrito (já era assim). (b) Testado com o workspace em memória e com a ida e volta
+pelos blocos; nada foi gravado no Notion real.
