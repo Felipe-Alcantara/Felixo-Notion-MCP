@@ -39,8 +39,10 @@ seções 3, 7 e 8.
 
 Feitas em 29/12/2026: 1 ([#32](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/32)), 2 ([#33](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/33)), 3 ([#34](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/34)), 4
 ([#35](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/35)), 5
-([#36](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/36)) e 6
-([#37](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/37)). As demais estão abertas.
+([#36](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/36)), 6
+([#37](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/37)) e 7
+([#38](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/38)), esta sem ferramenta nem comando ainda.
+As demais estão abertas.
 
 | # | Parte | Pronta quando |
 | --- | --- | --- |
@@ -67,7 +69,11 @@ Pontos a resolver dentro das partes:
 - **6 (resolvido):** `listar` com filtro e `editar` não leem o schema. Eles tentam com as colunas
   padrão e só o leem se o Notion recusar (400, que não grava nada). Quem usa as colunas padrão
   continua com uma requisição.
-- **7 e 9:** operação nova precisa de nome no MCP. Decidir a parte 10 antes evita criar nome que
+- **7 (feita até onde não depende de nome):** `services/publicacao.py` tem `importar_artigo` e
+  `registrar_publicacao`, e o conversor ganhou `artigo=True`. Falta declará-las como operações, o
+  que exige o nome no MCP; só o comando na CLI também não dá, porque a paridade recusa comando
+  sem ferramenta.
+- **9:** operação nova precisa de nome no MCP. Decidir a parte 10 antes evita criar nome que
   depois muda.
 
 ## Depende do mantenedor
@@ -75,5 +81,7 @@ Pontos a resolver dentro das partes:
 - **Quando trocar os nomes das ferramentas (parte 10).** A spec manda tirar os nomes `notion.*`.
   Isso quebra quem já configurou permissões ou prompts com eles, e o AI Core depende dos nomes
   finais. É mudança de versão publicada, então a data é do mantenedor.
+- **Se a leitura da CLI e do MCP adota as listas compactas e a numeração real** do modo artigo.
+  Hoje cada item sai como `1.`, com linha em branco entre eles. Mudar altera a saída de `conteudo`.
 - **Medir a API nova no workspace real (parte 11).** O critério de aceite da spec exige a medição
   antes da troca, com o token do mantenedor.

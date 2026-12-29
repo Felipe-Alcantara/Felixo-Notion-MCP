@@ -22,7 +22,9 @@ _PRAZO = re.compile(r"\b(prazo|vencimento|vence|entrega|limite|deadline|due)\b")
 _NAO_E_STATUS = re.compile(r"\b(prior|urg|esforco|duracao|effort)")
 
 
-def _normalizar(nome: str) -> str:
+def normalizar_nome(nome: str) -> str:
+    """Nome de coluna ou opção para comparar: sem acento, emoji, ``_`` nem maiúscula."""
+
     sem_acento = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode()
     return sem_acento.replace("_", " ").casefold().strip()
 
@@ -34,8 +36,8 @@ def _do_tipo(propriedades: Propriedades, tipo: str) -> list[str]:
 def _pelo_nome(propriedades: Propriedades, tipo: str, palavras: re.Pattern[str]) -> str | None:
     """Coluna do ``tipo`` com uma das ``palavras`` no nome; vence a que só tem a palavra."""
 
-    nomes = [n for n in _do_tipo(propriedades, tipo) if palavras.search(_normalizar(n))]
-    exatos = [n for n in nomes if palavras.fullmatch(_normalizar(n))]
+    nomes = [n for n in _do_tipo(propriedades, tipo) if palavras.search(normalizar_nome(n))]
+    exatos = [n for n in nomes if palavras.fullmatch(normalizar_nome(n))]
     return next(iter(exatos or nomes), None)
 
 
@@ -58,7 +60,11 @@ def coluna_de_status(propriedades: Propriedades, *, exceto: str | None = None) -
     )
     if pelo_nome:
         return pelo_nome
-    sobras = [n for n in _do_tipo(candidatas, "status") if not _NAO_E_STATUS.search(_normalizar(n))]
+    sobras = [
+        nome
+        for nome in _do_tipo(candidatas, "status")
+        if not _NAO_E_STATUS.search(normalizar_nome(nome))
+    ]
     if len(sobras) == 1:
         return sobras[0]
     return _pelo_nome(candidatas, "checkbox", _CONCLUIDA)

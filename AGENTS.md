@@ -250,6 +250,8 @@ Localize o alvo (os caminhos de `src/` são o arquivo a editar):
 | Modelo de tarefas (`Tarefa`, `TaskList`) | `src/felixo_notion_mcp/domain/tasks.py` |
 | Detectar as colunas de título, status, concluída e prazo num database sem os nomes padrão | `src/felixo_notion_mcp/domain/colunas_de_tarefa.py` |
 | Conversão Markdown ↔ blocos; builders de propriedade (fatia de texto >2000); schema de coluna por tipo (`schema_propriedade`, `valor_de_texto`) | `src/felixo_notion_mcp/domain/content.py`, `properties.py`, `readers.py` |
+| Markdown para publicar em vez de regravar (`blocos_para_markdown(..., artigo=True)`: listas compactas, numeração real, callout, comentário no bloco sem equivalente) | `src/felixo_notion_mcp/domain/content.py` |
+| Importar uma página como artigo de blog e registrar no Notion a URL e o status "publicado" (ainda sem comando nem ferramenta) | `src/felixo_notion_mcp/services/publicacao.py`; a escolha das colunas, em `src/felixo_notion_mcp/domain/publicacao.py` |
 | Inventário/varredura do workspace | `src/felixo_notion_mcp/services/inventory.py` |
 | Mapa do workspace em JSON e relatório HTML (`mapear --saida/--html` e a opção Mapear do menu) | `src/felixo_notion_mcp/services/mapa_workspace.py` |
 | Saneamento de texto/JSON (surrogates), `fatiar_utf16`, `normalizar_id` | `src/felixo_notion_mcp/core/utils.py` |

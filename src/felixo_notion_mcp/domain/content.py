@@ -1543,7 +1543,9 @@ def _prefixo_numerado(linha: str) -> str | None:
     return None
 
 
-def blocos_para_markdown(blocos: list[dict[str, Any]], *, escapar: bool = True) -> str:
+def blocos_para_markdown(
+    blocos: list[dict[str, Any]], *, escapar: bool = True, artigo: bool = False
+) -> str:
     """Converte blocos do Notion de volta em Markdown legível.
 
     Tipos conhecidos viram a marcação correspondente; tipos desconhecidos que
@@ -1563,31 +1565,61 @@ def blocos_para_markdown(blocos: list[dict[str, Any]], *, escapar: bool = True) 
         escapar: ``False`` devolve o Markdown sem escape, para quem só **compara
             ou converte** o texto (a busca ``contendo``, a exportação DOCX) e não
             o regrava.
+        artigo: Markdown para publicar, e não para regravar no Notion: listas sem
+            linha em branco entre os itens e com a numeração real, callout como
+            citação com o emoji, imagem sem legenda com texto alternativo e um
+            comentário HTML no lugar do bloco que não tem como virar Markdown.
 
     Returns:
         O texto em Markdown, com blocos separados por linha em branco.
     """
 
     linhas: list[str] = []
+    anterior, numero = "", 0
     for bloco in blocos:
-        linha = _bloco_para_linha(bloco, escapar=escapar)
         tipo = str(bloco.get("type", ""))
+        continua_lista = artigo and tipo == anterior and tipo in _TIPOS_QUE_ANINHAM
+        ordem = numero + 1 if continua_lista else 1
+        linha = _bloco_para_linha(bloco, escapar=escapar, artigo=artigo, numero=ordem)
         # As linhas de uma tabela já são consumidas por _tabela_para_markdown;
         # reprocessá-las como filhos genéricos duplicaria o conteúdo.
         filhos = None if tipo == "table" else bloco.get("_filhos")
-        aninhado = blocos_para_markdown(filhos, escapar=escapar) if filhos else ""
+        aninhado = (
+            blocos_para_markdown(filhos, escapar=escapar, artigo=artigo) if filhos else ""
+        )
         if aninhado and tipo in _TIPOS_RECUADOS_NA_LEITURA:
             # Filhos de lista/tarefa/toggle recuados sob o pai, na coluna do
             # conteúdo do marcador — o mesmo Markdown que a escrita aninha.
-            recuo = " " * (3 if tipo == "numbered_list_item" else 2)
+            recuo = " " * (len(f"{ordem}. ") if tipo == "numbered_list_item" else 2)
             corpo = "\n".join(recuo + parte if parte else parte for parte in aninhado.split("\n"))
-            linhas.append(f"{linha or ''}\n{corpo}")
+            # Num artigo, um parágrafo colado no item viraria continuação do texto dele.
+            solto = artigo and filhos[0].get("type") not in _TIPOS_QUE_ANINHAM
+            quebra = "\n\n" if solto else "\n"
+            linha, aninhado = f"{linha or ''}{quebra}{corpo}", ""
+        elif artigo and linha is None and not aninhado and tipo not in _TIPOS_QUE_PODEM_SUMIR:
+            linha = f'<!-- bloco do Notion sem equivalente em Markdown: "{tipo}" -->'
+        if linha is None and not aninhado:
             continue
-        if linha is not None:
+        if linha is not None and continua_lista:
+            linhas[-1] += f"\n{linha}"
+        elif linha is not None:
             linhas.append(linha)
         if aninhado:
             linhas.append(aninhado)
+        anterior, numero = tipo, ordem
     return "\n\n".join(linhas)
+
+
+def imagens_dos_blocos(blocos: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """``url`` e ``alt`` de cada imagem, na ordem da página, inclusive as aninhadas."""
+
+    imagens: list[dict[str, str]] = []
+    for bloco in blocos:
+        if bloco.get("type") == "image":
+            url, legenda = _url_e_legenda(bloco)
+            imagens.append({"url": url, "alt": legenda or _ALT_SEM_LEGENDA})
+        imagens += imagens_dos_blocos(bloco.get("_filhos") or [])
+    return imagens
 
 
 def _titulo_child_database(bloco: dict[str, Any]) -> str:
@@ -1597,7 +1629,9 @@ def _titulo_child_database(bloco: dict[str, Any]) -> str:
     return titulo or "(sem título)"
 
 
-def _bloco_para_linha(bloco: dict[str, Any], *, escapar: bool = True) -> str | None:
+def _bloco_para_linha(
+    bloco: dict[str, Any], *, escapar: bool = True, artigo: bool = False, numero: int = 1
+) -> str | None:
     """Converte um único bloco em sua linha Markdown (``None`` se vazio)."""
 
     tipo = bloco.get("type", "")
@@ -1606,7 +1640,7 @@ def _bloco_para_linha(bloco: dict[str, Any], *, escapar: bool = True) -> str | N
         lingua = bloco.get("code", {}).get("language", "")
         return f"```{lingua}\n{texto}\n```"
     if tipo == "image":
-        return _imagem_para_markdown(bloco)
+        return _imagem_para_markdown(bloco, sem_legenda=_ALT_SEM_LEGENDA if artigo else "")
     if tipo == "table":
         return _tabela_para_markdown(bloco, escapar=escapar)
     texto = _texto_de_bloco(bloco, escapar=escapar)
@@ -1624,7 +1658,11 @@ def _bloco_para_linha(bloco: dict[str, Any], *, escapar: bool = True) -> str | N
     if tipo == "bulleted_list_item":
         return f"- {texto}"
     if tipo == "numbered_list_item":
-        return f"1. {texto}"
+        return f"{numero}. {texto}"
+    if tipo == "callout" and artigo:
+        icone = bloco.get("callout", {}).get("icon") or {}
+        emoji = f"{icone.get('emoji')} " if icone.get("type") == "emoji" else ""
+        return f"> {emoji}{texto}"
     if tipo == "to_do":
         marca = "x" if bloco.get("to_do", {}).get("checked") else " "
         return f"- [{marca}] {texto}"
@@ -1637,14 +1675,26 @@ def _bloco_para_linha(bloco: dict[str, Any], *, escapar: bool = True) -> str | N
     return texto or None
 
 
-def _imagem_para_markdown(bloco: dict[str, Any]) -> str:
-    """Reconstrói ``![alt](url)`` a partir de um bloco ``image``."""
+#: Num artigo, estes vazios somem; qualquer outro bloco sem texto vira um comentário.
+_TIPOS_QUE_PODEM_SUMIR = frozenset({*_TIPOS_TEXTO, "column_list", "column"})
+
+#: Texto alternativo da imagem sem legenda num artigo.
+_ALT_SEM_LEGENDA = "imagem"
+
+
+def _url_e_legenda(bloco: dict[str, Any]) -> tuple[str, str]:
+    """URL e legenda (texto puro) de um bloco ``image``."""
 
     imagem = bloco.get("image", {})
-    tipo = imagem.get("type", "external")
-    url = imagem.get(tipo, {}).get("url", "")
-    alt = "".join(_texto_de_item(i) for i in imagem.get("caption", []))
-    return f"![{alt}]({url})"
+    url = imagem.get(imagem.get("type", "external"), {}).get("url", "")
+    return url, "".join(_texto_de_item(i) for i in imagem.get("caption", []))
+
+
+def _imagem_para_markdown(bloco: dict[str, Any], *, sem_legenda: str = "") -> str:
+    """Reconstrói ``![alt](url)`` a partir de um bloco ``image``."""
+
+    url, legenda = _url_e_legenda(bloco)
+    return f"![{legenda or sem_legenda}]({url})"
 
 
 def _tabela_para_markdown(bloco: dict[str, Any], *, escapar: bool = True) -> str:
