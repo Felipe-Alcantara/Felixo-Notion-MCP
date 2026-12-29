@@ -163,6 +163,7 @@ Felixo-Notion-MCP/
 Os comandos recentes transformam fontes web e blogs em material organizado para pesquisa:
 
 - `coletar-artigos` descobre URLs por feed, sitemap e página inicial; `--extrair` também baixa e extrai os artigos.
+- `artigo-markdown` baixa um artigo pelo link e grava só o miolo em Markdown, com as imagens no lugar e os metadados que o `artigo-pdf` lê.
 - Para blogs versionados, a biblioteca também pode baixar uma pasta de conteúdo diretamente do GitHub, sem clonar o repositório.
 - `traduzir` traduz Markdown preservando blocos de código e estrutura.
 - `artigo-pdf` gera PDF a partir de Markdown com autoria, URL de origem e aviso de licença opcional.
@@ -291,6 +292,7 @@ notion-tasks relatorios-do-git --database <id> --descobrir ./repositorios --dry-
 
 # Biblioteca de conteúdo (disponível no checkout unificado)
 notion-tasks coletar-artigos https://exemplo.com --extrair
+notion-tasks artigo-markdown https://exemplo.com/um-artigo artigo.md
 notion-tasks traduzir artigo.md artigo-pt.md --idioma "português do Brasil"
 notion-tasks artigo-pdf artigo.md artigo.pdf --url-original https://exemplo.com/artigo --autor "Nome"
 notion-tasks gerar-capa "Título" "Subtítulo" capa.png
