@@ -50,7 +50,8 @@ Não precisa de checkout nem de módulos locais. O CLI já tem tudo pronto. Ver 
 > `notion-tasks-cli`, `notion-starter`); senão eles apagam ou sombreiam a cópia. O venv é de propósito: o monólito exige
 > `mcp>=2.3,<3`, e instalar no Python do usuário trocaria o `mcp` de outras ferramentas (medido: 1.28.1 → 2.3.0).
 > Para receber correções basta `git -C <clone> pull --ff-only` (a instalação é editável, não precisa reinstalar). Conferir:
-> `felixo-notion-mcp doctor` (a linha do pacote termina em `checkout editável` e aponta para `<clone>`).
+> `felixo-notion-mcp doctor` (a linha do pacote termina em `checkout editável` e aponta para `<clone>`; a linha `Clone`
+> diz quantos commits ele está atrás do `origin/main`).
 
 **Regras de operação no Notion (valem para CLI e MCP):**
 
@@ -117,6 +118,7 @@ no Python do sistema). O `start_app.py` abre mesmo num Python onde ainda não h�
 > `checkout editável`); a mesma informação aparece no Status do `start_app.py`. Se a pasta
 > não for `src/felixo_notion_mcp` deste checkout, a sua edição **não está sendo executada**.
 > O `doctor` só **informa**: diferente do antigo `check-dev.py`, ele não avisa nem falha por isso.
+> Clone atrás do `origin/main` ele avisa, sem falhar: atualiza só essa referência (`git fetch`) e conta os commits.
 
 Funcionalidade nova entra aqui, na camada certa. O que a camada `api/` não pode ter é regra de
 negócio: se a borda precisa de uma regra, ela vira um caso de uso em `services/`.
@@ -245,7 +247,7 @@ Localize o alvo (os caminhos de `src/` são o arquivo a editar):
 | Envelope de erro da CLI (`codigo`, `proximo_passo`) | `src/felixo_notion_mcp/api/cli/erros.py` |
 | Atualização dos binários nativos, versão embutida | `src/felixo_notion_mcp/api/cli/atualizacao_nativa.py`, `versao.py` |
 | Contrato de linha de comando (retrato do parser) | `src/felixo_notion_mcp/api/cli/retrato.py` e `tests/contrato/retrato_cli.json` |
-| `doctor`: de onde o pacote é importado | `src/felixo_notion_mcp/core/origem.py` (usado por `api/cli/unificada.py` e pelo Status do launcher) |
+| `doctor`: de onde o pacote é importado e o atraso do clone | `src/felixo_notion_mcp/core/origem.py` (usado por `api/cli/unificada.py`; a origem também pelo Status do launcher) |
 | Regra de negócio compartilhada (tarefas, clonagem, conteúdo, ingestão, sync GitHub, exportação DOCX, anexos, import retomável) | `src/felixo_notion_mcp/services/` |
 | Relatório por dia em um database (upsert pela data; anexa em vez de duplicar) — padrão de hora/duração em [`docs/PADRAO-RELATORIOS.md`](docs/PADRAO-RELATORIOS.md) | `src/felixo_notion_mcp/services/relatorios_diarios.py` |
 | Histórico de um repositório git agrupado por dia (lógica pura, sem rede) | `src/felixo_notion_mcp/domain/git_historico.py` |
