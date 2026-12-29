@@ -125,6 +125,9 @@ comando (cron/Agendador de Tarefas) apontando para as suas contas.
 - **Faltou a coluna de hash do README** — databases criados antes desse recurso não
   a têm; o comando **cria a coluna automaticamente** na primeira sincronização com
   README.
+- **A leitura do README falhou (rede, limite da API)** — a cópia que está no Notion fica
+  como estava, a falha aparece em `erros` e a próxima execução tenta de novo. A subpágina
+  só sai quando o GitHub responde que o repositório não tem README.
 - **Quero criar a database do zero** — a estrutura (schema) está em
   `services/inventario_github.py` (`construir_schema` e `garantir_database`). Hoje a
   criação com esse schema é chamada por Python; o `criar-database` da CLI é genérico e

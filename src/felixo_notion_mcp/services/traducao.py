@@ -91,8 +91,9 @@ def traduzir_markdown(
             partes.append(trecho.texto)
         else:
             prompt = PROMPT.format(idioma=idioma, texto=trecho.texto)
-            partes.append(provedor.completar(prompt, modelo=modelo).strip())
-    return "\n\n".join(partes).strip() + "\n"
+            # Só as linhas vazias do começo saem: o recuo da primeira linha é conteúdo.
+            partes.append(provedor.completar(prompt, modelo=modelo).strip("\n").rstrip())
+    return "\n\n".join(partes).strip("\n") + "\n"
 
 
 def traduzir_artigo(

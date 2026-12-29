@@ -2730,3 +2730,23 @@ eles nasciam sem `Projeto`.
 
 **Limitações.** (a) Privados de organização continuam fora: o token é sempre de uma pessoa. (b) A descrição do repositório
 privado vai para o Notion, com as outras propriedades. (c) Provado com a API do GitHub falsa, sem token real de outra conta.
+
+## [2026-12-29] MCP: `replace_text`, contagem no `append_content` e recuo no `translate_markdown`; falha ao ler o README não apaga a cópia
+
+**Contexto.** Três pendências da entrada de 26/10/2026 sobre o MCP, e uma perda achada na leitura do `atualizar-github`.
+
+**Decisão.**
+
+- `notion.replace_text(block_id, antigo, novo, todas=False)` é o `trocar_trecho` da CLI no MCP: o caminho para o bloco com
+  menção, equação, sublinhado ou cor, que o `edit_block` recusa. Ficou de fora um `aceitar_perda_de_formatacao` no
+  `edit_block`, porque liberaria apagar menção. A anotação é `idempotentHint=False`: repetir pode trocar de novo.
+- `append_content` devolve `blocos_anexados` como inteiro (saía o `ResultadoEscrita`, que o teste não pegava porque se compara
+  com `int`) e ganha `blocos_criados`, como o `escrever` da CLI.
+- `translate_markdown` usa `_markdown_obrigatorio`. O `strip()` do serviço também tirava o recuo, da resposta de cada trecho:
+  agora só as linhas vazias do começo e o espaço do fim saem. Vale para o `traduzir` da CLI.
+- `atualizar-github`: uma falha em `detalhar_repo` virava "README vazio", que apagava a subpágina e zerava o hash. Agora a
+  subpágina e o hash ficam, e `Atualizado em` não avança, para o `--apenas-mudancas` tentar de novo.
+
+**Limitações.** (a) `replace_text` foi provado com a API do Notion falsa, não com uma menção real. (b) O modelo pode devolver a
+tradução sem o recuo, mesmo recebendo o texto com ele. (c) Se o README for lido e a **escrita** da cópia nova falhar no Notion,
+a antiga já saiu e o hash novo já foi gravado: a cópia só volta quando o README mudar.

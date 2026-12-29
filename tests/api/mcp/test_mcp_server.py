@@ -42,7 +42,9 @@ from felixo_notion_mcp.api.mcp.server import (
     move_page,
     move_status,
     read_page_content,
+    replace_text,
     search,
+    translate_markdown,
     update_github_inventory,
     update_project_page,
     upload_file,
@@ -151,6 +153,12 @@ class TestAnotacoesMCP:
         assert ann.destructive_hint is False
         assert ann.idempotent_hint is True
 
+    def test_replace_text_e_write_e_nao_idempotente(self):
+        ann = self._tools()["notion.replace_text"].annotations
+        assert ann.read_only_hint is False
+        assert ann.destructive_hint is False
+        assert ann.idempotent_hint is False
+
     def test_delete_block_e_destrutivo(self):
         ann = self._tools()["notion.delete_block"].annotations
         assert ann.read_only_hint is False
@@ -174,6 +182,7 @@ class TestAnotacoesMCP:
             "notion.read_page_content",
             "notion.append_content",
             "notion.edit_block",
+            "notion.replace_text",
             "notion.delete_block",
             "notion.list_database_rows",
             "notion.clone_database",
@@ -673,12 +682,21 @@ class TestConteudo:
         responses.add(
             responses.PATCH,
             f"{NOTION_BASE_URL}/blocks/page1/children",
-            json={"results": []},
+            json={"results": [{"id": "n1"}, {"id": "n2"}]},
             status=200,
         )
         with self._patch_cliente():
             resultado = append_content(page_id="page1", markdown="a\nb")
-        assert resultado == {"id": "page1", "blocos_anexados": 2}
+        # ResultadoEscrita se compara com int: so o tipo mostra que saiu um numero.
+        assert type(resultado["blocos_anexados"]) is int
+        assert resultado == {
+            "id": "page1",
+            "blocos_anexados": 2,
+            "blocos_criados": [
+                {"id": "n1", "tipo": "paragraph"},
+                {"id": "n2", "tipo": "paragraph"},
+            ],
+        }
 
     @responses.activate
     def test_edit_block_atualiza(self):
@@ -718,6 +736,64 @@ class TestConteudo:
         corpo = json.loads(responses.calls[-1].request.body)
         assert list(corpo) == ["heading_3"]
         assert corpo["heading_3"]["rich_text"][0]["text"]["content"] == "5. Desligar a atualização"
+
+    @staticmethod
+    def _mockar_bloco_com_mencao() -> dict:
+        """Paragrafo com um trecho colorido e uma mencao de pagina; devolve a mencao."""
+
+        mencao = {
+            "type": "mention",
+            "mention": {"type": "page", "page": {"id": "pg-x"}},
+            "annotations": {"color": "default"},
+        }
+        trecho = {
+            "type": "text",
+            "text": {"content": "Rever na segunda: "},
+            "plain_text": "Rever na segunda: ",
+            "annotations": {"underline": True, "color": "red"},
+        }
+        rich_text = [trecho, {**mencao, "plain_text": "Projeto", "href": "https://notion.so/pg-x"}]
+        responses.add(
+            responses.GET,
+            f"{NOTION_BASE_URL}/blocks/b1",
+            json={"id": "b1", "type": "paragraph", "paragraph": {"rich_text": rich_text}},
+            status=200,
+        )
+        responses.add(
+            responses.PATCH, f"{NOTION_BASE_URL}/blocks/b1", json={"id": "b1"}, status=200
+        )
+        return mencao
+
+    @responses.activate
+    def test_replace_text_troca_o_trecho_e_preserva_mencao_e_cor(self):
+        mencao = self._mockar_bloco_com_mencao()
+        with self._patch_cliente():
+            resultado = replace_text(block_id=" b1 ", antigo="segunda", novo="terça")
+        assert (resultado["id"], resultado["editado"], resultado["ocorrencias"]) == ("b1", True, 1)
+        enviado = json.loads(responses.calls[-1].request.body)["paragraph"]["rich_text"]
+        assert enviado == [
+            {
+                "type": "text",
+                "text": {"content": "Rever na terça: "},
+                "annotations": {"underline": True, "color": "red"},
+            },
+            mencao,
+        ]
+
+    @responses.activate
+    @pytest.mark.parametrize("antigo", ["", "sexta", "n"])
+    def test_replace_text_recusa_trecho_vazio_ausente_ou_ambiguo_sem_gravar(self, antigo):
+        self._mockar_bloco_com_mencao()
+        with self._patch_cliente(), pytest.raises(ValueError, match="trecho"):
+            replace_text(block_id="b1", antigo=antigo, novo="x")
+        assert [chamada.request.method for chamada in responses.calls] == ["GET"]
+
+    @responses.activate
+    def test_edit_block_que_perderia_a_mencao_indica_o_replace_text(self):
+        self._mockar_bloco_com_mencao()
+        with self._patch_cliente(), pytest.raises(ValueError, match="notion.replace_text"):
+            edit_block(block_id="b1", markdown="Rever na terça")
+        assert [chamada.request.method for chamada in responses.calls] == ["GET"]
 
     @staticmethod
     def _codigo_enviado() -> str:
@@ -775,13 +851,26 @@ class TestConteudo:
             resultado = append_content(page_id="page1", markdown="  - a\n  - b")
         filhos = json.loads(responses.calls[-1].request.body)["children"]
         assert [bloco["type"] for bloco in filhos] == ["bulleted_list_item"] * 2
-        assert resultado == {"id": "page1", "blocos_anexados": 2}
+        assert resultado["blocos_anexados"] == 2
 
     @pytest.mark.parametrize("ferramenta", [append_content, edit_block])
     def test_markdown_so_com_espacos_continua_sendo_recusado(self, ferramenta):
         argumentos = {"page_id" if ferramenta is append_content else "block_id": "x"}
         with self._patch_cliente(), pytest.raises(ValueError, match="markdown"):
             ferramenta(markdown="  \n\t ", **argumentos)
+
+    def test_translate_markdown_entrega_e_devolve_o_recuo_inicial(self):
+        prompts = []
+
+        class _Eco:
+            def completar(self, prompt, *, modelo=None):
+                prompts.append(prompt)
+                return prompt.split("---\n", 1)[1]
+
+        with mock.patch("felixo_notion_mcp.integrations.openrouter.ProvedorOpenRouter", _Eco):
+            resultado = translate_markdown(texto="    codigo\n\nola")
+        assert prompts[0].endswith("---\n    codigo\n\nola")
+        assert resultado == {"texto": "    codigo\n\nola\n"}
 
     @responses.activate
     def test_delete_block_arquiva(self):

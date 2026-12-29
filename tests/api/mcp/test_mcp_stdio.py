@@ -50,6 +50,7 @@ FERRAMENTAS_ESPERADAS = {
     "notion.clone_database",
     "notion.append_content",
     "notion.edit_block",
+    "notion.replace_text",
     "notion.delete_block",
     "notion.create_database",
     "notion.import_spreadsheet",

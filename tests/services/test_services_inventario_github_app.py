@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import re
+from unittest import mock
 
 import pytest
 import responses
 
-from felixo_notion_mcp.integrations.github import GitHubClient, RepoInfo
+from felixo_notion_mcp.integrations.github import GitHubAPIError, GitHubClient, RepoInfo
 from felixo_notion_mcp.services.inventario_github import (
     CamposGitHub,
     ResumoInventario,
@@ -407,6 +408,45 @@ def test_atualizar_existente_readme_mudou_substitui_subpagina():
     assert resumo.readmes_atualizados == 1
     assert notion.blocos_excluidos == ["blk-velho"]  # apagou a antiga
     assert notion.subpaginas  # recriou
+
+
+def test_atualizar_nao_apaga_o_readme_quando_a_leitura_falha():
+    # A falha virava "README vazio": a cópia era apagada e o hash, zerado.
+    repo = _repo("r1")
+    notion = _NotionFixo(
+        existentes={repo.url_html: "pagina-1"},
+        hashes={"pagina-1": "hashantigo000000"},
+        blocos={"pagina-1": [_readme_child()]},
+        datas={"pagina-1": "2026-06-20T00:00:00Z"},
+    )
+    github = _GitHubFixo({"felipe": [repo]})
+    github.detalhar_repo = mock.Mock(side_effect=GitHubAPIError(502, "fora do ar"))
+
+    resumo = atualizar_repos(
+        ["felipe"], DB, github_client=github, notion_client=notion, apenas_mudancas=True
+    )
+
+    assert notion.blocos_excluidos == []
+    assert notion.subpaginas == []
+    ((_, props),) = notion.atualizados
+    assert "README hash" not in props
+    assert "Atualizado em" not in props  # senão o --apenas-mudancas pularia a nova tentativa
+    assert resumo.paginas_atualizadas == 1
+    assert len(resumo.erros) == 1 and "felipe/r1" in resumo.erros[0]
+
+
+def test_atualizar_readme_removido_do_repositorio_sai_do_notion():
+    # Leitura que deu certo e não achou README continua apagando a cópia.
+    repo = _repo("r1")
+    notion = _NotionFixo(
+        existentes={repo.url_html: "pagina-1"},
+        hashes={"pagina-1": "hashantigo000000"},
+        blocos={"pagina-1": [_readme_child()]},
+    )
+    github = _GitHubFixo({"felipe": [repo]})
+    resumo = atualizar_repos(["felipe"], DB, github_client=github, notion_client=notion)
+    assert notion.blocos_excluidos == ["blk-readme"]
+    assert resumo.erros == []
 
 
 def test_atualizar_remove_readmes_duplicados_antes_de_recriar():
