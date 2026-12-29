@@ -1977,6 +1977,9 @@ def cmd_editar_linha(args: argparse.Namespace, *, client_factory: ClientFactory)
     page_id = _id_notion(args.page_id, "page_id")
     valores = _pares_chave_valor(args.set, "--set")
     acrescentos = _pares_chave_valor(args.append, "--append")
+    vazios = [nome for nome, texto in acrescentos.items() if not texto]
+    if vazios:
+        raise CLIError(f"--append sem texto para acrescentar em: {', '.join(vazios)}.")
     cliente = client_factory()
     preflight: svc_preflight.ResultadoPreflight | None = None
     if _preflight_necessario(valores, estrito=estrito, dry_run=dry_run):
@@ -5177,6 +5180,39 @@ def construir_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _recusar_argumento_cortado() -> None:
+    """Para quando um atalho ``.cmd`` ou ``.bat`` cortou o texto na quebra de linha.
+
+    O cmd.exe descarta tudo depois da primeira quebra, e o comando gravaria o texto pela metade
+    dizendo que deu certo. O corte deixa uma aspa aberta: um argumento posto no fim da linha é
+    engolido pelo último em vez de contar como mais um.
+
+    shortcut: texto sem espaço (quem chama não põe aspas) ou com aspas soltas vindas do PowerShell
+    5.1 pode ser cortado sem deixar aspa aberta; só o executável, sem ``.cmd``, resolve esses.
+    """
+
+    if os.name != "nt":
+        return
+    import ctypes
+
+    ler_linha = ctypes.WinDLL("kernel32").GetCommandLineW
+    ler_linha.restype = ctypes.c_wchar_p
+    linha = ler_linha()
+
+    def contar(texto: str) -> int:
+        total = ctypes.c_int()
+        ctypes.WinDLL("shell32").CommandLineToArgvW(texto, ctypes.byref(total))
+        return total.value
+
+    if contar(f"{linha} x") == contar(linha):
+        raise CLIError(
+            "O último texto do comando chegou com uma aspa aberta, sinal de que foi cortado. Nada "
+            "foi gravado. Um atalho .cmd ou .bat perde tudo depois da primeira quebra de linha: "
+            "chame o notion-tasks.exe (scripts/instalar_notion_tasks.py o põe no PATH) ou mande o "
+            "texto num arquivo (--arquivo-md ou --arquivo)."
+        )
+
+
 def executar(
     argv: Sequence[str] | None = None,
     *,
@@ -5208,6 +5244,7 @@ def executar(
         )
         return erro.saida, _envelope_erro(erro)
     try:
+        _recusar_argumento_cortado()
         dados = _despachar(args, tasklist_factory=tasklist_factory, client_factory=client_factory)
         return 0, _envelope(True, dados=dados) if args.json else _formatar_humano(
             args.comando, dados

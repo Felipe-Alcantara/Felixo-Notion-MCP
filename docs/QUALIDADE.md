@@ -56,7 +56,7 @@ O workflow [`ci.yml`](../.github/workflows/ci.yml) roda a cada push no `main` e 
   (`scripts/qualidade/verificar_links.py`). A suíte roda com um `.env` ilegível no checkout, para
   acusar quem o leia, e no Ubuntu com Python 3.13 roda de novo sem rede e com só o extra `dev`;
 - o instalador do `notion-tasks` (`scripts/instalar_notion_tasks.py`) de verdade, duas vezes seguidas,
-  em Ubuntu, Windows e macOS;
+  em Ubuntu, Windows e macOS, e o comando instalado recebendo um texto de duas linhas;
 - `npm run lint`, `npm run build` e `npm audit --audit-level=high` no `front/`;
 - construção do wheel e **conferência do conteúdo** (`scripts/empacotamento/conferir_wheel.py`:
   o bundle da SPA, os assets que o `index.html` cita e os arquivos que os chunks importam ou

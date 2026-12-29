@@ -110,6 +110,13 @@ def test_comando_de_outra_instalacao_fica_como_esta(maquina, monkeypatch, no_pat
     assert not maquina.pasta.exists()
 
 
+def test_atalho_cmd_e_alheio_mesmo_chamando_o_nosso_venv(tmp_path):
+    atalho = tmp_path / "notion-tasks.CMD"
+    atalho.write_text(f'@"{tmp_path}\\python.exe" %*', encoding="utf-8")
+
+    assert instalador._e_de_outra_instalacao(atalho, tmp_path)
+
+
 @precisa_do_git
 @pytest.mark.parametrize("trabalho", ["mudança", "branch"])
 def test_clone_com_trabalho_da_pessoa_fica_como_esta(maquina, trabalho):

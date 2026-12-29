@@ -63,10 +63,14 @@ def _conferir_maquina(pasta: Path) -> None:
 
 
 def _e_de_outra_instalacao(comando: Path, venv: Path) -> bool:
-    """O executável que o pip gera guarda o caminho do Python dele; o nosso aponta para o venv."""
+    """O executável que o pip gera guarda o caminho do Python dele; o nosso aponta para o venv.
+
+    Um ``.cmd`` nunca é nosso, mesmo que chame o venv: a cópia gravaria um ``.exe`` com esse nome.
+    """
 
     return comando.is_symlink() or (
-        comando.exists() and str(venv).encode() not in comando.read_bytes()
+        comando.exists()
+        and (comando.suffix.lower() != EXE or str(venv).encode() not in comando.read_bytes())
     )
 
 
@@ -113,7 +117,9 @@ def instalar(pasta: Path) -> None:
             + "\n  ".join(alheios)
             + "\nSe for antigo, desinstale-o e rode de novo. Com pip: python -m pip uninstall "
             "notion-automacoes notion-tasks-cli notion-starter. Com pipx: pipx uninstall "
-            "notion-automacoes. Se veio deste script com outra --pasta, repita a mesma --pasta."
+            "notion-automacoes. Se for um atalho .cmd ou .bat, que corta texto na quebra de "
+            "linha, apague o arquivo. Se veio deste script com outra --pasta, repita a mesma "
+            "--pasta."
         )
 
     _preparar_clone(clone)
