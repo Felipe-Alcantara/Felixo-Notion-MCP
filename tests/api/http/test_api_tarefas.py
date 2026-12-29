@@ -351,12 +351,10 @@ def test_falha_do_notion_vira_502(client):
 def test_configuracao_ausente_orienta_iniciar_tudo(client, monkeypatch):
     from django.core.exceptions import ImproperlyConfigured
 
-    from felixo_notion_mcp.api.http.rest import views
-
     def falhar(*args, **kwargs):
         raise ImproperlyConfigured("detalhe interno")
 
-    monkeypatch.setattr(views.svc, "listar_tarefas", falhar)
+    monkeypatch.setattr("felixo_notion_mcp.services.tarefas.listar_tarefas", falhar)
 
     resp = client.get("/api/tarefas")
 

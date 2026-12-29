@@ -1,4 +1,9 @@
-"""Operações sobre o database de tarefas."""
+"""Operações sobre o database de tarefas.
+
+``notion.list_tasks`` e ``notion.create_task`` são um recorte de ``listar_completo`` e
+``criar_completo``: menos argumentos e cinco dos oito campos. Ampliá-las muda o contrato da
+ferramenta MCP, o que fica para a troca de nomes (parte 10 do plano da etapa 2).
+"""
 
 from __future__ import annotations
 
@@ -9,7 +14,7 @@ from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
 
 
 def tarefa_dict(tarefa: Any) -> dict[str, Any]:
-    """Serializa uma ``Tarefa`` para dict (mesmo contrato da API REST)."""
+    """Serializa uma ``Tarefa`` com os cinco campos das ferramentas MCP."""
 
     return {
         "id": tarefa.id,
@@ -18,6 +23,108 @@ def tarefa_dict(tarefa: Any) -> dict[str, Any]:
         "prazo": tarefa.prazo,
         "url": tarefa.url,
     }
+
+
+def tarefa_completa_dict(tarefa: Any) -> dict[str, Any]:
+    """Serializa todos os campos públicos de uma ``Tarefa`` (``bruto`` fica de fora)."""
+
+    return {
+        "id": tarefa.id,
+        "nome": tarefa.nome,
+        "status": tarefa.status,
+        "prazo": tarefa.prazo,
+        "duracao": tarefa.duracao,
+        "areas": tarefa.areas,
+        "areas_nomes": tarefa.areas_nomes,
+        "url": tarefa.url,
+    }
+
+
+@operacao(None, Efeito.LEITURA, cli="listar")
+def listar_completo(
+    contexto: Contexto,
+    status: str | None = None,
+    duracao: str | None = None,
+    areas: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Lista as tarefas com todos os campos, filtrando por status, duração e áreas (IDs)."""
+
+    from felixo_notion_mcp.services import tarefas as svc
+
+    tarefas = svc.listar_tarefas(
+        status=status, duracao=duracao, areas=areas, tasklist=contexto.tasklist
+    )
+    return [tarefa_completa_dict(t) for t in tarefas]
+
+
+@operacao(None, Efeito.CRIACAO, cli="criar")
+def criar_completo(
+    contexto: Contexto,
+    nome: str,
+    status: str | None = None,
+    prazo: str | None = None,
+    duracao: str | None = None,
+    areas: list[str] | None = None,
+) -> dict[str, Any]:
+    """Cria uma tarefa; todos os campos exceto ``nome`` são opcionais."""
+
+    from felixo_notion_mcp.services import tarefas as svc
+
+    tarefa = svc.criar_tarefa(
+        texto_obrigatorio(nome, "nome"),
+        status=texto_opcional(status),
+        prazo=texto_opcional(prazo),
+        duracao=texto_opcional(duracao),
+        areas=areas,
+        tasklist=contexto.tasklist,
+    )
+    return tarefa_completa_dict(tarefa)
+
+
+@operacao(None, Efeito.ALTERACAO, cli="editar")
+def editar(
+    contexto: Contexto,
+    task_id: str,
+    nome: str | None = None,
+    status: str | None = None,
+    prazo: str | None = None,
+    duracao: str | None = None,
+    areas: list[str] | None = None,
+) -> dict[str, Any]:
+    """Edita um ou mais campos de uma tarefa; mover e concluir são mudar o ``status``."""
+
+    from felixo_notion_mcp.services import tarefas as svc
+
+    tarefa = svc.editar_tarefa(
+        texto_obrigatorio(task_id, "task_id"),
+        nome=texto_opcional(nome),
+        status=texto_opcional(status),
+        prazo=texto_opcional(prazo),
+        duracao=texto_opcional(duracao),
+        areas=areas,
+        tasklist=contexto.tasklist,
+    )
+    return tarefa_completa_dict(tarefa)
+
+
+@operacao(None, Efeito.LEITURA, cli="opcoes")
+def opcoes(contexto: Contexto) -> dict[str, Any]:
+    """Valores aceitos em status, duração e áreas do database de tarefas."""
+
+    from felixo_notion_mcp.services import tarefas as svc
+
+    return svc.listar_opcoes(tasklist=contexto.tasklist)
+
+
+@operacao(None, Efeito.LEITURA, cli="database-atual")
+def database_atual(contexto: Contexto) -> dict[str, Any]:
+    """Database de tarefas em uso: id, título, URL e fontes de dados."""
+
+    from felixo_notion_mcp.services import tarefas as svc
+
+    if not contexto.database_id:
+        raise ValueError("NOTION_DATABASE_ID não configurado.")
+    return svc.obter_database_atual(contexto.database_id, cliente=contexto.cliente)
 
 
 @operacao("notion.list_tasks", Efeito.LEITURA, cli="listar")

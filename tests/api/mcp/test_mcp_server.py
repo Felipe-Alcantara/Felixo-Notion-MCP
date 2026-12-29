@@ -38,7 +38,9 @@ TOKEN = "ntn_test_token"
 DB = "db_mcp_test"
 
 # As funções que o servidor registra no SDK, pelo nome da ferramenta sem o prefixo.
-_FERRAMENTAS = {op.mcp.removeprefix("notion."): _ferramenta(op) for op in OPERACOES}
+_FERRAMENTAS = {
+    op.mcp.removeprefix("notion."): _ferramenta(op) for op in OPERACOES if op.mcp
+}
 append_content = _FERRAMENTAS["append_content"]
 carry_over_daily_log = _FERRAMENTAS["carry_over_daily_log"]
 clone_database = _FERRAMENTAS["clone_database"]

@@ -1,7 +1,8 @@
-"""Views da borda HTTP — finas: parse, validação e delegação a ``services``.
+"""Views da borda HTTP — finas: cada rota lê a requisição e chama uma operação do registro.
 
-Sem regra de negócio aqui (isso vive em ``services``) nem formato cru do Notion
-(isso é de ``domain`` e ``integrations``). O contrato das rotas segue ``docs/CONTRATOS.md``:
+As operações, com os argumentos que aceitam e os campos que devolvem, estão em
+``api.operations``. Aqui ficam só o nome das rotas, a leitura do JSON, a credencial da máquina
+e o envelope de erro. O contrato das rotas segue ``docs/CONTRATOS.md``:
 
     GET   /api/tarefas[?status=<nome>&duracao=<nome>&area=<id>] lista (filtros opcionais)
     POST  /api/tarefas                    cria  {nome, status?, prazo?, duracao?, areas?}  -> 201
@@ -15,6 +16,7 @@ Saída em JSON. Erros mapeados: 400 (entrada inválida), 404 (tarefa inexistente
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 from collections.abc import Callable
@@ -26,18 +28,29 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from felixo_notion_mcp import NotionAPIError, NotionConfigurationError, NotionHTTPError
-from felixo_notion_mcp.api.http.rest.serializers import tarefa_para_dict
+from felixo_notion_mcp.api.operations import Contexto
+from felixo_notion_mcp.api.operations import databases as op_databases
+from felixo_notion_mcp.api.operations import github as op_github
+from felixo_notion_mcp.api.operations import tarefas as op_tarefas
 from felixo_notion_mcp.core.config import carregar_config
 from felixo_notion_mcp.integrations import notion
-from felixo_notion_mcp.integrations.github import GitHubClient
 from felixo_notion_mcp.integrations.notion import ImproperlyConfigured
-from felixo_notion_mcp.services import tarefas as svc
 
 
 def health(_request: HttpRequest) -> JsonResponse:
     """Sinaliza que o servidor está de pé. Não toca no Notion."""
 
     return JsonResponse({"status": "ok", "service": "automacoes-notion"})
+
+
+def _contexto() -> Contexto:
+    """Quem chama o REST local é a própria máquina: a credencial vem do ambiente."""
+
+    return Contexto(
+        criar_cliente=notion.criar_cliente,
+        criar_tasklist=notion.criar_tasklist,
+        database_id=carregar_config().notion_database_id,
+    )
 
 
 def _erro(codigo: str, mensagem: str, status: int) -> JsonResponse:
@@ -84,29 +97,54 @@ def _lista_csv_ou_lista(valor: Any, campo: str) -> list[str] | None:
     return _lista_de_strings(valor, campo)
 
 
-def _bool_opcional(dados: dict[str, Any], campo: str, *, default: bool = False) -> bool:
-    """Valida booleanos opcionais do JSON público."""
+def _texto_opcional(valor: Any, campo: str) -> str | None:
+    """Normaliza um texto opcional do JSON; vazio vira ``None``."""
 
-    if campo not in dados or dados[campo] is None:
-        return default
-    if not isinstance(dados[campo], bool):
+    if valor is None:
+        return None
+    if not isinstance(valor, str):
+        raise ValueError(f"'{campo}' deve ser uma string")
+    return valor.strip() or None
+
+
+def _booleano(valor: Any, campo: str) -> bool:
+    """Valida um booleano do JSON público; ``null`` conta como falso."""
+
+    if valor is None:
+        return False
+    if not isinstance(valor, bool):
         raise ValueError(f"'{campo}' deve ser booleano")
-    return dados[campo]
+    return valor
 
 
-def _resumo_inventario_dict(resumo: Any) -> dict[str, Any]:
-    """Serializa o resumo de inventário GitHub para a API pública."""
+#: Tipo que a operação declara -> como ler o valor do JSON.
+_LEITORES: dict[Any, Callable[[Any, str], Any]] = {
+    str: _texto_opcional,
+    str | None: _texto_opcional,
+    list[str] | None: _lista_de_strings,
+    bool: _booleano,
+}
 
-    return {
-        "repos_encontrados": resumo.repos_encontrados,
-        "paginas_criadas": resumo.paginas_criadas,
-        "paginas_atualizadas": resumo.paginas_atualizadas,
-        "paginas_puladas": resumo.paginas_puladas,
-        "readmes_escritos": resumo.readmes_escritos,
-        "readmes_atualizados": resumo.readmes_atualizados,
-        "erros": resumo.erros,
-        "avisos": resumo.avisos,
-    }
+
+def _argumentos(
+    operacao: Callable[..., Any], dados: dict[str, Any], *, menos: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    """Lê do corpo os argumentos que a ``operacao`` declara e ignora qualquer outro campo.
+
+    ``menos`` são os que a própria rota informa. Só voltam os campos presentes no corpo.
+    """
+
+    parametros = list(inspect.signature(operacao, eval_str=True).parameters.values())[1:]
+    argumentos: dict[str, Any] = {}
+    for parametro in parametros:
+        campo = parametro.name
+        if campo in menos:
+            continue
+        if campo in dados:
+            argumentos[campo] = _LEITORES[parametro.annotation](dados[campo], campo)
+        if parametro.default is parametro.empty and not argumentos.get(campo):
+            raise ValueError(f"'{campo}' é obrigatório")
+    return argumentos
 
 
 def _lista_query(request: HttpRequest, campo: str) -> list[str] | None:
@@ -116,16 +154,6 @@ def _lista_query(request: HttpRequest, campo: str) -> list[str] | None:
     for bruto in request.GET.getlist(campo):
         valores.extend(item.strip() for item in bruto.split(",") if item.strip())
     return valores or None
-
-
-def _texto_opcional(dados: dict[str, Any], campo: str) -> str | None:
-    """Normaliza um campo textual opcional, preservando ausência real."""
-
-    if campo not in dados or dados[campo] is None:
-        return None
-    if not isinstance(dados[campo], str):
-        raise ValueError(f"'{campo}' deve ser uma string")
-    return dados[campo].strip() or None
 
 
 def _responder(acao: Callable[[], JsonResponse]) -> JsonResponse:
@@ -166,30 +194,19 @@ def tarefas(request: HttpRequest) -> JsonResponse:
     if request.method == "GET":
 
         def _listar() -> JsonResponse:
-            itens = svc.listar_tarefas(
+            itens = op_tarefas.listar_completo(
+                _contexto(),
                 status=request.GET.get("status") or None,
                 duracao=request.GET.get("duracao") or None,
                 areas=_lista_query(request, "area"),
-                tasklist=notion.criar_tasklist(),
             )
-            return JsonResponse({"tarefas": [tarefa_para_dict(t) for t in itens]})
+            return JsonResponse({"tarefas": itens})
 
         return _responder(_listar)
 
     def _criar() -> JsonResponse:
-        dados = _corpo_json(request)
-        nome = _texto_opcional(dados, "nome") or ""
-        if not nome:
-            raise ValueError("'nome' é obrigatório")
-        tarefa = svc.criar_tarefa(
-            nome,
-            status=_texto_opcional(dados, "status"),
-            prazo=_texto_opcional(dados, "prazo"),
-            duracao=_texto_opcional(dados, "duracao"),
-            areas=_lista_de_strings(dados.get("areas"), "areas"),
-            tasklist=notion.criar_tasklist(),
-        )
-        return JsonResponse(tarefa_para_dict(tarefa), status=201)
+        argumentos = _argumentos(op_tarefas.criar_completo, _corpo_json(request))
+        return JsonResponse(op_tarefas.criar_completo(_contexto(), **argumentos), status=201)
 
     return _responder(_criar)
 
@@ -200,21 +217,10 @@ def tarefa_detalhe(request: HttpRequest, task_id: str) -> JsonResponse:
     """Edita uma tarefa existente (``PATCH`` amplo, retrocompatível com status)."""
 
     def _editar() -> JsonResponse:
-        dados = _corpo_json(request)
-        campos_permitidos = {"nome", "status", "prazo", "duracao", "areas"}
-        if not any(campo in dados for campo in campos_permitidos):
+        argumentos = _argumentos(op_tarefas.editar, _corpo_json(request), menos=("task_id",))
+        if not argumentos:
             raise ValueError("ao menos um campo deve ser informado")
-
-        tarefa = svc.editar_tarefa(
-            task_id,
-            nome=_texto_opcional(dados, "nome"),
-            status=_texto_opcional(dados, "status"),
-            prazo=_texto_opcional(dados, "prazo"),
-            duracao=_texto_opcional(dados, "duracao"),
-            areas=_lista_de_strings(dados.get("areas"), "areas"),
-            tasklist=notion.criar_tasklist(),
-        )
-        return JsonResponse(tarefa_para_dict(tarefa))
+        return JsonResponse(op_tarefas.editar(_contexto(), task_id, **argumentos))
 
     return _responder(_editar)
 
@@ -223,53 +229,35 @@ def tarefa_detalhe(request: HttpRequest, task_id: str) -> JsonResponse:
 def opcoes(_request: HttpRequest) -> JsonResponse:
     """Devolve opções de status, duração e áreas para seletores."""
 
-    def _listar_opcoes() -> JsonResponse:
-        return JsonResponse(svc.listar_opcoes(tasklist=notion.criar_tasklist()))
-
-    return _responder(_listar_opcoes)
+    return _responder(lambda: JsonResponse(op_tarefas.opcoes(_contexto())))
 
 
 @require_http_methods(["GET"])
 def database_atual(_request: HttpRequest) -> JsonResponse:
     """Devolve a database de tarefas ativa, com título e URL do Notion."""
 
-    def _obter() -> JsonResponse:
-        database_id = carregar_config().notion_database_id
-        if not database_id:
-            raise ValueError("NOTION_DATABASE_ID não configurado.")
-        return JsonResponse(
-            svc.obter_database_atual(database_id, cliente=notion.criar_cliente())
-        )
-
-    return _responder(_obter)
+    return _responder(lambda: JsonResponse(op_tarefas.database_atual(_contexto())))
 
 
 @require_http_methods(["GET"])
 def databases(request: HttpRequest) -> JsonResponse:
     """Lista os databases visíveis à integração (modo exploração, read-only)."""
 
-    from felixo_notion_mcp.services import exploracao
-
     def _listar() -> JsonResponse:
-        query = request.GET.get("query") or None
-        itens = exploracao.listar_databases(query, cliente=notion.criar_cliente())
+        itens = op_databases.databases(_contexto(), request.GET.get("query") or None)
         return JsonResponse({"databases": itens})
 
     return _responder(_listar)
 
 
 @require_http_methods(["GET"])
-def database_detalhe(request: HttpRequest, database_id: str) -> JsonResponse:
+def database_detalhe(_request: HttpRequest, database_id: str) -> JsonResponse:
     """Descreve um database genérico: colunas + linhas como texto (read-only)."""
-
-    from felixo_notion_mcp.services import exploracao
 
     def _descrever() -> JsonResponse:
         if not database_id.strip():
             raise ValueError("database_id é obrigatório")
-        return JsonResponse(
-            exploracao.descrever_database(database_id.strip(), cliente=notion.criar_cliente())
-        )
+        return JsonResponse(op_databases.explorar(_contexto(), database_id))
 
     return _responder(_descrever)
 
@@ -279,8 +267,6 @@ def database_detalhe(request: HttpRequest, database_id: str) -> JsonResponse:
 def atualizar_github(request: HttpRequest) -> JsonResponse:
     """Re-sincroniza o inventário GitHub com as mesmas flags do CLI."""
 
-    from felixo_notion_mcp.services import inventario_github
-
     def _atualizar() -> JsonResponse:
         dados = _corpo_json(request)
         contas = _lista_csv_ou_lista(dados.get("contas"), "contas")
@@ -289,21 +275,12 @@ def atualizar_github(request: HttpRequest) -> JsonResponse:
         if not contas:
             raise ValueError("'contas' é obrigatório")
 
-        database_id = _texto_opcional(dados, "database") or os.environ.get(
-            "NOTION_DATABASE_ID", ""
-        ).strip()
+        contexto = _contexto()
+        database_id = _texto_opcional(dados.get("database"), "database") or contexto.database_id
         if not database_id:
             raise ValueError("'database' é obrigatório")
 
-        resumo = inventario_github.atualizar_repos(
-            contas,
-            database_id,
-            github_client=GitHubClient(),
-            notion_client=notion.criar_cliente(),
-            sincronizar_readme=not _bool_opcional(dados, "sem_readme"),
-            ignorar_arquivados=_bool_opcional(dados, "sem_arquivados"),
-            apenas_mudancas=_bool_opcional(dados, "apenas_mudancas"),
-        )
-        return JsonResponse(_resumo_inventario_dict(resumo))
+        flags = _argumentos(op_github.atualizar_github, dados, menos=("contas", "database_id"))
+        return JsonResponse(op_github.atualizar_github(contexto, contas, database_id, **flags))
 
     return _responder(_atualizar)

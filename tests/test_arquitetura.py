@@ -129,6 +129,16 @@ def test_operacoes_nao_dependem_de_uma_borda_nem_do_ambiente():
     assert fora == []
 
 
+def test_rest_so_chega_aos_servicos_pelas_operacoes():
+    fora = [
+        f"{arquivo} importa {nome}"
+        for arquivo, arvore in _arvores("api/http/rest")
+        for nome in _nomes_importados(arvore)
+        if _camada(nome) in {"services", "domain"}
+    ]
+    assert fora == []
+
+
 def test_so_o_cliente_conhece_o_endereco_da_api_do_notion():
     camadas = ("domain", "services", "integrations", "repositories", "api")
     quem = [

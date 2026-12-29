@@ -8,6 +8,26 @@ from felixo_notion_mcp.api.operations.entrada import texto_obrigatorio, texto_op
 from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
 
 
+@operacao(None, Efeito.LEITURA, cli="databases")
+def databases(contexto: Contexto, query: str | None = None) -> list[dict[str, str]]:
+    """Lista os databases visíveis à integração, em ordem de título."""
+
+    from felixo_notion_mcp.services import exploracao as svc
+
+    return svc.listar_databases(query, cliente=contexto.cliente)
+
+
+@operacao(None, Efeito.LEITURA, cli=None)
+def explorar(contexto: Contexto, database_id: str) -> dict[str, Any]:
+    """Colunas e linhas de um database qualquer, com todo valor como texto."""
+
+    from felixo_notion_mcp.services import exploracao as svc
+
+    return svc.descrever_database(
+        texto_obrigatorio(database_id, "database_id"), cliente=contexto.cliente
+    )
+
+
 @operacao("notion.list_database_rows", Efeito.LEITURA, cli="linhas")
 def linhas(contexto: Contexto, database_id: str) -> dict[str, Any]:
     """Lista as linhas (paginas) de um database do Notion.
