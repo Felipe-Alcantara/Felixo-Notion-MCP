@@ -22,31 +22,22 @@ from felixo_notion_mcp import NotionClient
 _TIPOS_OCULTOS = frozenset({"button"})
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do servidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 def listar_databases(
     query: str | None = None,
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> list[dict[str, str]]:
     """Lista os databases visíveis à integração, para o seletor do site.
 
     Args:
         query: Texto opcional para filtrar pelo título.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         Lista de ``{"id", "titulo", "url"}`` — só objetos do tipo ``database``.
     """
 
-    cli = cliente or _cliente_padrao()
-    itens = cli.buscar(
+    itens = cliente.buscar(
         query=query,
         buscar_todos=True,
         filtro={"value": "database", "property": "object"},
@@ -66,7 +57,7 @@ def listar_databases(
 def descrever_database(
     database_id: str,
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Descreve um database genérico: colunas + linhas como texto.
 
@@ -75,7 +66,7 @@ def descrever_database(
 
     Args:
         database_id: ID do database.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         ``{"id", "colunas": [{"nome", "tipo"}], "linhas": [{"id", "url",
@@ -83,18 +74,17 @@ def descrever_database(
         database não tem *data source* acessível à integração.
     """
 
-    cli = cliente or _cliente_padrao()
-    fontes = cli.listar_data_sources(database_id)
+    fontes = cliente.listar_data_sources(database_id)
     if not fontes:
         return {"id": database_id, "colunas": [], "linhas": []}
 
-    colunas = _colunas_unificadas(cli, fontes)
+    colunas = _colunas_unificadas(cliente, fontes)
     linhas: list[dict[str, Any]] = []
     for fonte in fontes:
         fonte_id = fonte.get("id")
         if not fonte_id:
             continue
-        for pagina in cli.consultar_data_source(fonte_id, buscar_todos=True):
+        for pagina in cliente.consultar_data_source(fonte_id, buscar_todos=True):
             linhas.append(_linha_para_valores(pagina, colunas))
 
     return {

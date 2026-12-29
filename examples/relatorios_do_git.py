@@ -23,6 +23,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from felixo_notion_mcp import NotionClient
 from felixo_notion_mcp.domain import git_historico, properties
 from felixo_notion_mcp.services.relatorios_diarios import RelatorioDiario, publicar_relatorios
 
@@ -101,6 +102,7 @@ def main(argv: list[str] | None = None) -> int:
         args.database_id,
         relatorios,
         propriedade_data=args.propriedade_data,
+        cliente=NotionClient(),  # lê NOTION_TOKEN do ambiente
     )
     for item in resultado.relatorios:
         destino = item.url or item.page_id

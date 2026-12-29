@@ -579,7 +579,7 @@ def _localizar_existente(
 def ingerir(
     fonte: Fonte,
     *,
-    client: NotionClient | None = None,
+    client: NotionClient,
     database_id: str | None = None,
     simular: bool = False,
 ) -> ResultadoIngestao:
@@ -591,7 +591,7 @@ def ingerir(
 
     Args:
         fonte: Qualquer :class:`Fonte`.
-        client: Cliente Notion (padrão: o da configuração).
+        client: Cliente Notion.
         database_id: Database de destino.
         simular: Não grava nada; os contadores e ``conflitos`` dizem o que
             seria feito (a leitura das páginas existentes acontece).
@@ -599,11 +599,6 @@ def ingerir(
     Returns:
         Um :class:`ResultadoIngestao`.
     """
-
-    if client is None:
-        from felixo_notion_mcp.integrations.notion import criar_cliente
-
-        client = criar_cliente()
 
     if not database_id:
         raise ValueError("database_id é obrigatório.")

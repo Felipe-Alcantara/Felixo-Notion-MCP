@@ -35,14 +35,6 @@ _VAZIOS: tuple[Any, ...] = (None, "", [], False)
 LIMITE_CAMINHO = 12
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do consumidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 class InventarioInvalidoError(NotionSyncError, ValueError):
     """O arquivo de inventário não pôde ser lido ou não tem o formato esperado."""
 
@@ -143,7 +135,7 @@ def preencher_caminhos(registros: list[RegistroWorkspace], limite: int = LIMITE_
 def varrer_workspace(
     *,
     filtro: str | None = None,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> list[RegistroWorkspace]:
     """Lista tudo o que a integração enxerga, normalizado e com caminhos.
 
@@ -151,7 +143,7 @@ def varrer_workspace(
         filtro: ``"page"`` ou ``"database"`` para limitar o ``/search``;
             ``None`` traz os dois. Com filtro, os pais do outro tipo não vêm
             na busca e o ``caminho`` para neles.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Raises:
         ValueError: ``filtro`` diferente de ``page``/``database``.
@@ -159,10 +151,9 @@ def varrer_workspace(
 
     if filtro not in (None, "page", "database"):
         raise ValueError("filtro deve ser 'page' ou 'database'.")
-    cli = cliente or _cliente_padrao()
     filtro_api = {"property": "object", "value": filtro} if filtro else None
     registros = [
-        normalizar_registro(cru) for cru in cli.buscar(buscar_todos=True, filtro=filtro_api)
+        normalizar_registro(cru) for cru in cliente.buscar(buscar_todos=True, filtro=filtro_api)
     ]
     preencher_caminhos(registros)
     return registros

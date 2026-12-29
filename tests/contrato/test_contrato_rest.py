@@ -70,6 +70,16 @@ def test_health_responde_sem_configuracao(client, monkeypatch):
     assert client.get("/api/health").json() == {"status": "ok", "service": "automacoes-notion"}
 
 
+def test_database_atual_sem_configuracao_e_400(client, monkeypatch):
+    monkeypatch.delenv("NOTION_TOKEN")
+    monkeypatch.delenv("NOTION_DATABASE_ID")
+
+    resposta = client.get("/api/database-atual")
+
+    assert resposta.status_code == 400
+    assert "NOTION_DATABASE_ID" in resposta.json()["erro"]["mensagem"]
+
+
 @responses.activate
 def test_databases_lista_id_titulo_e_url(client):
     responses.add(

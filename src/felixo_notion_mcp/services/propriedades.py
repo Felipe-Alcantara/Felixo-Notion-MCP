@@ -34,18 +34,6 @@ _SOMENTE_LEITURA = frozenset(
 )
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` a partir da configuração do servidor.
-
-    Import tardio de propósito: evita acoplar a camada de casos de uso ao Django
-    no import — a config só é tocada quando nenhum cliente é injetado.
-    """
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 def _numero(texto: str) -> float | int:
     """Converte texto em ``int`` quando inteiro, senão ``float``."""
 
@@ -182,7 +170,7 @@ def editar_linha(
     valores: dict[str, str] | None = None,
     acrescentos: dict[str, str] | None = None,
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Edita propriedades de uma linha de database em um único PATCH.
 
@@ -193,7 +181,7 @@ def editar_linha(
         acrescentos: Mapa ``{coluna: texto}`` a **acrescentar** ao final, só para
             colunas de texto (``title``/``rich_text``). Preserva o conteúdo atual
             (os itens rich_text originais) e o texto novo é fatiado em ≤2000.
-        cliente: Cliente opcional; injete um double em testes.
+        cliente: Cliente Notion.
 
     Returns:
         ``{"id": page_id, "atualizadas": {coluna: descrição, ...}}``.
@@ -218,7 +206,6 @@ def editar_linha(
             "Use um ou outro por coluna."
         )
 
-    cliente = cliente or _cliente_padrao()
     props = cliente.obter_pagina(page_id).get("properties", {})
 
     payload: dict[str, dict[str, Any]] = {}

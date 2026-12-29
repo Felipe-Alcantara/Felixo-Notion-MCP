@@ -105,7 +105,8 @@ repositories fica ao lado: o Django o descobre por INSTALLED_APPS e ninguém o i
   uso em `services/`.
 - **`services/` e `domain/` não conhecem HTTP**: quem faz requisição é `integrations/`, e só
   `integrations/notion_client.py` fala com a API do Notion.
-- **`services/` e `domain/` não leem o ambiente**: credencial e database vêm de quem chama.
+- **`services/` e `domain/` não leem o ambiente nem criam o cliente do Notion**: credencial e
+  database vêm de quem chama. Só as bordas usam a fábrica de `integrations/notion.py`.
 - `tests/test_arquitetura.py` prende estas regras lendo os imports do código, inclusive os que
   ficam dentro de funções. O que está sob `if TYPE_CHECKING:` não roda e não conta.
 

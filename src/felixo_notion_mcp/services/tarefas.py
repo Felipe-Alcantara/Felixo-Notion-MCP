@@ -5,9 +5,8 @@ Cada função é um caso de uso: recebe dados simples, delega à ``TaskList`` do
 HTTP** (isso é da camada ``api``) nem o **formato cru do Notion** (isso é do
 ``domain`` e ``integrations``) — é a fronteira de negócio do servidor.
 
-A ``TaskList`` é resolvida da configuração do servidor por padrão, mas pode ser
-**injetada** (testes, ou um database alternativo). Isso mantém estas funções
-puras e testáveis sem token nem rede real.
+A ``TaskList`` vem de quem chama: a borda decide a credencial e o database, e
+estas funções continuam testáveis sem token nem rede real.
 """
 
 from __future__ import annotations
@@ -42,29 +41,16 @@ def _nomes_data_sources(fontes: list[dict[str, Any]]) -> list[str]:
     return nomes
 
 
-def _tasklist_padrao() -> TaskList:
-    """Resolve a ``TaskList`` a partir da configuração do servidor.
-
-    Import tardio de propósito: evita acoplar a camada de casos de uso ao Django
-    no momento do import — a configuração só é tocada quando nenhuma ``TaskList``
-    é injetada (uso real), nunca nos testes que injetam a sua própria.
-    """
-
-    from felixo_notion_mcp.integrations.notion import criar_tasklist
-
-    return criar_tasklist()
-
-
 def listar_tarefas(
     status: str | None = None,
     duracao: str | None = None,
     areas: list[str] | None = None,
     *,
-    tasklist: TaskList | None = None,
+    tasklist: TaskList,
 ) -> list[Tarefa]:
     """Lista as tarefas, opcionalmente filtrando por propriedades do Notion."""
 
-    return (tasklist or _tasklist_padrao()).listar(status=status, duracao=duracao, areas=areas)
+    return tasklist.listar(status=status, duracao=duracao, areas=areas)
 
 
 def normalizar_titulo(titulo: str) -> str:
@@ -139,11 +125,11 @@ def criar_tarefa(
     duracao: str | None = None,
     areas: list[str] | None = None,
     *,
-    tasklist: TaskList | None = None,
+    tasklist: TaskList,
 ) -> Tarefa:
     """Cria uma tarefa nova (todos os campos exceto ``nome`` são opcionais)."""
 
-    return (tasklist or _tasklist_padrao()).criar(
+    return tasklist.criar(
         nome, status=status, prazo=prazo, duracao=duracao, areas=areas
     )
 
@@ -156,7 +142,7 @@ def editar_tarefa(
     prazo: str | None = None,
     duracao: str | None = None,
     areas: list[str] | None = None,
-    tasklist: TaskList | None = None,
+    tasklist: TaskList,
 ) -> Tarefa:
     """Edita uma tarefa existente (um ou mais campos).
 
@@ -164,35 +150,27 @@ def editar_tarefa(
     ``mover_status``.
     """
 
-    return (tasklist or _tasklist_padrao()).editar(
+    return tasklist.editar(
         task_id, nome=nome, status=status, prazo=prazo, duracao=duracao, areas=areas
     )
 
 
 def listar_opcoes(
     *,
-    tasklist: TaskList | None = None,
+    tasklist: TaskList,
 ) -> dict[str, Any]:
     """Retorna os valores possíveis para seletores (status, duração, áreas)."""
 
-    return (tasklist or _tasklist_padrao()).opcoes()
+    return tasklist.opcoes()
 
 
-def obter_database_atual() -> dict[str, Any]:
-    """Retorna o contexto da database de tarefas ativa no servidor."""
+def obter_database_atual(database_id: str, *, cliente: NotionClient) -> dict[str, Any]:
+    """Descreve a database de tarefas em uso: id, título, URL e fontes de dados."""
 
-    from felixo_notion_mcp.core.config import carregar_config
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    cfg = carregar_config()
-    if not cfg.notion_database_id:
-        raise ValueError("NOTION_DATABASE_ID não configurado.")
-
-    cliente = criar_cliente()
-    database = cliente.get_database(cfg.notion_database_id)
-    fontes = cliente.listar_data_sources(cfg.notion_database_id)
+    database = cliente.get_database(database_id)
+    fontes = cliente.listar_data_sources(database_id)
     return {
-        "id": cfg.notion_database_id,
+        "id": database_id,
         "titulo": _titulo_database(database),
         "url": database.get("url", ""),
         "data_sources": _nomes_data_sources(fontes),
@@ -203,18 +181,18 @@ def mover_status(
     task_id: str,
     status: str,
     *,
-    tasklist: TaskList | None = None,
+    tasklist: TaskList,
 ) -> Tarefa:
     """Move uma tarefa existente para outro ``status``."""
 
-    return (tasklist or _tasklist_padrao()).atualizar_status(task_id, status)
+    return tasklist.atualizar_status(task_id, status)
 
 
 def concluir_tarefa(
     task_id: str,
     status_concluido: str,
     *,
-    tasklist: TaskList | None = None,
+    tasklist: TaskList,
 ) -> Tarefa:
     """Conclui uma tarefa usando o status de "feito" do workspace.
 
@@ -222,4 +200,4 @@ def concluir_tarefa(
     HTTP conclui movendo o status pela rota ``PATCH`` comum.
     """
 
-    return (tasklist or _tasklist_padrao()).concluir(task_id, status_concluido)
+    return tasklist.concluir(task_id, status_concluido)

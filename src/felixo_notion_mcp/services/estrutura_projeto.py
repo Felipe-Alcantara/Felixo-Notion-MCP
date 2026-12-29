@@ -96,14 +96,6 @@ DATABASES_PLANEJAMENTO: dict[str, dict[str, dict[str, object]]] = {
 }
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do servidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 @dataclass
 class NoEstrutura:
     """Um nó da árvore de blocos de uma página, para inspeção read-only."""
@@ -139,7 +131,7 @@ def inspecionar_estrutura(
     pagina_id: str,
     *,
     profundidade: int = _PROFUNDIDADE_PADRAO,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> NoEstrutura:
     """Lê recursivamente a árvore de blocos/subpáginas/databases de uma página.
 
@@ -153,7 +145,7 @@ def inspecionar_estrutura(
         pagina_id: ID da página raiz a inspecionar.
         profundidade: Quantos níveis de subpágina descer (1 = só os blocos
             diretos da página, sem entrar nas subpáginas).
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         A árvore como :class:`NoEstrutura` (use ``.para_dict()`` para JSON).
@@ -168,9 +160,8 @@ def inspecionar_estrutura(
     if profundidade < 1:
         raise ValueError("profundidade deve ser maior ou igual a 1.")
 
-    cli = cliente or _cliente_padrao()
     raiz = NoEstrutura(id=pagina_id, tipo="page")
-    raiz.filhos = _inspecionar_filhos(cli, pagina_id, profundidade)
+    raiz.filhos = _inspecionar_filhos(cliente, pagina_id, profundidade)
     return raiz
 
 
@@ -203,7 +194,7 @@ def clonar_estrutura_projeto(
     pagina_destino_id: str,
     *,
     profundidade: int = 1,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResumoClone:
     """Copia a *forma* de uma página de projeto para outra página.
 
@@ -220,7 +211,7 @@ def clonar_estrutura_projeto(
         pagina_destino_id: ID da página que recebe a estrutura clonada.
         profundidade: Repassado a subpáginas aninhadas, se houver (padrão: só
             o primeiro nível — o suficiente para o padrão de Acompanhamento).
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         :class:`ResumoClone` com o que foi criado e o que foi ignorado (blocos
@@ -234,15 +225,14 @@ def clonar_estrutura_projeto(
     if not pagina_destino_id:
         raise ValueError("pagina_destino_id é obrigatório.")
 
-    cli = cliente or _cliente_padrao()
     resumo = ResumoClone()
 
-    for bloco in cli.ler_blocos(pagina_referencia_id, buscar_todos=True):
+    for bloco in cliente.ler_blocos(pagina_referencia_id, buscar_todos=True):
         tipo = bloco.get("type", "")
         titulo = _titulo_bloco(bloco)
 
         if tipo == "child_page":
-            criar_subpagina(pagina_destino_id, titulo or "(sem título)", cliente=cli)
+            criar_subpagina(pagina_destino_id, titulo or "(sem título)", cliente=cliente)
             resumo.subpaginas_criadas.append(titulo)
         elif tipo == "child_database":
             database_id = str(bloco.get("id") or "")
@@ -254,13 +244,13 @@ def clonar_estrutura_projeto(
                 titulo=titulo or None,
                 pagina_destino=pagina_destino_id,
                 com_linhas=False,
-                cliente=cli,
+                cliente=cliente,
             )
             resumo.databases_clonados.append(titulo)
         elif tipo in {"heading_1", "heading_2", "heading_3"}:
-            cli.anexar_blocos(pagina_destino_id, [bloco_texto_simples(tipo, titulo)])
+            cliente.anexar_blocos(pagina_destino_id, [bloco_texto_simples(tipo, titulo)])
         elif tipo == "divider":
-            cli.anexar_blocos(pagina_destino_id, [{"type": "divider", "divider": {}}])
+            cliente.anexar_blocos(pagina_destino_id, [{"type": "divider", "divider": {}}])
         else:
             resumo.ignorados.append(f"{tipo} ({titulo})" if titulo else tipo)
 
@@ -287,7 +277,7 @@ class ResumoEstruturaProjeto:
 def montar_estrutura_projeto(
     pagina_id: str,
     *,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResumoEstruturaProjeto:
     """Aplica o padrão fixo de projeto (Acompanhamento + Planejamento) numa página.
 
@@ -303,7 +293,7 @@ def montar_estrutura_projeto(
 
     Args:
         pagina_id: ID da página de projeto que recebe a estrutura.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         :class:`ResumoEstruturaProjeto` com os títulos criados.
@@ -313,10 +303,9 @@ def montar_estrutura_projeto(
     if not pagina_id:
         raise ValueError("pagina_id é obrigatório.")
 
-    cli = cliente or _cliente_padrao()
     resumo = ResumoEstruturaProjeto()
 
-    cli.anexar_blocos(
+    cliente.anexar_blocos(
         pagina_id,
         [
             bloco_texto_simples("heading_2", "Acompanhamento"),
@@ -324,10 +313,10 @@ def montar_estrutura_projeto(
         ],
     )
     for titulo in SUBPAGINAS_ACOMPANHAMENTO:
-        criar_subpagina(pagina_id, titulo, cliente=cli)
+        criar_subpagina(pagina_id, titulo, cliente=cliente)
         resumo.subpaginas_criadas.append(titulo)
 
-    cli.anexar_blocos(
+    cliente.anexar_blocos(
         pagina_id,
         [
             bloco_texto_simples("heading_2", "Planejamento e documentação"),
@@ -335,7 +324,7 @@ def montar_estrutura_projeto(
         ],
     )
     for titulo, propriedades in DATABASES_PLANEJAMENTO.items():
-        cli.criar_database(pagina_id, titulo, propriedades=propriedades)
+        cliente.criar_database(pagina_id, titulo, propriedades=propriedades)
         resumo.databases_criados.append(titulo)
 
     return resumo

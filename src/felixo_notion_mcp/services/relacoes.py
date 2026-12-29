@@ -32,14 +32,6 @@ from felixo_notion_mcp.domain.readers import completar_relacoes
 from felixo_notion_mcp.domain.schema import descrever_database
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do servidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 class RelacaoGrandeDemaisError(NotionSyncError, ValueError):
     """A relação passaria de 100 páginas, o máximo que a API grava por requisição.
 
@@ -211,7 +203,7 @@ def relacionar(
     coluna: str,
     *,
     desfazer: bool = False,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Liga (ou desliga) duas linhas por uma coluna de relação, nos dois sentidos.
 
@@ -234,7 +226,7 @@ def relacionar(
         page_b: A outra linha.
         coluna: Nome da coluna de relação em ``page_a``.
         desfazer: Remove a ligação em vez de criá-la.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         Um dicionário serializável com a coluna, se ela é bidirecional, quais
@@ -254,7 +246,6 @@ def relacionar(
         /pages`` corta em 25); sem isso, regravar a lista apagava o excedente.
     """
 
-    cliente = cliente or _cliente_padrao()
     pagina_a, ligados_a = _relacao_da_coluna(page_a, coluna, cliente=cliente)
 
     # A configuração dual/single mora no **schema do database**, não na linha —

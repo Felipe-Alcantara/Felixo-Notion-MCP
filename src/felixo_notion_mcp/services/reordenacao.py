@@ -94,14 +94,6 @@ _CAMPOS_RICH_TEXT = frozenset({"rich_text", "caption"})
 _TIPOS_IMPOSSIVEIS = frozenset({"child_database", "child_page"})
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` da configuração do servidor (import tardio)."""
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 @dataclass
 class ResultadoReordenacao:
     """Resultado de :func:`reordenar_bloco`.
@@ -308,7 +300,7 @@ def reordenar_bloco(
     inicio: bool = False,
     forcar_tipos_arriscados: bool = False,
     diretorio_backup: Path | str | None = None,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> ResultadoReordenacao:
     """Reordena um bloco existente dentro da mesma página pai.
 
@@ -330,7 +322,7 @@ def reordenar_bloco(
         diretorio_backup: Pasta do backup; ``None`` usa a pasta de estado do
             usuário (:func:`~felixo_notion_mcp.core.backups.diretorio_backup_padrao`),
             nunca o diretório corrente.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         :class:`ResultadoReordenacao` com o ID antigo, o novo e o caminho
@@ -358,8 +350,7 @@ def reordenar_bloco(
     if ancora is not None and chave_de_id(ancora) == chave_de_id(bloco_id):
         raise ValueError("apos_bloco_id é o próprio bloco — não há o que mover.")
 
-    cli = cliente or _cliente_padrao()
-    bloco = _bloco_por_id(cli, pagina_id, bloco_id)
+    bloco = _bloco_por_id(cliente, pagina_id, bloco_id)
     tipo = _validar_reordenavel(bloco, bloco_id)
     copia = _payload_recriavel(bloco)
 
@@ -369,7 +360,7 @@ def reordenar_bloco(
 
     posicao: dict[str, Any] = {"no_inicio": True} if inicio else {"apos_bloco_id": ancora}
     try:
-        resposta = cli.anexar_blocos(pagina_id, [copia], **posicao)
+        resposta = cliente.anexar_blocos(pagina_id, [copia], **posicao)
     except NotionSyncError as erro:
         raise ReordenacaoIncompletaError(
             etapa="anexar",
@@ -394,7 +385,7 @@ def reordenar_bloco(
         )
 
     try:
-        cli.excluir_bloco(bloco_id)
+        cliente.excluir_bloco(bloco_id)
     except NotionSyncError as erro:
         raise ReordenacaoIncompletaError(
             etapa="excluir",

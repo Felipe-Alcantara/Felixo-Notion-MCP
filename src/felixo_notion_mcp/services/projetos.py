@@ -21,15 +21,10 @@ def atualizar_pagina_projeto(
     page_id: str,
     repo: RepoInfo,
     *,
-    notion_client: NotionClient | None = None,
+    notion_client: NotionClient,
     campos: CamposProjeto | None = None,
 ) -> ProjetoAtualizado:
     """Atualiza uma página de projeto com metadados normalizados do GitHub."""
-
-    if notion_client is None:
-        from felixo_notion_mcp.integrations.notion import criar_cliente
-
-        notion_client = criar_cliente()
 
     pagina = notion_client.atualizar_pagina(
         page_id,

@@ -64,17 +64,6 @@ class _Linha:
     ligacoes: dict[str, list[str]]
 
 
-def _cliente_padrao() -> NotionClient:
-    """Cria o cliente real a partir da configuração do projeto.
-
-    Importado tardiamente para manter o módulo testável sem tocar a config.
-    """
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 def _fonte_unica(cliente: NotionClient, database_id: str) -> dict[str, Any]:
     """Resolve o *data source* único de um database (erro se 0 ou vários)."""
 
@@ -246,7 +235,7 @@ def clonar_database(
     pagina_destino: str | None = None,
     com_linhas: bool = False,
     relacoes: str = "auto-novo",
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Clona um database com todas as propriedades, sem vínculo com a origem.
 
@@ -264,7 +253,7 @@ def clonar_database(
         com_linhas: Quando verdadeiro, copia também as linhas da origem.
         relacoes: ``"auto-novo"`` (padrão) ou ``"texto"``. Ver
             :func:`_schema_para_clone`.
-        cliente: Cliente Notion opcional (injeção para testes).
+        cliente: Cliente Notion.
 
     Returns:
         ``{"id", "data_source_id", "titulo", "propriedades", "linhas_copiadas"}``.
@@ -281,14 +270,13 @@ def clonar_database(
     if relacoes not in {"auto-novo", "texto"}:
         raise ValueError("relacoes deve ser 'auto-novo' ou 'texto'.")
 
-    cli = cliente or _cliente_padrao()
-    fonte_origem = _fonte_unica(cli, database_id)
+    fonte_origem = _fonte_unica(cliente, database_id)
     fonte_origem_id = fonte_origem["id"]
-    schema_origem = cli.get_data_source(fonte_origem_id).get("properties", {})
+    schema_origem = cliente.get_data_source(fonte_origem_id).get("properties", {})
 
     titulo_origem = fonte_origem.get("name") or "Database"
     titulo_clone = titulo or f"{titulo_origem} (cópia)"
-    destino = pagina_destino or _pagina_pai(cli, database_id)
+    destino = pagina_destino or _pagina_pai(cliente, database_id)
 
     auto_relacoes = (
         _auto_relacoes(schema_origem, fonte_origem_id) if relacoes != "texto" else []
@@ -296,7 +284,7 @@ def clonar_database(
     espelhos = _espelhos(schema_origem, auto_relacoes)
     # Lidas e conferidas antes de criar qualquer coisa: uma falha aqui não deixa rastro.
     linhas = (
-        _ler_linhas(cli, fonte_origem_id, auto_relacoes=auto_relacoes, relacoes=relacoes)
+        _ler_linhas(cliente, fonte_origem_id, auto_relacoes=auto_relacoes, relacoes=relacoes)
         if com_linhas
         else []
     )
@@ -305,10 +293,10 @@ def clonar_database(
     # 1) Cria o database já com a propriedade title (o data source exige uma),
     #    com o mesmo nome de coluna da origem. Descobre então o data source.
     nome_title = _nome_title(schema_origem)
-    criado = cli.criar_database(destino, titulo_clone, {nome_title: {"title": {}}})
+    criado = cliente.criar_database(destino, titulo_clone, {nome_title: {"title": {}}})
     clone_id = criado["id"]
     try:
-        fonte_destino_id = _fonte_unica(cli, clone_id)["id"]
+        fonte_destino_id = _fonte_unica(cliente, clone_id)["id"]
 
         # 2) Aplica o schema completo no data source do clone.
         schema_clone = _schema_para_clone(
@@ -319,13 +307,13 @@ def clonar_database(
             relacoes=relacoes,
         )
         if schema_clone:
-            aplicado = cli.atualizar_data_source(fonte_destino_id, propriedades=schema_clone)
-            _nomear_espelhos(cli, fonte_destino_id, aplicado, espelhos)
+            aplicado = cliente.atualizar_data_source(fonte_destino_id, propriedades=schema_clone)
+            _nomear_espelhos(cliente, fonte_destino_id, aplicado, espelhos)
 
         # 3) Cria as linhas e, com todas criadas, grava as ligações entre elas.
-        copiadas = _copiar_linhas(cli, linhas, fonte_destino_id, colunas_a_ligar)
+        copiadas = _copiar_linhas(cliente, linhas, fonte_destino_id, colunas_a_ligar)
     except Exception as erro:
-        raise _desfazer_clone(cli, clone_id, erro) from erro
+        raise _desfazer_clone(cliente, clone_id, erro) from erro
 
     return {
         "id": clone_id,
@@ -337,7 +325,7 @@ def clonar_database(
 
 
 def _nomear_espelhos(
-    cli: NotionClient, fonte_id: str, fonte: dict[str, Any], espelhos: dict[str, str]
+    cliente: NotionClient, fonte_id: str, fonte: dict[str, Any], espelhos: dict[str, str]
 ) -> None:
     """Dá o nome da origem às colunas espelho, que o Notion cria com nome genérico."""
 
@@ -346,30 +334,30 @@ def _nomear_espelhos(
         dupla = fonte["properties"][coluna]["relation"]["dual_property"]
         nomes[dupla["synced_property_name"]] = {"name": espelho}
     if nomes:
-        cli.atualizar_data_source(fonte_id, propriedades=nomes)
+        cliente.atualizar_data_source(fonte_id, propriedades=nomes)
 
 
 def _desfazer_clone(
-    cli: NotionClient, clone_id: str, causa: Exception
+    cliente: NotionClient, clone_id: str, causa: Exception
 ) -> ClonagemIncompletaError:
     """Manda o clone incompleto para a lixeira e devolve o erro que conta isso."""
 
     try:
-        cli.excluir_bloco(clone_id)
+        cliente.excluir_bloco(clone_id)
     except NotionSyncError:
         return ClonagemIncompletaError(clone_id, desfeito=False, causa=causa)
     return ClonagemIncompletaError(clone_id, desfeito=True, causa=causa)
 
 
 def _ler_linhas(
-    cli: NotionClient, fonte_origem_id: str, *, auto_relacoes: list[str], relacoes: str
+    cliente: NotionClient, fonte_origem_id: str, *, auto_relacoes: list[str], relacoes: str
 ) -> list[_Linha]:
     """Lê as linhas da origem, separando as ligações entre elas dos demais valores."""
 
     linhas: list[_Linha] = []
-    for linha in cli.consultar_data_source(fonte_origem_id, buscar_todos=True):
+    for linha in cliente.consultar_data_source(fonte_origem_id, buscar_todos=True):
         if relacoes != "texto":
-            linha = completar_relacoes(cli, linha)
+            linha = completar_relacoes(cliente, linha)
         propriedades: dict[str, dict[str, object]] = {}
         ligacoes: dict[str, list[str]] = {}
         for nome, prop in linha.get("properties", {}).items():
@@ -416,7 +404,7 @@ def _colunas_a_ligar(
 
 
 def _copiar_linhas(
-    cli: NotionClient, linhas: list[_Linha], fonte_destino_id: str, colunas_a_ligar: list[str]
+    cliente: NotionClient, linhas: list[_Linha], fonte_destino_id: str, colunas_a_ligar: list[str]
 ) -> int:
     """Cria as linhas no clone e depois as liga entre si. Retorna quantas foram criadas.
 
@@ -431,7 +419,9 @@ def _copiar_linhas(
     for linha in linhas:
         chave = chave_de_id(linha.id)
         if linha.propriedades or linha.ligacoes or chave in ligadas:
-            copias[chave] = cli.criar_pagina_em_fonte(fonte_destino_id, linha.propriedades)["id"]
+            copias[chave] = cliente.criar_pagina_em_fonte(
+                fonte_destino_id, linha.propriedades
+            )["id"]
 
     for linha in linhas:
         relacoes: dict[str, dict[str, object]] = {}
@@ -441,14 +431,14 @@ def _copiar_linhas(
             if ids:
                 relacoes[coluna] = {"relation": ids}
         if relacoes:
-            cli.atualizar_pagina(copias[chave_de_id(linha.id)], relacoes)
+            cliente.atualizar_pagina(copias[chave_de_id(linha.id)], relacoes)
     return len(copias)
 
 
-def _pagina_pai(cli: NotionClient, database_id: str) -> str:
+def _pagina_pai(cliente: NotionClient, database_id: str) -> str:
     """Descobre a página pai de um database (para criar o clone ao lado)."""
 
-    info = cli.get_data_source(_fonte_unica(cli, database_id)["id"])
+    info = cliente.get_data_source(_fonte_unica(cliente, database_id)["id"])
     parent = info.get("parent", {})
     pagina = parent.get("page_id")
     if not pagina:

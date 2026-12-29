@@ -100,6 +100,22 @@ def test_dominio_e_servicos_nao_leem_o_ambiente():
     assert fora == []
 
 
+def test_servicos_recebem_o_cliente_do_notion_de_quem_chama():
+    # Um cliente criado aqui usaria a credencial da máquina para qualquer pessoa.
+    fora = [
+        f"{arquivo} importa {nome}"
+        for arquivo, arvore in _arvores("domain", "services")
+        for nome in _nomes_importados(arvore)
+        if f"{nome}.".startswith("felixo_notion_mcp.integrations.notion.")
+    ] + [
+        f"{arquivo}: {ast.unparse(no)}"
+        for arquivo, arvore in _arvores("domain", "services")
+        for no in _nos_que_rodam(arvore)
+        if isinstance(no, ast.Call) and ast.unparse(no.func).split(".")[-1] == "NotionClient"
+    ]
+    assert fora == []
+
+
 def test_so_o_cliente_conhece_o_endereco_da_api_do_notion():
     camadas = ("domain", "services", "integrations", "repositories", "api")
     quem = [

@@ -63,30 +63,18 @@ RENOMEAR_AREAS = {
 }
 
 
-def _cliente_padrao() -> NotionClient:
-    """Resolve o :class:`NotionClient` a partir da configuração do servidor.
-
-    Import tardio de propósito: evita acoplar a camada de casos de uso ao Django
-    no import — a config só é tocada quando nenhum cliente é injetado (uso real).
-    """
-
-    from felixo_notion_mcp.integrations.notion import criar_cliente
-
-    return criar_cliente()
-
-
 def normalizar_nomes(
     database_id: str,
     *,
     aplicar: bool = True,
-    cliente: NotionClient | None = None,
+    cliente: NotionClient,
 ) -> dict[str, Any]:
     """Normaliza propriedades, opções e valores do database de tarefas.
 
     Args:
         database_id: ID do database de tarefas a migrar.
         aplicar: Quando ``False`` (dry-run), apenas calcula o que mudaria.
-        cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
+        cliente: Cliente Notion.
 
     Returns:
         Um relatório do que foi (ou seria) alterado: opções adicionadas,
@@ -94,8 +82,7 @@ def normalizar_nomes(
         renomeadas.
     """
 
-    cli = cliente or _cliente_padrao()
-    schema = cli.get_database(database_id)
+    schema = cliente.get_database(database_id)
     props = schema.get("properties") or {}
     prop_status = _nome_propriedade(props, "Status", "Etapa")
     prop_duracao = _nome_propriedade(props, "Duração", "Esforço")
@@ -103,30 +90,38 @@ def normalizar_nomes(
     areas_db_id = ((props.get(prop_areas or "") or {}).get("relation") or {}).get("database_id")
 
     status_adicionados = (
-        _adicionar_opcoes_status(cli, database_id, prop_status, RENOMEAR_STATUS, aplicar=aplicar)
+        _adicionar_opcoes_status(
+            cliente, database_id, prop_status, RENOMEAR_STATUS, aplicar=aplicar
+        )
         if prop_status
         else []
     )
     duracao_adicionadas = (
-        _adicionar_opcoes_status(cli, database_id, prop_duracao, RENOMEAR_DURACAO, aplicar=aplicar)
+        _adicionar_opcoes_status(
+            cliente, database_id, prop_duracao, RENOMEAR_DURACAO, aplicar=aplicar
+        )
         if prop_duracao
         else []
     )
     paginas_alteradas = _migrar_valores_paginas(
-        cli, database_id, prop_status, prop_duracao, aplicar=aplicar
+        cliente, database_id, prop_status, prop_duracao, aplicar=aplicar
     )
     status_removidos = (
-        _limpar_opcoes_antigas(cli, database_id, prop_status, RENOMEAR_STATUS, aplicar=aplicar)
+        _limpar_opcoes_antigas(cliente, database_id, prop_status, RENOMEAR_STATUS, aplicar=aplicar)
         if prop_status
         else []
     )
     duracao_removidas = (
-        _limpar_opcoes_antigas(cli, database_id, prop_duracao, RENOMEAR_DURACAO, aplicar=aplicar)
+        _limpar_opcoes_antigas(
+            cliente, database_id, prop_duracao, RENOMEAR_DURACAO, aplicar=aplicar
+        )
         if prop_duracao
         else []
     )
-    areas = _normalizar_database_areas(cli, areas_db_id, aplicar=aplicar)
-    propriedades = _renomear_propriedades(cli, database_id, RENOMEAR_PROPRIEDADES, aplicar=aplicar)
+    areas = _normalizar_database_areas(cliente, areas_db_id, aplicar=aplicar)
+    propriedades = _renomear_propriedades(
+        cliente, database_id, RENOMEAR_PROPRIEDADES, aplicar=aplicar
+    )
 
     return {
         "aplicado": aplicar,
