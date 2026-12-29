@@ -421,7 +421,8 @@ def conferir_tarefas(
 
     Confere, por tarefa (achada pelo título): valores de select/status/multi_select,
     corpo não vazio e sem ``chave:`` sobrando; cada ligação nas duas pontas (na de
-    mão dupla, pela coluna espelho); e o link de cada ligação no corpo das duas.
+    mão dupla, pela coluna espelho); e a linha de cada ligação na seção "Tarefas
+    relacionadas" das duas.
     """
 
     cliente = cliente or _cliente_padrao()
@@ -490,8 +491,6 @@ def conferir_tarefas(
         if not liga(x.b, volta, x.a):
             problemas.append(f"{rotulo(x.b)}: {volta!r} não liga {x.a}")
     for page_id, itens in dom.itens_por_pagina(arestas, colunas).items():
-        citadas = chave_de_id(corpo(page_id))
-        for item in itens:
-            if chave_de_id(item.outra) not in citadas:
-                problemas.append(f"{rotulo(page_id)}: corpo não cita {item.outra}")
+        for item in dom.itens_sem_linha(corpo(page_id), itens):
+            problemas.append(f"{rotulo(page_id)}: 'Tarefas relacionadas' não traz {item.outra}")
     return problemas

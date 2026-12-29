@@ -377,4 +377,5 @@ uma pasta de rascunhos vira tarefas num database.
 - Valida tudo pelo schema antes de escrever; pula títulos que já existem; escreve corpo só em
   página vazia, trocando `chave:x` por link; liga as relações em rodadas que nunca mexem na
   mesma página ao mesmo tempo; e acrescenta "Tarefas relacionadas" nas duas pontas, só com o
-  que falta. `dry_run` mostra o plano; `conferir` relê tudo e devolve `problemas`.
+  que falta nessa seção (link no resto do corpo não conta, porque não traz o motivo).
+  `dry_run` mostra o plano; `conferir` relê tudo e devolve `problemas`.

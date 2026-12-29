@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from felixo_notion_mcp.domain import rascunhos_de_tarefas as dom
+from felixo_notion_mcp.domain.content import blocos_para_markdown, markdown_para_blocos
 
 A = "3fa91f95-497e-8196-aaaa-f04cda9dc500"
 B = "3fa91f95-497e-81fd-8197-d1742f01de67"
@@ -224,3 +225,33 @@ def test_secao_acrescenta_so_os_links_que_faltam_e_o_titulo_uma_vez():
     outra = dom.ItemRelacionado(A, "", "nova")
     acrescimo = dom.secao_a_acrescentar(escrito, [*itens, outra], {**titulos, A: "A"}, destinos)
     assert acrescimo.startswith("- [A](")
+
+
+def test_secao_traz_o_motivo_mesmo_quando_o_corpo_ja_cita_a_tarefa():
+    link_b, link_c = dom.link(B), dom.link(C)
+    corpo = f"## Contexto\n\nDepende de [Tarefa B]({link_b}).\n\n"
+    itens = [dom.ItemRelacionado(B, "Bloqueada por", "B entrega a API, como `chave:c`")]
+    titulos = {B: "Projeto — Tarefa B (API)", C: "Tarefa C"}
+    destinos = {"c": (C, "Tarefa C")}
+
+    def gravar(atual: str, novo: str) -> str:
+        # Ida e volta pelos blocos: é a forma em que a próxima importação lê a página.
+        return blocos_para_markdown(markdown_para_blocos(f"{atual}\n\n{novo}"))
+
+    nova = dom.secao_a_acrescentar(corpo, itens, titulos, destinos)
+
+    assert nova == (
+        "## Tarefas relacionadas\n\n"
+        f"- **Bloqueada por:** [Projeto — Tarefa B (API)]({link_b}) — "
+        f"B entrega a API, como [Tarefa C]({link_c})\n"
+    )
+    escrito = gravar(corpo, nova)
+    assert dom.secao_a_acrescentar(escrito, itens, titulos, destinos) is None
+    # C só aparece no motivo de B: a ligação com C ainda precisa da linha dela, uma vez.
+    itens.append(dom.ItemRelacionado(C, "", "mesmo tema"))
+    acrescimo = dom.secao_a_acrescentar(escrito, itens, titulos, destinos)
+    assert acrescimo == f"- [Tarefa C]({link_c}) — mesmo tema\n"
+    completo = gravar(escrito, acrescimo)
+    assert dom.secao_a_acrescentar(completo, itens, titulos, destinos) is None
+    # Seção escrita depois por alguém não faz as ligações serem repetidas.
+    assert dom.secao_a_acrescentar(completo + "\n\n## Andamento", itens, titulos, destinos) is None

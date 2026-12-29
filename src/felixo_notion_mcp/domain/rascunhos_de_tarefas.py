@@ -9,8 +9,8 @@ espelho numa relação também vem do schema.
 * :func:`resolver_chaves` — `` `chave:x` ``, `` `x` `` e ``chave:x`` viram links;
 * :func:`resolver_arestas` e :func:`rodadas_sem_pagina_repetida` — as ligações,
   sem duplicar a simétrica e sem duas escritas na mesma página ao mesmo tempo;
-* :func:`itens_por_pagina` e :func:`secao_a_acrescentar` — a seção
-  "Tarefas relacionadas", com link e motivo, só com o que falta.
+* :func:`itens_por_pagina`, :func:`itens_sem_linha` e :func:`secao_a_acrescentar` —
+  a seção "Tarefas relacionadas", com link e motivo, só com o que falta nela.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 _CITACAO = re.compile(
     r"`chave:([a-z0-9][a-z0-9-]*)`|`([a-z0-9][a-z0-9-]*)`|(?<![\w/`-])chave:([a-z0-9][a-z0-9-]*)"
 )
+_DESTINO_DE_LINK = re.compile(r"\]\(([^)]*)\)")
 
 Colunas = Mapping[str, Mapping[str, Any]]
 
@@ -330,20 +331,36 @@ def _ultima_secao(markdown: str) -> str:
     return secoes[-1] if secoes else ""
 
 
+def itens_sem_linha(markdown: str, itens: list[ItemRelacionado]) -> list[ItemRelacionado]:
+    """Os itens que ainda não têm linha própria em "Tarefas relacionadas".
+
+    A linha é da tarefa do seu primeiro link. Citação no resto do corpo ou no motivo
+    de outra ligação não conta: ela não diz o motivo desta.
+    """
+
+    listadas: list[str] = []
+    na_secao = False
+    for linha in markdown.splitlines():
+        if linha.startswith("## "):
+            na_secao = "Tarefas relacionadas" in linha
+        elif na_secao and (destino := _DESTINO_DE_LINK.search(linha)):
+            listadas.append(chave_de_id(destino.group(1)))
+    return [i for i in itens if not any(chave_de_id(i.outra) in url for url in listadas)]
+
+
 def secao_a_acrescentar(
     markdown_atual: str,
     itens: list[ItemRelacionado],
     titulos: Mapping[str, str],
     destinos: Mapping[str, tuple[str, str]],
 ) -> str | None:
-    """O Markdown a acrescentar no fim da página, ou ``None`` se todos os links já estão.
+    """O Markdown a acrescentar no fim da página, ou ``None`` se a seção já tem todos.
 
-    Só entram os itens cuja página ainda não é citada no corpo; o título
-    "## Tarefas relacionadas" só entra se a última seção ainda não for ela.
+    Só entram os itens de :func:`itens_sem_linha`; o título "## Tarefas relacionadas"
+    só entra se a última seção ainda não for ela.
     """
 
-    corpo = chave_de_id(markdown_atual)
-    faltando = [item for item in itens if chave_de_id(item.outra) not in corpo]
+    faltando = itens_sem_linha(markdown_atual, itens)
     if not faltando:
         return None
     linhas: list[str] = []
