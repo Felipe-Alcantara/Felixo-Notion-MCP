@@ -46,6 +46,7 @@ from felixo_notion_mcp import (
     __version__,
 )
 from felixo_notion_mcp.core.config import carregar_env_file
+from felixo_notion_mcp.core.exceptions import ClonagemIncompletaError
 
 # Carrega ``.env`` (se existir) para resolver token e database ID.
 carregar_env_file()
@@ -234,6 +235,9 @@ def _executar(acao: Callable[[], _T]) -> _T:
         raise FalhaDaFerramentaError("Falha ao falar com o Notion.") from exc
     except NotionConfigurationError as exc:
         raise FalhaDaFerramentaError("Servidor MCP nao configurado corretamente.") from exc
+    except ClonagemIncompletaError as exc:
+        # Sem a causa: a mensagem diz so o que houve com o clone, que decide se da para repetir.
+        raise FalhaDaFerramentaError(str(exc)) from exc
     except Exception as exc:
         raise RuntimeError("Erro interno inesperado no servidor MCP.") from exc
 
@@ -553,7 +557,8 @@ def clone_database(
     Ferramenta de escrita (write) — requer confirmacao do usuario. Replica o
     schema completo (status, select, relacoes) num database novo. Relacoes que a
     origem fazia consigo mesma viram auto-relacoes do clone; relacoes para outros
-    databases sao preservadas. Opcionalmente copia as linhas.
+    databases sao preservadas. Opcionalmente copia as linhas, com as ligacoes entre
+    elas. Se falhar no meio, o clone incompleto vai para a lixeira.
 
     Args:
         database_id: ID do database de origem.

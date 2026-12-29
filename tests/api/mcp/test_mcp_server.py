@@ -48,6 +48,7 @@ from felixo_notion_mcp.api.mcp.server import (
     upload_file,
 )
 from felixo_notion_mcp.core.constants import NOTION_BASE_URL
+from felixo_notion_mcp.core.exceptions import ClonagemIncompletaError
 
 TOKEN = "ntn_test_token"
 DB = "db_mcp_test"
@@ -952,6 +953,20 @@ class TestDataSources:
         assert resultado["data_source_id"] == "ds_clone"
         assert resultado["titulo"] == "Origem (cópia)"
         assert resultado["linhas_copiadas"] == 0
+
+    def test_clone_database_que_para_no_meio_diz_onde_ficou_o_clone(self):
+        erro = ClonagemIncompletaError(
+            "db_clone", desfeito=True, causa=KeyError("segredo-interno")
+        )
+        with (
+            self._patch_cliente(),
+            mock.patch(
+                "felixo_notion_mcp.services.clonagem.clonar_database", side_effect=erro
+            ),
+            pytest.raises(ToolError, match="db_clone.*lixeira") as exc_info,
+        ):
+            clone_database(database_id="db1")
+        assert "segredo-interno" not in str(exc_info.value)
 
 
 # ---------------------------------------------------------------------------
