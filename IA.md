@@ -2711,3 +2711,22 @@ criados. O `importar-tarefas` já pula, mas compara o título letra por letra e 
 **Limitações.** (a) Sem a opção, nada muda: `criar` continua sem conferir, e `chave` no CSV continua sendo uma coluna do
 database. (b) Duas sessões criando a mesma linha ao mesmo tempo ainda duplicam. (c) Uma linha que ficou `pendente` é pulada na
 repetição: complete-a pelo `page_id`. (d) Provado com cliente falso, não no Notion real.
+
+## [2026-12-29] `atualizar-github` com um token por conta traz os privados de cada uma
+
+**Contexto.** Com um `GITHUB_TOKEN` só, os privados das outras contas nunca entravam no database GITHUB, e as tarefas sobre
+eles nasciam sem `Projeto`.
+
+**Decisão.**
+
+- O token de cada conta vem de `GITHUB_TOKEN_<LOGIN>` (maiúsculas, `_` no lugar de `-`), no ambiente ou no `.env`. Não há flag
+  para isso: o token não passa pelo comando, e a CLI, a API local, o MCP e o menu usam a mesma regra (`GitHubClient.da_conta`).
+- Conta sem token próprio, ou com o token de outro login, segue só com os públicos e entra em `avisos`, campo novo do resumo.
+- README de repositório privado lido com o token próprio da conta não é copiado: viraria subpágina visível no workspace. O
+  README privado da conta do `GITHUB_TOKEN` continua sendo copiado, como antes.
+- `--sem-readme` aceita contas (`--sem-readme conta-dois`); sozinho, continua valendo para todas. Conta que não está em
+  `--contas` é recusada, porque um erro de digitação copiaria o README.
+- Token com caractere inválido dá um erro que não o cita (a mensagem do `requests` trazia o cabeçalho inteiro).
+
+**Limitações.** (a) Privados de organização continuam fora: o token é sempre de uma pessoa. (b) A descrição do repositório
+privado vai para o Notion, com as outras propriedades. (c) Provado com a API do GitHub falsa, sem token real de outra conta.

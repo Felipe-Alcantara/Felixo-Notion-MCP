@@ -234,6 +234,7 @@ Outras integrações são opcionais e só precisam ser configuradas quando usada
 | Variável | Usada por |
 |---|---|
 | `GITHUB_TOKEN` | Acesso a repositórios privados e limites ampliados da API GitHub. Para repositórios públicos, normalmente é dispensável. |
+| `GITHUB_TOKEN_<LOGIN>` | Repositórios privados de outra conta no `atualizar-github` (veja [docs/GITHUB-DATABASE.md](docs/GITHUB-DATABASE.md)). |
 | `OPENROUTER_API_KEY` | Tradução de Markdown e recursos da camada de IA via OpenRouter. |
 | `NOTION_PROJECTS_DATABASE_ID` | Database padrão para páginas de projetos importadas do GitHub. |
 | `NOTION_REPORTS_DATABASE_ID` | Database padrão para exportação de relatórios diários. |
@@ -309,7 +310,7 @@ notion-tasks aparencia <page_id> --icone 📚 --capa ./capa.png
 notion-tasks anexar-arquivo <page_id> ./artigo.pdf
 
 # Sincronização de repositórios GitHub
-notion-tasks atualizar-github --contas usuario1,usuario2 --apenas-mudancas --dry-run
+notion-tasks atualizar-github --contas usuario1,usuario2 --apenas-mudancas
 
 # Servidor MCP e app local
 felixo-notion-mcp mcp start      # servidor MCP (stdio)

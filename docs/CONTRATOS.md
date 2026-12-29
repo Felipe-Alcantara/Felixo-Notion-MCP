@@ -239,7 +239,8 @@ O mesmo caso de uso de `notion-tasks atualizar-github` (veja
   - `contas` aceita lista ou CSV; sem ela vale `GITHUB_CONTAS`. Sem `database` vale
     `NOTION_DATABASE_ID`.
 - **200 OK**: contadores `repos_encontrados`, `paginas_criadas`, `paginas_atualizadas`,
-  `paginas_puladas`, `readmes_escritos`, `readmes_atualizados`, e `erros`.
+  `paginas_puladas`, `readmes_escritos`, `readmes_atualizados`, `erros` e `avisos` (contas
+  lidas sem o token delas, só com os repositórios públicos).
 - **400**: nenhuma conta ou nenhum database, nem no corpo nem no ambiente.
 
 > **Confirmação antes de escrever**: criação e mudança de status são operações de

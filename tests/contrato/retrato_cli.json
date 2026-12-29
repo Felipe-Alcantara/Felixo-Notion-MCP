@@ -201,15 +201,15 @@
             "tipo": null
           },
           {
-            "acao": "_StoreTrueAction",
+            "acao": "_AppendAction",
             "destino": "sem_readme",
             "escolhas": null,
-            "nargs": "0",
+            "nargs": "?",
             "obrigatorio": false,
             "opcoes": [
               "--sem-readme"
             ],
-            "padrao": "False",
+            "padrao": "None",
             "tipo": null
           },
           {

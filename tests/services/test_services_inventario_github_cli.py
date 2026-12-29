@@ -17,6 +17,12 @@ class _GitHubFake:
         self._por_conta = por_conta
         self._por_repo_completo = por_repo_completo or {}
 
+    def da_conta(self, conta: str):
+        return self
+
+    def inclui_privados(self, usuario: str) -> bool:
+        return True
+
     def listar_repos(self, conta: str) -> list[RepoInfo]:
         return self._por_conta.get(conta, [])
 

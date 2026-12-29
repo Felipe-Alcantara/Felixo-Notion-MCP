@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-import pytest
+import json
+import re
 
-from felixo_notion_mcp.integrations.github import RepoInfo
+import pytest
+import responses
+
+from felixo_notion_mcp.integrations.github import GitHubClient, RepoInfo
 from felixo_notion_mcp.services.inventario_github import (
     CamposGitHub,
     ResumoInventario,
@@ -61,6 +65,12 @@ class _GitHubFixo:
         self.readmes = readmes or {}
         self.falhar_listar = falhar_listar or set()
         self.detalhados: list[str] = []
+
+    def da_conta(self, conta: str):
+        return self
+
+    def inclui_privados(self, usuario: str) -> bool:
+        return True
 
     def listar_repos(self, usuario: str) -> list[RepoInfo]:
         if usuario in self.falhar_listar:
@@ -553,3 +563,146 @@ def test_atualizar_apenas_mudancas_atualiza_quando_avancou():
     )
     assert resumo.paginas_puladas == 0
     assert resumo.paginas_atualizadas == 1
+
+
+# --------------------------------------------------------------------------- #
+# Um token por conta
+# --------------------------------------------------------------------------- #
+
+TOKEN_DA_OUTRA = "GITHUB_TOKEN_OUTRA_CONTA"
+
+
+@pytest.fixture
+def github_de_duas_contas(monkeypatch):
+    """API falsa com duas contas: cada token só abre os privados da própria conta."""
+
+    logins = {"Bearer tok-felipe": "felipe", "Bearer tok-outra": "outra-conta"}
+
+    def repo(dono, nome):
+        return {
+            "name": nome,
+            "full_name": f"{dono}/{nome}",
+            "html_url": f"https://github.com/{dono}/{nome}",
+            "private": nome == "privado",
+            "owner": {"login": dono},
+        }
+
+    def responder(pedido):
+        login = logins[pedido.headers["Authorization"]]
+        partes = pedido.path_url.split("?")[0].strip("/").split("/")
+        if partes == ["user"]:
+            corpo = {"login": login}
+        elif partes == ["user", "repos"]:
+            corpo = [repo(login, "publico"), repo(login, "privado")]
+        elif partes[0] == "users":
+            corpo = [repo(partes[1], "publico")]
+        elif partes[2] == "privado" and partes[1] != login:
+            return 404, {}, "{}"
+        elif partes[-1] == "readme":
+            return 200, {}, "# README"
+        elif partes[-1] == "languages":
+            corpo = {}
+        else:
+            corpo = repo(partes[1], partes[2])
+        return 200, {}, json.dumps(corpo)
+
+    monkeypatch.setenv("GITHUB_TOKEN", "tok-felipe")
+    monkeypatch.delenv(TOKEN_DA_OUTRA, raising=False)
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as api:
+        api.add_callback(
+            responses.GET, re.compile(r"https://api\.github\.com/.*"), callback=responder
+        )
+        yield GitHubClient(max_retries=0)
+
+
+def _nomes(notion):
+    return [props["Nome"]["title"][0]["text"]["content"] for _, props in notion.criados]
+
+
+def _com_readme(notion):
+    nomes = _nomes(notion)
+    return [nomes[int(pai.removeprefix("pagina-"))] for pai, _, _ in notion.subpaginas]
+
+
+@pytest.mark.parametrize("sincronizar", [atualizar_repos, exportar_repos])
+def test_token_da_conta_traz_os_privados_dela_sem_o_readme(
+    github_de_duas_contas, monkeypatch, sincronizar
+):
+    monkeypatch.setenv(TOKEN_DA_OUTRA, "tok-outra")
+    notion = _NotionFixo()
+
+    resumo = sincronizar(
+        ["felipe", "@outra-conta"],
+        DB,
+        github_client=github_de_duas_contas,
+        notion_client=notion,
+    )
+
+    assert resumo.erros == []
+    assert resumo.avisos == []
+    assert _nomes(notion) == [
+        "felipe/publico",
+        "felipe/privado",
+        "outra-conta/publico",
+        "outra-conta/privado",
+    ]
+    assert notion.criados[-1][1]["Privado"]["checkbox"] is True
+    # O README privado do token padrão segue como antes; o da outra conta não é copiado.
+    assert _com_readme(notion) == ["felipe/publico", "felipe/privado", "outra-conta/publico"]
+
+
+@pytest.mark.parametrize("token", [None, "tok-felipe"])
+def test_sem_o_token_certo_seguem_os_publicos_com_aviso(github_de_duas_contas, monkeypatch, token):
+    if token:
+        monkeypatch.setenv(TOKEN_DA_OUTRA, token)
+    notion = _NotionFixo()
+
+    resumo = atualizar_repos(
+        ["outra-conta"], DB, github_client=github_de_duas_contas, notion_client=notion
+    )
+
+    assert _nomes(notion) == ["outra-conta/publico"]
+    assert resumo.erros == []
+    assert len(resumo.avisos) == 1
+    assert TOKEN_DA_OUTRA in resumo.avisos[0]
+    assert "tok-" not in resumo.avisos[0]
+
+
+def test_repositorio_avulso_usa_o_token_do_dono(github_de_duas_contas, monkeypatch):
+    monkeypatch.setenv(TOKEN_DA_OUTRA, "tok-outra")
+    notion = _NotionFixo()
+
+    resumo = atualizar_repos(
+        ["outra-conta/privado"], DB, github_client=github_de_duas_contas, notion_client=notion
+    )
+
+    assert (resumo.erros, resumo.avisos) == ([], [])
+    assert _nomes(notion) == ["outra-conta/privado"]
+    assert notion.subpaginas == []
+
+
+def test_contas_sem_readme_vale_so_para_a_conta_citada(github_de_duas_contas):
+    notion = _NotionFixo()
+
+    atualizar_repos(
+        ["felipe", "outra-conta"],
+        DB,
+        github_client=github_de_duas_contas,
+        notion_client=notion,
+        contas_sem_readme=["https://github.com/Felipe"],
+    )
+
+    assert _com_readme(notion) == ["outra-conta/publico"]
+
+
+def test_contas_sem_readme_recusa_conta_fora_da_lista():
+    notion = _NotionFixo()
+    with pytest.raises(ValueError, match="felipee"):
+        atualizar_repos(
+            ["felipe"],
+            DB,
+            github_client=_GitHubFixo({"felipe": [_repo()]}),
+            notion_client=notion,
+            contas_sem_readme=["felipee"],
+        )
+    assert notion.criados == []

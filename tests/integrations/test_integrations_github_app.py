@@ -380,3 +380,9 @@ def test_calcular_espera_retry_after_e_backoff():
     sem_header = type("R", (), {"headers": {}})()
     assert client._calcular_espera(com_header, 0) == 3
     assert client._calcular_espera(sem_header, 2) == 8
+
+
+def test_token_com_caractere_invalido_nao_aparece_no_erro():
+    with pytest.raises(GitHubConnectionError) as erro:
+        GitHubClient(token="ghp_segredo\nresto", max_retries=0).listar_repos("felipe")
+    assert "ghp_segredo" not in str(erro.value)
