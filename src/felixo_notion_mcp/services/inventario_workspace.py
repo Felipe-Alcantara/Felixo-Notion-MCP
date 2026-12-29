@@ -62,7 +62,9 @@ class RegistroWorkspace:
         caminho: Títulos dos ancestrais conhecidos, da raiz até o pai.
         url: Link do item.
         arquivado: Item arquivado ou na lixeira.
-        propriedades: Colunas preenchidas (valores simples), para linhas.
+        propriedades: Colunas preenchidas (valores simples), para linhas. Uma relação
+            traz no máximo 25 ligações, o corte do ``/search``: completá-la custaria uma
+            leitura por relação longa do workspace inteiro. Para a lista toda, ``conteudo``.
     """
 
     id: str

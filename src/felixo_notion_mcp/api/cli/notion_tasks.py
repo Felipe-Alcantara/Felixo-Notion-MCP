@@ -4154,7 +4154,8 @@ def construir_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="cada linha ganha 'propriedades' com todas as colunas já reduzidas "
         "a nome -> valor simples — evita 'conteudo'/'obter_pagina' linha a linha "
-        "para analisar um database inteiro. Sem a flag, devolve só id/titulo/url",
+        "para analisar um database inteiro. Relação com mais de 25 ligações vem inteira, "
+        "ao custo de uma leitura a mais. Sem a flag, devolve só id/titulo/url",
     )
 
     editar_linha = sub.add_parser(

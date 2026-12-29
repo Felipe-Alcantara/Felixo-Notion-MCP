@@ -41,6 +41,7 @@ from felixo_notion_mcp.core.utils import chave_de_id
 from felixo_notion_mcp.domain import rascunhos_de_tarefas as dom
 from felixo_notion_mcp.domain.readers import extrair_valores
 from felixo_notion_mcp.domain.schema import descrever_database
+from felixo_notion_mcp.integrations.notion_client import completar_relacoes
 from felixo_notion_mcp.services import conteudo, relacoes
 from felixo_notion_mcp.services.propriedades import valor_de_propriedade
 
@@ -439,7 +440,8 @@ def conferir_tarefas(
 
     def valores(page_id: str) -> dict[str, Any]:
         if page_id not in valores_lidos:
-            valores_lidos[page_id] = extrair_valores(cliente.obter_pagina(page_id))
+            pagina = completar_relacoes(cliente, cliente.obter_pagina(page_id))
+            valores_lidos[page_id] = extrair_valores(pagina)
         return valores_lidos[page_id]
 
     def corpo(page_id: str) -> str:

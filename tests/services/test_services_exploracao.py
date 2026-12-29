@@ -112,3 +112,12 @@ def test_propriedade_ausente_ou_desconhecida_vira_vazio():
     assert valores["Etapa"] == ""
     assert valores["Tags"] == ""
     assert valores["Nome"] == "Y"
+
+
+def test_relacao_cortada_pela_consulta_avisa_que_ha_mais():
+    relacao = {"type": "relation", "relation": [{"id": str(i)} for i in range(25)]}
+    linha = {"id": "r1", "properties": {"Relacionado": {**relacao, "has_more": True}}}
+
+    resultado = svc.descrever_database(DB_ID, cliente=FakeClient(linhas=[linha]))
+
+    assert resultado["linhas"][0]["valores"]["Relacionado"] == "25+ vínculo(s)"

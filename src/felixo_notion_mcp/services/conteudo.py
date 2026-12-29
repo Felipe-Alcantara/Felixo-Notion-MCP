@@ -47,6 +47,7 @@ from felixo_notion_mcp.domain.content import (
     trocar_trecho_rich_text,
     validar_blocos,
 )
+from felixo_notion_mcp.integrations.notion_client import completar_relacoes
 
 #: Prefixos de Markdown (``5. ``, ``- ``, ``> ``) que, num bloco de **outro** tipo, são o começo
 #: do texto: o tipo de um bloco não muda de qualquer forma, e um título como "5. Desligar..." é
@@ -300,23 +301,23 @@ def ler_pagina_ou_database(
         é lida, vêm também ``pai`` (``{"tipo", "id"}`` — numa linha de
         database, o database para rodar ``schema``), ``url``, ``criado_em`` e
         ``editado_em``, sem chamada extra (só os que a resposta trouxer).
+        Uma relação com mais de 25 ligações vem inteira, com uma leitura a mais.
     """
 
     from felixo_notion_mcp.domain.readers import extrair_valores
 
     cli = cliente or _cliente_padrao()
-    propriedades: dict[str, Any] = {}
-    contexto: dict[str, Any] = {}
     try:
         pagina = cli.obter_pagina(page_id)
-        valores = extrair_valores(pagina)
-        # Só valores preenchidos: coluna vazia não é informação na leitura.
-        propriedades = {k: v for k, v in valores.items() if v not in (None, "", [])}
-        contexto = _contexto_da_pagina(pagina)
     except Exception:
         # O ID pode ser um database (o endpoint de página responde 404) — o
         # fallback abaixo resolve; propriedades ficam vazias.
-        propriedades = {}
+        pagina = {}
+    # Fora do try: se o resto de uma relação não puder ser lido, é erro, não página vazia.
+    valores = extrair_valores(completar_relacoes(cli, pagina))
+    # Só valores preenchidos: coluna vazia não é informação na leitura.
+    propriedades = {k: v for k, v in valores.items() if v not in (None, "", [])}
+    contexto = _contexto_da_pagina(pagina)
 
     markdown = ler_conteudo(page_id, cliente=cli)
     if markdown or propriedades:
@@ -1443,8 +1444,9 @@ def listar_linhas(
             ``nome -> valor simples`` (mesmo leitor usado por
             :func:`ler_conteudo`, via :func:`~felixo_notion_mcp.domain.readers.extrair_valores`)
             — cobre analisar um database inteiro sem uma chamada de
-            ``conteudo``/``obter_pagina`` por linha. ``False`` (padrão) mantém
-            a resposta enxuta de sempre.
+            ``conteudo``/``obter_pagina`` por linha. Uma relação com mais de 25
+            ligações vem inteira, com uma leitura a mais para cada uma dessas.
+            ``False`` (padrão) mantém a resposta enxuta de sempre.
         cliente: Cliente Notion opcional (injeção para testes/uso alternativo).
 
     Returns:
@@ -1470,7 +1472,7 @@ def listar_linhas(
                 "url": pagina.get("url", ""),
             }
             if propriedades:
-                linha["propriedades"] = extrair_valores(pagina)
+                linha["propriedades"] = extrair_valores(completar_relacoes(cli, pagina))
             linhas.append(linha)
     return linhas
 

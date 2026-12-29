@@ -487,3 +487,44 @@ def test_editar_enriquece_areas_nomes():
     tarefa = criar_tasklist().editar("t1", nome="Editada", areas=["a1"])
 
     assert tarefa.areas_nomes == ["Estudos"]
+
+
+# -- Áreas além da 25ª -------------------------------------------------------
+
+
+class ClienteComAreasDemais:
+    """Como a API: a página traz 25 áreas e ``has_more``; as 30 saem pela propriedade."""
+
+    areas = [f"area-{i:02d}" for i in range(30)]
+
+    def _pagina(self):
+        pagina = pagina_tarefa("t1", "A", areas=self.areas[:25])
+        pagina["properties"]["Áreas da vida"].update(id="%3AAr", has_more=True)
+        return pagina
+
+    def consultar_database(self, database_id, buscar_todos=False, filtro=None):
+        if database_id == AREAS_DB:
+            return [pagina_area(a, a.upper()) for a in self.areas]
+        return [self._pagina()]
+
+    def get_database(self, database_id):
+        return SCHEMA_TAREFAS
+
+    def atualizar_pagina(self, page_id, propriedades):
+        return self._pagina()
+
+    def ler_itens_de_propriedade(self, page_id, property_id):
+        assert (page_id, property_id) == ("t1", "%3AAr")
+        return [{"type": "relation", "relation": {"id": a}} for a in self.areas]
+
+
+def test_listar_e_editar_devolvem_todas_as_areas():
+    """O formulário do front regrava a lista que recebe: cortada, apagaria as demais."""
+
+    tasklist = TaskList(ClienteComAreasDemais(), DB)
+
+    (listada,) = tasklist.listar()
+
+    assert listada.areas == ClienteComAreasDemais.areas
+    assert listada.areas_nomes[-1] == "AREA-29"
+    assert tasklist.editar("t1", nome="B").areas == ClienteComAreasDemais.areas

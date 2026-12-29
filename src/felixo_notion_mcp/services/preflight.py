@@ -19,7 +19,7 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 
 from felixo_notion_mcp.domain import readers
-from felixo_notion_mcp.integrations.notion_client import NotionClient
+from felixo_notion_mcp.integrations.notion_client import NotionClient, completar_relacoes
 
 COLUNA_PROJETO = "Projeto"
 COLUNA_URL_REFERENCIA = "URL de referência"
@@ -634,7 +634,8 @@ def preflight_editar(
 ) -> ResultadoPreflight:
     """Valida uma edição a partir da página atual, sem fazer PATCH."""
 
-    pagina = cliente.obter_pagina(page_id)
+    # Com a lista cortada em 25, um projeto errado além da 25ª ligação não seria desligado.
+    pagina = completar_relacoes(cliente, cliente.obter_pagina(page_id), {COLUNA_PROJETO})
     atuais = pagina.get("properties") or {}
     pai = pagina.get("parent") or {}
     database_id = pai.get("database_id") if pai.get("type") == "database_id" else None

@@ -29,6 +29,7 @@ from felixo_notion_mcp.core.constants import MAX_ITENS_ARRAY
 from felixo_notion_mcp.core.exceptions import NotionSyncError
 from felixo_notion_mcp.core.utils import chave_de_id
 from felixo_notion_mcp.domain.schema import descrever_database
+from felixo_notion_mcp.integrations.notion_client import completar_relacoes
 
 
 def _cliente_padrao() -> NotionClient:
@@ -106,7 +107,8 @@ def _relacao_da_coluna(
         ValueError: Se a coluna não existir na página ou não for de relação.
     """
 
-    pagina = cliente.obter_pagina(page_id)
+    # Regravar a lista cortada em 25 apagaria da página tudo depois da 25ª ligação.
+    pagina = completar_relacoes(cliente, cliente.obter_pagina(page_id), {coluna})
     props = pagina.get("properties", {})
     if coluna not in props:
         relacoes = sorted(
@@ -128,27 +130,7 @@ def _relacao_da_coluna(
         for item in props[coluna].get("relation", [])
         if isinstance(item, dict) and item.get("id")
     ]
-    if props[coluna].get("has_more"):
-        # GET /pages corta a relação em 25 referências. Regravar a lista cortada
-        # apagava da página tudo depois da 25ª — e um alvo já ligado além dela
-        # parecia ausente. A lista inteira vem do endpoint de propriedade.
-        ligados = ids_da_relacao_completa(cliente, page_id, str(props[coluna].get("id", "")))
     return pagina, ligados
-
-
-def ids_da_relacao_completa(cliente: NotionClient, page_id: str, property_id: str) -> list[str]:
-    """IDs de todas as páginas ligadas, lendo a propriedade paginada inteira.
-
-    Quem lê uma página (``GET /pages``) ou uma consulta recebe no máximo 25 referências de uma
-    relação, com ``has_more``; quem vai regravar ou copiar a relação precisa desta leitura.
-    """
-
-    ids: list[str] = []
-    for item in cliente.ler_itens_de_propriedade(page_id, property_id):
-        relacao = item.get("relation") if isinstance(item, dict) else None
-        if isinstance(relacao, dict) and relacao.get("id"):
-            ids.append(str(relacao["id"]))
-    return ids
 
 
 def _aplicar(

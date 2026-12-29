@@ -82,8 +82,18 @@ class Workspace:
             elif nome == "Tipo":
                 props[nome] = {"type": "multi_select", "multi_select": [{"name": v} for v in valor]}
             else:
-                props[nome] = {"type": "relation", "relation": [{"id": v} for v in valor]}
+                # Como a API: 25 referências por página, e o resto só pela propriedade.
+                props[nome] = {
+                    "id": nome,
+                    "type": "relation",
+                    "relation": [{"id": v} for v in valor[:25]],
+                    "has_more": len(valor) > 25,
+                }
         return {"id": page_id, "properties": props}
+
+    def ler_itens_de_propriedade(self, page_id, property_id):
+        ligadas = self.paginas[page_id]["props"][property_id]
+        return [{"type": "relation", "relation": {"id": v}} for v in ligadas]
 
     # -- serviços ----------------------------------------------------------------
 
@@ -249,6 +259,14 @@ def test_conferir_aponta_o_que_nao_ficou_gravado(ws):
     assert f"b: 'Bloqueada por' não liga {EXISTENTE}" in problemas
     assert f"b: 'Subtarefas relacionadas' não liga {a}" in problemas
     assert f"{EXISTENTE}: corpo não cita {b}" in problemas
+
+
+def test_conferir_enxerga_a_ligacao_depois_da_25a(ws):
+    svc.importar_tarefas(_lote(), DB, cliente=ws)
+    b = ws.titulo("Projeto — Tarefa B")
+    ws.paginas[b]["props"]["Bloqueada por"] = [f"outra-{i}" for i in range(25)] + [EXISTENTE]
+
+    assert svc.conferir_tarefas(_lote(), DB, cliente=ws) == []
 
 
 # -- carregar_lote ---------------------------------------------------------------

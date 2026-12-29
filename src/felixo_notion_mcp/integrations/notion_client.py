@@ -6,6 +6,7 @@ import json
 import os
 import random
 import time
+from collections.abc import Collection
 from copy import deepcopy
 from typing import Any, Literal, NotRequired, TypedDict
 from urllib.parse import urlencode
@@ -275,6 +276,39 @@ def _validar_identificador(identificador: str, nome_campo: str) -> str:
     if not limpo:
         raise NotionConfigurationError(f"{nome_campo} não pode estar vazio.")
     return limpo
+
+
+def completar_relacoes(
+    cliente: NotionClient, pagina: dict[str, Any], colunas: Collection[str] | None = None
+) -> dict[str, Any]:
+    """Devolve a página com as relações inteiras, e não só as 25 primeiras ligações.
+
+    ``GET /pages`` e as consultas cortam cada relação em 25 referências e avisam por
+    ``has_more``. Quem mostra, compara ou regrava esses IDs passa a página por aqui. Só a
+    coluna cortada custa requisição (uma a cada 100 ligações); as demais, nenhuma.
+
+    Args:
+        cliente: Cliente que lê a propriedade paginada.
+        pagina: Página como a API devolve; não é modificada.
+        colunas: Só as colunas que quem chama vai usar; ``None`` completa todas.
+
+    Raises:
+        NotionHTTPError: Se a leitura do restante falhar; a lista cortada não é devolvida.
+    """
+
+    propriedades = pagina.get("properties") or {}
+    completas: dict[str, Any] = {}
+    for nome, prop in propriedades.items():
+        if not isinstance(prop, dict) or prop.get("type") != "relation":
+            continue
+        if not prop.get("has_more") or (colunas is not None and nome not in colunas):
+            continue
+        itens = cliente.ler_itens_de_propriedade(pagina["id"], str(prop.get("id") or ""))
+        ids = [(item.get("relation") or {}).get("id") for item in itens]
+        completas[nome] = {**prop, "relation": [{"id": i} for i in ids if i], "has_more": False}
+    if not completas:
+        return pagina
+    return {**pagina, "properties": {**propriedades, **completas}}
 
 
 class NotionClient:
