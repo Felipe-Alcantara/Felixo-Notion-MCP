@@ -1195,3 +1195,27 @@ resumo do GitHub.
 
 **Limitações.** (a) A suíte rodou só na CI, e o front não foi aberto contra o Notion real. (b) `api/http/rest/serializers.py`
 saiu: quem importava `tarefa_para_dict` usa `tarefa_completa_dict`, em `api/operations/tarefas.py`.
+
+## [2026-12-29] Etapa 2, parte 6: tarefas em qualquer database, com as colunas detectadas
+
+**Contexto.** `listar`, `criar`, `mover` e `concluir` só funcionavam num database com `Tarefa`, `Etapa` e `Prazo`. O Felixo AI
+Core já reconhecia as colunas pelo tipo e pelo nome.
+
+**Decisão.**
+
+- **`domain/colunas_de_tarefa.py`** decide pela mesma ordem do AI Core (`pickStatusPropertyName`), olhando só nome e tipo, que
+  são iguais no schema e na página: a coluna lida é sempre a gravada.
+- **Mais conservador que o AI Core, porque aqui o resultado também é gravado.** Um `select` sem nome de status nunca serve, uma
+  data sem nome de prazo também não, e duas colunas `status` sem nome de status deixam o campo sem coluna.
+- **Quem usa as colunas padrão não paga requisição a mais.** O pedido vai com elas; só um 400 do Notion, que não grava nada, faz
+  ler o schema e repetir com as detectadas. Se o pedido corrigido for igual, o erro original volta como veio.
+- **Checkbox de concluída vira um status de dois valores** (`Concluída` e `Não concluída`), e os comandos passam a servir sem
+  caso especial nas bordas.
+- **Opção que não existe não é criada.** Num `select` o Notion criaria a opção ao gravar: editar recusa e lista as que existem;
+  criar segue ignorando o status que não cabe, como já fazia em database genérico.
+
+**Muda para quem cria linha em database genérico:** o status e o prazo passados, antes ignorados em silêncio, agora entram se a
+coluna for reconhecida.
+
+**Limitações.** (a) Provado com cliente falso que recusa como a API, não no Notion real. (b) `duracao` e `areas` seguem só pelos
+nomes padrão. (c) Num database com coluna de status **e** checkbox de concluída, só o status é gravado.

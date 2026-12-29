@@ -79,8 +79,25 @@ Os nomes das colunas são **configuráveis por database** via `CamposTarefa`
 principal hoje é o todolist da home (database "Tarefas — HOME (principal)"), mas a mesma
 `TaskList` atende **outras tabelas** ao receber outro `database_id` + `CamposTarefa`. A
 seleção de qual database alimentar a lista vive no menu do `start_app.py` (grava
-`NOTION_DATABASE_ID` no `.env`). Generalizar para qualquer database arbitrário é um ponto
-de extensão futuro — o contrato já nasce configurável para não travar isso.
+`NOTION_DATABASE_ID` no `.env`).
+
+**Num database sem essas colunas**, título, status e prazo são detectados pelo nome e pelo tipo
+([`domain/colunas_de_tarefa.py`](../src/felixo_notion_mcp/domain/colunas_de_tarefa.py)), e
+listar, criar, editar, mover e concluir funcionam sem configurar nada:
+
+| Campo | Coluna detectada, em ordem de preferência |
+|---|---|
+| `nome` | a coluna de título |
+| `status` | `status` com nome de status (Status, Etapa, Estado, Situação, Fase, Stage); `select` com um desses nomes; a única coluna do tipo `status`; checkbox de concluída (Concluída, Feito, Finalizado, Done, Completed) |
+| `prazo` | data com nome de prazo (Prazo, Vencimento, Entrega, Data limite, Deadline, Due) |
+
+- A coluna configurada que existe vence sempre, e quem a usa não paga requisição a mais: o
+  schema só é lido depois que o Notion recusa o pedido.
+- Na dúvida (duas colunas `status` sem nome de status, uma data chamada só "Data"), nada é
+  escolhido, para não gravar na coluna errada.
+- Com checkbox, o status é `Concluída` ou `Não concluída`.
+- Numa coluna detectada só entra opção que já existe: editar recusa outra e criar a ignora.
+- `duracao` e `areas` não são detectadas.
 
 No database principal, o vocabulário canônico da fonte é: `Tarefa`, `Etapa`,
 `Esforço`, `Prazo` e `Áreas da vida`. As opções também vêm da fonte, sem tradução

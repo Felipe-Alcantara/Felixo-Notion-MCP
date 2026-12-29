@@ -6,20 +6,36 @@ Fica acima de :class:`NotionClient`: lê, cria e atualiza tarefas, mapeando as
 colunas comuns (Tarefa, Etapa, Prazo) de um database de tasklist.
 
 Os nomes das colunas são configuráveis porque variam entre workspaces; os
-padrões batem com um database de tarefas típico do Notion.
+padrões batem com um database de tarefas típico do Notion. Quando o database não
+tem a coluna configurada, título, status e prazo são detectados pelo nome e pelo
+tipo (:mod:`felixo_notion_mcp.domain.colunas_de_tarefa`).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Any, TypeVar
 
+from felixo_notion_mcp.core.exceptions import NotionAPIError, NotionHTTPError
 from felixo_notion_mcp.domain import properties as p
+from felixo_notion_mcp.domain.colunas_de_tarefa import (
+    Propriedades,
+    coluna_de_prazo,
+    coluna_de_status,
+    coluna_de_titulo,
+)
 from felixo_notion_mcp.domain.readers import completar_relacoes
-from felixo_notion_mcp.domain.schema import descrever_database
 
 if TYPE_CHECKING:
     from felixo_notion_mcp.integrations.notion_client import NotionClient
+
+_T = TypeVar("_T")
+_R = TypeVar("_R")
+
+#: Status de um database em que a tarefa só tem um checkbox de concluída.
+CONCLUIDA = "Concluída"
+NAO_CONCLUIDA = "Não concluída"
 
 
 @dataclass
@@ -75,11 +91,15 @@ def _ler_nome_status(prop: dict[str, Any]) -> str | None:
     valor = prop.get(prop.get("type", ""))
     if isinstance(valor, dict):
         return valor.get("name")
+    if isinstance(valor, bool):
+        return CONCLUIDA if valor else NAO_CONCLUIDA
     return None
 
 
 def _extrair_opcoes_status(prop_schema: dict[str, Any]) -> list[str]:
     """Extrai os nomes das opções de uma propriedade ``status`` no schema do database."""
+    if prop_schema.get("type") == "checkbox":
+        return [NAO_CONCLUIDA, CONCLUIDA]
     status_obj = prop_schema.get("status") or prop_schema.get("select") or {}
     opcoes = status_obj.get("options", [])
     return [opt.get("name", "") for opt in opcoes if opt.get("name")]
@@ -91,6 +111,51 @@ def _texto_title_de_pagina(pagina: dict[str, Any]) -> str:
         if prop.get("type") == "title":
             return _texto_title(prop)
     return ""
+
+
+def campos_do_database(propriedades: Propriedades, campos: CamposTarefa) -> CamposTarefa:
+    """Troca as colunas que o database não tem pelas detectadas nele.
+
+    A coluna configurada que existe, com um tipo que serve, vence sempre. Duração e áreas não são
+    detectadas. Serve tanto o schema do database quanto as propriedades de uma página.
+    """
+
+    def falta(coluna: str, *tipos: str) -> bool:
+        return (propriedades.get(coluna) or {}).get("type") not in tipos
+
+    detectados: dict[str, str | None] = {}
+    if falta(campos.nome, "title"):
+        detectados["nome"] = coluna_de_titulo(propriedades)
+    if falta(campos.status, "status", "select", "checkbox"):
+        detectados["status"] = coluna_de_status(propriedades, exceto=campos.duracao)
+    if falta(campos.prazo, "date"):
+        detectados["prazo"] = coluna_de_prazo(propriedades)
+    return replace(campos, **{campo: nome for campo, nome in detectados.items() if nome})
+
+
+def _valor_de_opcao(definicao: dict[str, Any], nome: str) -> dict[str, Any]:
+    """Valor a gravar numa coluna de opção. Sem o schema lido, ela é do tipo ``status``."""
+
+    tipo = definicao.get("type")
+    if tipo == "checkbox":
+        return p.checkbox(nome == CONCLUIDA)
+    return p.select(nome) if tipo == "select" else p.status(nome)
+
+
+def _filtro_de_opcao(coluna: str, definicao: dict[str, Any], nome: str) -> dict[str, Any]:
+    """Filtro por uma coluna de opção, no formato do tipo dela."""
+
+    tipo = definicao.get("type")
+    if tipo == "checkbox":
+        _exigir_opcao(coluna, definicao, nome)
+        return {"property": coluna, "checkbox": {"equals": nome == CONCLUIDA}}
+    return {"property": coluna, "select" if tipo == "select" else "status": {"equals": nome}}
+
+
+def _exigir_opcao(coluna: str, definicao: dict[str, Any], nome: str) -> None:
+    opcoes = _extrair_opcoes_status(definicao)
+    if nome not in opcoes:
+        raise ValueError(f"'{nome}' não é uma opção de '{coluna}'. Opções: {', '.join(opcoes)}.")
 
 
 def _combinar_filtros(filtros: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -108,13 +173,14 @@ def tarefa_de_pagina(pagina: dict[str, Any], campos: CamposTarefa) -> Tarefa:
 
     Args:
         pagina: Item retornado por :meth:`NotionClient.consultar_database`.
-        campos: Nomes das colunas a ler.
+        campos: Nomes das colunas a ler; as que a página não tem são detectadas.
 
     Returns:
         A tarefa normalizada.
     """
 
     props = pagina.get("properties", {})
+    campos = campos_do_database(props, campos)
 
     nome = ""
     if campos.nome in props:
@@ -189,18 +255,21 @@ class TaskList:
             As tarefas normalizadas e enriquecidas.
         """
 
-        filtros: list[dict[str, Any]] = []
-        if status is not None:
-            filtros.append({"property": self._campos.status, "status": {"equals": status}})
-        if duracao is not None:
-            filtros.append({"property": self._campos.duracao, "status": {"equals": duracao}})
-        for area_id in areas or []:
-            filtros.append({"property": self._campos.areas, "relation": {"contains": area_id}})
+        def montar_filtro(campos: CamposTarefa, schema: dict[str, Any]) -> dict[str, Any] | None:
+            filtros = [
+                _filtro_de_opcao(coluna, schema.get(coluna) or {}, valor)
+                for coluna, valor in ((campos.status, status), (campos.duracao, duracao))
+                if valor is not None
+            ]
+            for area_id in areas or []:
+                filtros.append({"property": campos.areas, "relation": {"contains": area_id}})
+            return _combinar_filtros(filtros)
 
-        paginas = self._client.consultar_database(
-            self._database_id,
-            buscar_todos=buscar_todos,
-            filtro=_combinar_filtros(filtros),
+        paginas = self._com_as_colunas_do_database(
+            montar_filtro,
+            lambda filtro: self._client.consultar_database(
+                self._database_id, buscar_todos=buscar_todos, filtro=filtro
+            ),
         )
         tarefas = [self._tarefa(pg, self._campos) for pg in paginas]
         self._enriquecer_areas(tarefas)
@@ -219,7 +288,8 @@ class TaskList:
         schema = self._client.get_database(self._database_id)
         props = schema.get("properties", {})
 
-        status_opcoes = _extrair_opcoes_status(props.get(self._campos.status, {}))
+        campos = campos_do_database(props, self._campos)
+        status_opcoes = _extrair_opcoes_status(props.get(campos.status, {}))
         duracao_opcoes = _extrair_opcoes_status(props.get(self._campos.duracao, {}))
 
         areas: list[dict[str, str]] = []
@@ -251,7 +321,8 @@ class TaskList:
         modelo de tarefas só entram no payload quando a coluna correspondente
         existe com um tipo compatível. Assim, o mesmo comando também cria linhas
         em databases genéricos (relatórios, livros, finanças…) sem inventar as
-        propriedades ``Tarefa``, ``Etapa`` ou ``Esforço``.
+        propriedades ``Tarefa``, ``Etapa`` ou ``Esforço``. Numa coluna de status
+        detectada, só entra uma opção que ela já tem.
 
         Args:
             nome: Título da tarefa.
@@ -264,49 +335,39 @@ class TaskList:
             A tarefa criada.
         """
 
-        database = self._client.get_database(self._database_id)
-        descricao = descrever_database(database)
-        coluna_titulo = descricao.coluna_titulo
-        if coluna_titulo is None:
+        schema = self._client.get_database(self._database_id).get("properties") or {}
+        if coluna_de_titulo(schema) is None:
             raise ValueError(
                 f"O database {self._database_id} não possui uma coluna de título."
             )
 
-        schema = database.get("properties") or {}
+        campos = campos_do_database(schema, self._campos)
 
         def tipo_da_coluna(coluna: str) -> str | None:
             info = schema.get(coluna)
             return str(info.get("type")) if isinstance(info, dict) else None
 
-        propriedades: dict[str, Any] = {coluna_titulo.nome: p.title(nome)}
+        propriedades: dict[str, Any] = {campos.nome: p.title(nome)}
 
-        tipo_status = tipo_da_coluna(self._campos.status)
-        if status is not None and tipo_status == "status":
-            propriedades[self._campos.status] = p.status(status)
-        elif status is not None and tipo_status == "select":
-            propriedades[self._campos.status] = p.select(status)
+        if status is not None:
+            coluna_status = schema.get(campos.status) or {}
+            configurada = campos.status == self._campos.status
+            if status in _extrair_opcoes_status(coluna_status) or (
+                configurada and tipo_da_coluna(campos.status) in {"status", "select"}
+            ):
+                propriedades[campos.status] = _valor_de_opcao(coluna_status, status)
 
-        if prazo is not None and tipo_da_coluna(self._campos.prazo) == "date":
-            propriedades[self._campos.prazo] = p.date(prazo)
+        if prazo is not None and tipo_da_coluna(campos.prazo) == "date":
+            propriedades[campos.prazo] = p.date(prazo)
 
-        tipo_duracao = tipo_da_coluna(self._campos.duracao)
-        if duracao is not None and tipo_duracao == "status":
-            propriedades[self._campos.duracao] = p.status(duracao)
-        elif duracao is not None and tipo_duracao == "select":
-            propriedades[self._campos.duracao] = p.select(duracao)
+        if duracao is not None and tipo_da_coluna(campos.duracao) in {"status", "select"}:
+            propriedades[campos.duracao] = _valor_de_opcao(schema[campos.duracao], duracao)
 
-        if areas is not None and tipo_da_coluna(self._campos.areas) == "relation":
-            propriedades[self._campos.areas] = p.relation(areas)
+        if areas is not None and tipo_da_coluna(campos.areas) == "relation":
+            propriedades[campos.areas] = p.relation(areas)
 
         pagina = self._client.criar_pagina(self._database_id, propriedades)
-        campos_reais = CamposTarefa(
-            nome=coluna_titulo.nome,
-            status=self._campos.status,
-            prazo=self._campos.prazo,
-            duracao=self._campos.duracao,
-            areas=self._campos.areas,
-        )
-        tarefa = self._tarefa(pagina, campos_reais)
+        tarefa = self._tarefa(pagina, campos)
         self._enriquecer_areas([tarefa])
         return tarefa
 
@@ -337,25 +398,34 @@ class TaskList:
             A tarefa atualizada.
 
         Raises:
-            ValueError: Se nenhum campo for informado.
+            ValueError: Se nenhum campo for informado, ou se a opção não existir numa coluna
+                ``select`` (o Notion a criaria) ou de checkbox.
         """
 
-        propriedades: dict[str, Any] = {}
-        if nome is not None:
-            propriedades[self._campos.nome] = p.title(nome)
-        if status is not None:
-            propriedades[self._campos.status] = p.status(status)
-        if prazo is not None:
-            propriedades[self._campos.prazo] = p.date(prazo)
-        if duracao is not None:
-            propriedades[self._campos.duracao] = p.status(duracao)
-        if areas is not None:
-            propriedades[self._campos.areas] = p.relation(areas)
-
-        if not propriedades:
+        if all(valor is None for valor in (nome, status, prazo, duracao, areas)):
             raise ValueError("Ao menos um campo deve ser informado para editar.")
 
-        pagina = self._client.atualizar_pagina(task_id, propriedades)
+        def montar_propriedades(campos: CamposTarefa, schema: dict[str, Any]) -> dict[str, Any]:
+            propriedades: dict[str, Any] = {}
+            if nome is not None:
+                propriedades[campos.nome] = p.title(nome)
+            if prazo is not None:
+                propriedades[campos.prazo] = p.date(prazo)
+            for coluna, valor in ((campos.status, status), (campos.duracao, duracao)):
+                if valor is None:
+                    continue
+                definicao = schema.get(coluna) or {}
+                if definicao.get("type") in {"select", "checkbox"}:
+                    _exigir_opcao(coluna, definicao, valor)
+                propriedades[coluna] = _valor_de_opcao(definicao, valor)
+            if areas is not None:
+                propriedades[campos.areas] = p.relation(areas)
+            return propriedades
+
+        pagina = self._com_as_colunas_do_database(
+            montar_propriedades,
+            lambda propriedades: self._client.atualizar_pagina(task_id, propriedades),
+        )
         tarefa = self._tarefa(pagina, self._campos)
         self._enriquecer_areas([tarefa])
         return tarefa
@@ -374,6 +444,30 @@ class TaskList:
         return self.atualizar_status(task_id, status_concluido)
 
     # -- Internos --------------------------------------------------------------
+
+    def _com_as_colunas_do_database(
+        self, montar: Callable[[CamposTarefa, dict[str, Any]], _T], enviar: Callable[[_T], _R]
+    ) -> _R:
+        """Envia com as colunas configuradas e, se o Notion recusar, com as que o database tem.
+
+        O schema só é lido depois da recusa: quem usa as colunas padrão não paga uma requisição
+        a mais. Reenviar é seguro, porque um 400 não grava nada.
+        """
+
+        corpo = montar(self._campos, {})
+        try:
+            return enviar(corpo)
+        except NotionHTTPError as erro:
+            if erro.status_code != 400:
+                raise
+            try:
+                schema = self._client.get_database(self._database_id).get("properties") or {}
+            except NotionAPIError:
+                raise erro from None
+            corrigido = montar(campos_do_database(schema, self._campos), schema)
+            if corrigido == corpo:
+                raise
+        return enviar(corrigido)
 
     def _tarefa(self, pagina: dict[str, Any], campos: CamposTarefa) -> Tarefa:
         """Normaliza a página com as áreas inteiras: o front regrava a lista que recebe."""
