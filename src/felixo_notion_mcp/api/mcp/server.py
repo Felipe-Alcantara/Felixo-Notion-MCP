@@ -99,7 +99,8 @@ mcp = MCPServer(
         "corpo sao partes da mesma pagina; leia primeiro as propriedades, "
         "depois o corpo. "
         "Ferramentas de escrita (notion.create_task, notion.move_status, "
-        "notion.conclude_task, notion.append_content, notion.edit_block) e "
+        "notion.conclude_task, notion.append_content, notion.edit_block, "
+        "notion.replace_text) e "
         "atualizacao de projetos (notion.update_project_page) requerem "
         "confirmacao: o cliente so deve executa-las depois que o usuario "
         "confirmar a operacao. A ferramenta destrutiva notion.delete_block "
@@ -632,7 +633,7 @@ def edit_block(block_id: str, markdown: str) -> dict[str, Any]:
     de outro tipo sao o comeco do texto ("5. Desligar" num titulo grava o titulo
     "5. Desligar"). Os demais prefixos de outro tipo, varias linhas (fora de
     codigo) e texto que perderia mencao, equacao, sublinhado ou cor sao
-    recusados antes de gravar.
+    recusados antes de gravar; num bloco desses, use ``notion.replace_text``.
 
     Args:
         block_id: ID do bloco a editar.
@@ -656,6 +657,48 @@ def edit_block(block_id: str, markdown: str) -> dict[str, Any]:
         return {"id": block_id_normalizado, "editado": True}
 
     return _executar(_editar)
+
+
+# Repetir pode trocar de novo ("a" por "aa"): por isso nao leva a anotacao de idempotente.
+@mcp.tool(name="notion.replace_text", annotations=_CREATE)
+def replace_text(block_id: str, antigo: str, novo: str, todas: bool = False) -> dict[str, Any]:
+    """Troca um trecho do texto de um bloco e preserva o resto.
+
+    Ferramenta de escrita (write) — requer confirmacao do usuario.
+
+    Mencoes, equacoes, links, cores e sublinhado ficam como estavam: e o caminho
+    para os blocos que ``notion.edit_block`` recusa. O trecho e texto puro, nao
+    Markdown, e precisa caber dentro de uma formatacao so.
+
+    Args:
+        block_id: ID do bloco.
+        antigo: Trecho a procurar, como aparece na pagina.
+        novo: Texto que entra no lugar; vazio apaga o trecho.
+        todas: Troca todas as ocorrencias; sem isso, mais de uma e recusada.
+
+    Returns:
+        Um dict com ``id``, ``editado`` (True), ``ocorrencias`` (quantas foram
+        trocadas) e ``markdown`` (o bloco como ficou).
+    """
+
+    from felixo_notion_mcp.services import conteudo as svc
+
+    def _trocar() -> dict[str, Any]:
+        troca = svc.trocar_trecho(
+            _texto_obrigatorio(block_id, "block_id"),
+            antigo,
+            novo,
+            todas=todas,
+            cliente=_criar_notion_client(),
+        )
+        return {
+            "id": troca.id,
+            "editado": True,
+            "ocorrencias": troca.ocorrencias,
+            "markdown": troca.markdown,
+        }
+
+    return _executar(_trocar)
 
 
 @mcp.tool(name="notion.delete_block", annotations=_DELETE)

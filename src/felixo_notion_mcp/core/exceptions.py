@@ -324,7 +324,8 @@ class PerdaDeFormatacaoError(EdicaoDeBlocoError):
             lista += f"; e mais {len(self.perdas) - 8}"
         super().__init__(
             f"Editar o bloco {block_id} por Markdown perderia: {lista}. Nada foi "
-            "alterado. Para mudar só um trecho mantendo o resto, use trocar_trecho; "
+            "alterado. Para mudar só um trecho mantendo o resto, use trocar_trecho "
+            "(no MCP, notion.replace_text); "
             "para reescrever mesmo assim, passe aceitar_perda_de_formatacao=True."
         )
 
