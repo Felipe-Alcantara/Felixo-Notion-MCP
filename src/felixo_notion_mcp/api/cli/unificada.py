@@ -421,6 +421,21 @@ def _verificar_auto_update(
     )
 
 
+def _avisar_troca_que_falhou() -> None:
+    """Mostra no stderr a falha que o helper do Windows, sem console, só pôde registrar."""
+
+    versao = versao_distribuicao()
+    motivo = atualizacao_nativa.falha_da_troca(versao)
+    if motivo:
+        print(
+            f"Aviso: a última atualização falhou e a versão {versao} continua instalada.\n"
+            f"Motivo: {motivo}\n"
+            "Se outro comando disparou a atualização, ele não rodou: repita-o. "
+            "Para tentar atualizar agora: notion-automacoes update",
+            file=sys.stderr,
+        )
+
+
 def _iniciar_app(args: argparse.Namespace) -> int:
     """Inicia o launcher empacotado, que detecta a SPA sem Node/npm."""
 
@@ -514,12 +529,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             return atualizacao_nativa.executar_troca_agendada(argumentos[1:])
         except Exception as exc:  # noqa: BLE001 - helper é fronteira do executável
+            atualizacao_nativa.registrar_falha_da_troca(versao_distribuicao(), str(exc))
             print(f"Falha na atualização nativa agendada: {exc}", file=sys.stderr)
             return 2
 
     parser = construir_parser()
     args = parser.parse_args(argumentos)
     try:
+        if _eh_binario_nativo():
+            _avisar_troca_que_falhou()
         resultado_auto = _verificar_auto_update(args, argumentos)
         if resultado_auto and resultado_auto.get("status") == "agendado":
             return 0

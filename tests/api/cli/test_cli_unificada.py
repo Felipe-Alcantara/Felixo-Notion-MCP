@@ -306,6 +306,37 @@ def test_binario_sai_quando_troca_windows_foi_agendada(monkeypatch):
     assert chamadas == []
 
 
+def test_troca_que_falhou_no_helper_e_avisada_no_comando_seguinte(monkeypatch, tmp_path, capsys):
+    """O helper do Windows roda sem console: o erro dele só aparece se outro comando o mostrar."""
+
+    monkeypatch.setattr(atualizacao_nativa, "caminho_cache", lambda: tmp_path / "cache.json")
+    monkeypatch.setattr(atualizacao_nativa, "_processo_vivo", lambda pid: False)
+    executavel = tmp_path / "notion-automacoes.exe"
+    executavel.write_bytes(b"antigo")
+    troca = [str(tmp_path / nome) for nome in ("sumiu.download", "x.previous")]
+
+    helper = [atualizacao_nativa.ARGUMENTO_APLICAR, "1", *troca, str(executavel), "--", "tasks"]
+    assert unificada.main(helper) == 2
+    assert executavel.read_bytes() == b"antigo"
+    capsys.readouterr()
+
+    monkeypatch.setattr(unificada.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(
+        "felixo_notion_mcp.api.cli.notion_tasks.main", lambda argumentos: print("[]") or 0
+    )
+
+    assert unificada.main(["tasks", "listar"]) == 0
+    saida = capsys.readouterr()
+    assert saida.out == "[]\n", "o aviso não pode sujar a saída do comando"
+    assert "Binário temporário não encontrado" in saida.err
+    assert f"a versão {unificada.versao_distribuicao()} continua instalada" in saida.err
+
+    # Com outra versão instalada, a falha antiga deixa de valer.
+    monkeypatch.setattr(unificada, "versao_distribuicao", lambda: "9.9.9")
+    assert unificada.main(["tasks", "listar"]) == 0
+    assert capsys.readouterr().err == ""
+
+
 def test_binario_relanca_comando_depois_de_troca_posix(monkeypatch):
     """Depois da troca em macOS/Linux o comando roda no executável novo."""
 

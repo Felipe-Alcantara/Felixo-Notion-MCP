@@ -353,6 +353,24 @@ def test_troca_que_nao_consegue_restaurar_diz_onde_esta_o_programa(instalacao, m
     assert backup.read_bytes() == b"antigo"
 
 
+def test_troca_agendada_que_falha_apaga_o_download(instalacao):
+    """Sem isto, cada nova tentativa deixaria mais um binário inteiro ao lado do executável."""
+
+    executavel, novo = instalacao
+
+    def pai_que_nao_sai(pid):
+        raise updater.AtualizacaoNativaError(f"O processo {pid} não liberou o executável.")
+
+    with pytest.raises(updater.AtualizacaoNativaError, match="não liberou"):
+        updater.executar_troca_agendada(
+            ["123", str(novo), str(updater.caminho_backup(executavel)), str(executavel)],
+            waiter=pai_que_nao_sai,
+        )
+
+    assert not novo.exists()
+    assert executavel.read_bytes() == b"antigo"
+
+
 def test_agendamento_windows_nao_tenta_substituir_processo_em_uso(tmp_path):
     executavel = tmp_path / "notion-automacoes.exe"
     temporario = tmp_path / "download.exe"
