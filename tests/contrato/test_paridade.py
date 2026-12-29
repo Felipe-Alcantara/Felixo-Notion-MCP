@@ -1,7 +1,7 @@
 """Paridade entre MCP e CLI, medida pelo registro de operações.
 
-As ferramentas MCP e as rotas REST saem do registro; a CLI ainda não. Cada operação diz qual é o
-comando equivalente, e a lista abaixo guarda o que falta: comando novo entra como operação com
+As ferramentas MCP e as rotas REST saem do registro; a CLI, só em parte. Cada operação diz qual é
+o comando equivalente, e a lista abaixo guarda o que falta: comando novo entra como operação com
 ferramenta, não aqui.
 """
 

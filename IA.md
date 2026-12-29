@@ -46,7 +46,7 @@ dezembro está nas entradas datadas abaixo.
   `docs/superpowers/specs/2026-10-07-monolito-felixo-notion-mcp-design.md` (o andamento
   delas não foi reconferido em 2026-10-26).
 - **Gate**: `uv sync --locked --all-extras`, `uv run ruff check .` e
-  `uv run python -m pytest` (2400 passed, 4 skipped no Windows, CI de 2026-12-29), mais
+  `uv run python -m pytest` (2746 passed, 4 skipped no Windows, CI de 2026-12-29), mais
   `uv run python -m scripts.qualidade.verificar_links` quando a mudança toca Markdown; no
   `front/`, `npm run lint` e `npm run build`. A CI roda em Ubuntu, Windows e macOS com
   Python 3.11 a 3.13 (o 3.10 saiu em 2026-10-21), a conferência de links, `pip-audit` em
@@ -1240,3 +1240,23 @@ nomes padrão. (c) Num database com coluna de status **e** checkbox de concluíd
 
 **Limitações.** (a) Provado com cliente falso, não no Notion real nem no editor. (b) O `felixo-blog` segue com o código dele: a
 troca é da etapa 4. (c) O Markdown de artigo é para publicar; regravá-lo no Notion perderia o callout.
+
+## [2026-12-29] Etapa 2, parte 8: 11 comandos da CLI saem do registro de operações, e por que parou aí
+
+**Contexto.** O MCP e o REST já saíam de `api/operations/`; a CLI ainda falava direto com os serviços e repetia os campos da
+tarefa e a montagem das colunas de `criar-database`.
+
+**Decisão.**
+
+- **Contrato antes da troca.** `tests/contrato/test_saida_cli.py` prende o que cada comando pede ao Notion, a resposta e as
+  recusas. Ele passou na CI sobre o código antigo, num commit só de testes, antes de qualquer comando mudar.
+- **A função `cmd_*` continua**, como as views do REST: lê os argumentos, aceita link no lugar do ID e chama a operação. Gerar o
+  parser das operações mudaria nomes, ajuda e mensagens, que são contrato.
+- **Só entrou o que era igual:** `listar`, `ler`, `criar`, `editar`, `opcoes`, `criar-database`, `clonar-database`,
+  `mover-database`, `buscar`, `anexar-arquivo` e `aparencia`.
+- **O resto espera a parte 10.** Nos outros comandos com operação, a da ferramenta MCP tem menos opções ou responde diferente.
+  Completá-la muda o contrato do MCP. O motivo de cada um está no plano da etapa.
+
+**Limitações.** (a) A suíte rodou só na CI, e nada foi conferido no Notion real. (b) Achado e não corrigido: em
+`notion.ensure_daily_log_day` e `notion.carry_over_daily_log`, o Markdown do corpo perde o recuo da primeira linha, o defeito que
+`append_content` e `edit_block` tinham até 2026-10-26.

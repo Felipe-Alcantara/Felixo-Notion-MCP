@@ -38,6 +38,7 @@ from felixo_notion_mcp.api.cli.erros import (
     dados_desfazer,
 )
 from felixo_notion_mcp.api.operations import Contexto
+from felixo_notion_mcp.api.operations import conteudo as op_conteudo
 from felixo_notion_mcp.api.operations import databases as op_databases
 from felixo_notion_mcp.api.operations import tarefas as op_tarefas
 from felixo_notion_mcp.core import workspaces as perfis_workspace
@@ -55,8 +56,6 @@ from felixo_notion_mcp.core.utils import chave_de_id, garantir_saida_utf8, norma
 from felixo_notion_mcp.domain import properties as starter_properties
 from felixo_notion_mcp.domain import schema as starter_schema
 from felixo_notion_mcp.integrations.github import GitHubClient
-from felixo_notion_mcp.services import anexos as svc_anexos
-from felixo_notion_mcp.services import aparencia as svc_aparencia
 from felixo_notion_mcp.services import busca_conteudo as svc_busca
 from felixo_notion_mcp.services import conteudo as svc_conteudo
 from felixo_notion_mcp.services import copia_corpo as svc_copia_corpo
@@ -2984,7 +2983,7 @@ def cmd_relatorio_do_dia(args: argparse.Namespace, *, client_factory: ClientFact
 
 
 def cmd_buscar(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    return svc_conteudo.buscar(_normalizar_texto(args.query), cliente=client_factory())
+    return op_conteudo.buscar(Contexto(client_factory, _criar_tasklist), args.query)
 
 
 def cmd_clonar_database(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -3399,22 +3398,22 @@ def cmd_importar_planilha(args: argparse.Namespace, *, client_factory: ClientFac
 
 
 def cmd_anexar_arquivo(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    return svc_anexos.anexar_arquivo(
+    return op_conteudo.anexar_arquivo(
+        Contexto(client_factory, _criar_tasklist),
         _id_notion(args.page_id, "page_id"),
         _texto_obrigatorio(args.caminho, "caminho"),
-        propriedade=_normalizar_texto(args.propriedade) or "Arquivos e mídia",
+        propriedade=args.propriedade or "",
         substituir=args.substituir,
-        cliente=client_factory(),
     )
 
 
 def cmd_aparencia(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    return svc_aparencia.definir_aparencia(
+    return op_conteudo.aparencia(
+        Contexto(client_factory, _criar_tasklist),
         _id_notion(args.page_id, "page_id"),
-        icone=_normalizar_texto(args.icone),
-        capa=_normalizar_texto(args.capa),
+        icone=args.icone,
+        capa=args.capa,
         substituir=args.substituir,
-        cliente=client_factory(),
     )
 
 
