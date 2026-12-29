@@ -1,0 +1,62 @@
+# Etapa 2 — Contexto explícito e registro único: plano de implementação
+
+**Objetivo:** cada operação do Notion declarada uma vez, com a credencial vindo de quem chama,
+e o MCP, a CLI e o REST saindo dessa declaração. É a base do servidor hospedado (etapa 3).
+
+**Spec:** [`2026-10-07-monolito-felixo-notion-mcp-design.md`](../specs/2026-10-07-monolito-felixo-notion-mcp-design.md),
+seções 3, 7 e 8.
+
+## Regras de todas as partes
+
+- **Nada muda para quem usa hoje.** Comandos e saídas da CLI, ferramentas `notion.*` do MCP e
+  rotas REST continuam iguais, e os testes de `tests/contrato/` provam isso.
+- Uma parte por PR, completa e reversível sozinha, só com a CI verde. A spec previa uma branch
+  única (`feat/paridade-mcp`); PRs pequenos dão o mesmo resultado com menos risco no `main`.
+- Nenhuma parte publica versão ou pacote, nem mexe no atualizador nativo.
+
+## Medido em 29/12/2026
+
+- O MCP tem **31** ferramentas (eram 18 quando a spec foi escrita) e a CLI, **67** subcomandos.
+- As bordas CLI e MCP já entregam o cliente a quase todo serviço. A credencial da máquina
+  sobrevive como padrão em 22 serviços (`cliente or _cliente_padrao()`), e o REST depende dele.
+- `os.environ` em 3 serviços, HTTP em 2 (`relatorios_docx`, `downloads`), e
+  `domain/tasks.py` importa `integrations`.
+
+## Decisões de desenho
+
+1. **O `Contexto` para na operação.** A operação recebe o `Contexto` e entrega ao serviço o que
+   ele já pede por nome (`cliente=`, `tasklist=`). Trocar a assinatura de todo serviço por
+   `contexto` mexeria em centenas de chamadas sem isolar nada a mais: o que impede o
+   multiusuário é o cliente global, e é ele que sai.
+2. **O cliente do `Contexto` é criado no primeiro uso.** Entrada inválida continua recusada antes
+   de exigir token.
+3. **A entrada da operação é a assinatura da função.** O SDK do MCP já gera dela o modelo
+   pydantic e o JSON Schema. Escrever o modelo à mão repetiria os mesmos campos.
+4. **Campos do registro entram quando alguém os lê.** `disponibilidade` e o logger por conta são
+   da etapa 3; `conjunto` entra com o orçamento de contexto (parte 9).
+
+## Partes
+
+| # | Parte | Pronta quando |
+| --- | --- | --- |
+| 1 | **Contratos antes de mexer:** função de cada subcomando e `set_defaults` da CLI, retrato das ferramentas MCP, rotas e respostas do REST | os três contratos passam sobre o código de hoje |
+| 2 | **Camadas presas por teste:** `os.environ` e HTTP fora de `domain/` e `services/`, `domain/tasks.py` sem `integrations`, `_servico_do_starter` simplificado | `tests/test_arquitetura.py` verde, sem exceção registrada |
+| 3 | **`Contexto`:** as bordas montam a partir do perfil local; os serviços perdem o cliente global | nenhum serviço importa `integrations.notion` |
+| 4 | **Registro (`api/operations/`) gerando o MCP**, com os nomes de hoje, e a paridade MCP × CLI medida por teste | retrato do MCP idêntico; o teste lista o que ainda só existe na CLI |
+| 5 | **REST a partir do registro** | contrato REST idêntico |
+| 6 | **Detecção semântica de colunas** (do AI Core): título, status, "concluída" e prazo em qualquer database | tarefas funcionam num database sem `Etapa`/`Esforço`; no database atual nada muda |
+| 7 | **`importar_artigo` e `registrar_publicacao`** (do Felixo Editor) e o **conversor único de Markdown**, por testes de caracterização com os casos dos dois | casos do blog e do starter passam no mesmo conversor |
+| 8 | **CLI a partir do registro**, um grupo de comandos por PR | retrato da CLI e testes de saída idênticos |
+| 9 | **As operações que só a CLI tem entram no MCP**, com `essencial`/`completo` e orçamento de contexto | teste de paridade sem lista de faltas |
+| 10 | **Nomes sem ponto** no MCP (`editar_linha`) | ver "Depende do mantenedor" |
+| 11 | **API `2025-09-03` como padrão** | ver "Depende do mantenedor" |
+
+As partes 5 a 9 não dependem umas das outras, só da 4.
+
+## Depende do mantenedor
+
+- **Quando trocar os nomes das ferramentas (parte 10).** A spec manda tirar os nomes `notion.*`.
+  Isso quebra quem já configurou permissões ou prompts com eles, e o AI Core depende dos nomes
+  finais. É mudança de versão publicada, então a data é do mantenedor.
+- **Medir a API nova no workspace real (parte 11).** O critério de aceite da spec exige a medição
+  antes da troca, com o token do mantenedor.
