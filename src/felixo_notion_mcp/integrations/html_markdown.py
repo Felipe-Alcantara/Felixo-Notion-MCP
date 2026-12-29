@@ -344,7 +344,7 @@ class _Escritor:
         return ["\n".join(itens)] if itens else []
 
 
-def _metadado(chave: str, valor: str) -> str:
+def metadado(chave: str, valor: str) -> str:
     valor = " ".join(valor.split()).replace('"', '\\"')
     return f'{chave}: "{valor}"'
 
@@ -371,10 +371,10 @@ def converter_artigo(html: str, url: str, *, titulo: str, data: str) -> str:
     miolo = _miolo(arvore.raiz)
     _podar(miolo, limite=_peso(miolo) / 2, url=url, titulo=titulo)
     metadados = (
-        _metadado("titulo", titulo),
-        _metadado("titulo_original", titulo),
-        _metadado("data", data[:10] if re.match(r"\d{4}-\d\d-\d\d", data) else ""),
-        _metadado("descricao", next(filter(None, descricoes), "")),
+        metadado("titulo", titulo),
+        metadado("titulo_original", titulo),
+        metadado("data", data[:10] if re.match(r"\d{4}-\d\d-\d\d", data) else ""),
+        metadado("descricao", next(filter(None, descricoes), "")),
     )
     corpo = "\n\n".join(_Escritor(url).blocos(miolo))
     return "---\n" + "\n".join(metadados) + f"\n---\n\n{corpo}\n"

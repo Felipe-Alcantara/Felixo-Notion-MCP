@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from felixo_notion_mcp.integrations.html_markdown import metadado
 from felixo_notion_mcp.integrations.openrouter import ProvedorIA
 
 PROMPT = """Traduza o texto em Markdown abaixo para {idioma}.
@@ -25,6 +26,8 @@ Responda só com o texto traduzido.
 {texto}"""
 
 _CERCA = re.compile(r"^(```|~~~)")
+# A primeira linha precisa ser "chave:", senão um `---` de separador passaria por metadados.
+_METADADOS = re.compile(r"\A---[ \t]*\n([\w-]+:.*?)\n---[ \t]*\n(.*)\Z", re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -90,3 +93,31 @@ def traduzir_markdown(
             prompt = PROMPT.format(idioma=idioma, texto=trecho.texto)
             partes.append(provedor.completar(prompt, modelo=modelo).strip())
     return "\n\n".join(partes).strip() + "\n"
+
+
+def traduzir_artigo(
+    texto: str,
+    *,
+    provedor: ProvedorIA,
+    titulo: str | None = None,
+    idioma: str = "português do Brasil",
+    modelo: str | None = None,
+) -> str:
+    """Traduz só o corpo; o bloco de metadados fica como está, fora o título.
+
+    ``titulo`` é o título já traduzido: entra em ``titulo``, e o de antes vai para
+    ``titulo_original``, se o arquivo ainda não tiver um.
+    """
+
+    casado = _METADADOS.match(texto)
+    metadados, corpo = casado.groups() if casado else ("", texto)
+    if titulo:
+        antes = re.search(r"^titulo:(.*)$", metadados, re.MULTILINE)
+        if not antes:
+            raise ValueError("--titulo precisa de um arquivo com 'titulo:' no bloco de metadados")
+        novo = metadado("titulo", titulo)
+        if not re.search(r"^titulo_original:", metadados, re.MULTILINE):
+            novo += f"\ntitulo_original:{antes[1]}"
+        metadados = metadados[: antes.start()] + novo + metadados[antes.end() :]
+    traduzido = traduzir_markdown(corpo, provedor=provedor, idioma=idioma, modelo=modelo)
+    return f"---\n{metadados}\n---\n\n{traduzido}" if casado else traduzido

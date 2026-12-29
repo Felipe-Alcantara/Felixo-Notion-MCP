@@ -317,8 +317,8 @@ testado. ✅
 ### Fase 5 — Camada de IA: OpenRouter **e assinaturas** (provedor plugável)
 
 > **Entregue em parte:** o contrato `ProvedorIA`, o provedor e o catálogo do OpenRouter e o
-> copiloto linguagem natural → tasklist existem (veja [IA-CAMADA.md](IA-CAMADA.md)). Falta
-> o modo assinatura e expor o copiloto na CLI, no MCP ou no app.
+> copiloto linguagem natural → tasklist existem (veja [IA-CAMADA.md](IA-CAMADA.md)). Do modo
+> assinatura, só o Codex, na tradução. Falta expor o copiloto na CLI, no MCP ou no app.
 
 **Objetivo**: a IA lê o estado, decide e atua — começando como copiloto, evoluindo para
 autônoma com limites. A camada **não assume um único provedor**: suporta tanto
