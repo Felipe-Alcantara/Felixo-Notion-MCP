@@ -2628,3 +2628,26 @@ o `.cmd` com quebra de linha é recusado e, sem quebra, segue valendo. O job do 
 **Limitações.** (a) Pelo `.cmd`, dois cortes podem não deixar aspa aberta e passar: texto sem nenhum espaço, que quem chama não põe
 entre aspas, e texto com aspas dentro vindo do PowerShell 5.1, que não as protege. (b) `%` e `&` continuam estragados pelo
 `.cmd`. (c) Os comandos `app` e `mcp` não têm a checagem: não recebem texto. (d) Nenhuma máquina foi trocada.
+
+## [2026-12-28] Extrator de artigos devolve Markdown só com o miolo, imagens no lugar e citações inteiras
+
+**Contexto.** Ao pôr um artigo avulso de revista na biblioteca, o `extrair_artigo` trouxe anúncios e newsletter junto do texto,
+deixou as imagens só numa lista, sem posição, e o PDF exigiu um script escrito à mão. A revista ainda abre `<blockquote>` dentro
+de um `<p>`, com o texto da citação solto, e um conversor comum perde esse texto.
+
+**Decisão.** `integrations/html_markdown.py` monta uma árvore com a biblioteca padrão, escolhe o contêiner do artigo, poda e
+escreve o Markdown já com os metadados do `artigo-pdf`.
+
+- O resultado vai no campo novo `markdown` do `ArtigoExtraido`. O `texto` não mudou: quem o consome segue igual.
+- Comando novo `artigo-markdown <url> <saida.md>`. O encadeamento completo (traduzir, PDF, capa, rascunho) ficou de fora:
+  cada passo já tem o seu comando.
+- As regras são genéricas (tag, nome de classe, "leia também" só com links da casa). Caixa de nome suspeito que guarda metade do
+  texto ou mais fica, porque há sites com `has-sidebar` na caixa do artigo inteiro.
+- O `<p>` é só uma quebra, sem filhos: é isso que faz o texto solto sobreviver ao HTML fechado fora de ordem.
+
+**Validação.** Na página que originou a tarefa: 8 imagens, nenhum anúncio, citações completas. Em outros sete sites, o texto que
+ficou fora do Markdown era patrocínio, chamada de outro post ou título repetido. Nenhum artigo foi copiado para o repositório.
+
+**Limitações.** (a) Célula de tabela vira parágrafo solto. (b) Página montada por JavaScript ou atrás de login não traz o texto.
+(c) Sem data na página, `data` sai vazia e o `artigo-pdf` pede para preencher. (d) Site sem `<article>`, `<main>` nem classe
+conhecida pode trazer sobras do menu.
