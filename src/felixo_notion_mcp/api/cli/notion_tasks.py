@@ -468,6 +468,7 @@ def _formatar_lote(dados: dict[str, Any]) -> str:
     linhas = [
         f"Lote: {dados['total']} | sucessos: {dados['sucessos']} | "
         f"erros: {dados['erros']} | pendentes: {dados['pendentes']}"
+        + (f" | já existiam: {dados['existentes']}" if dados["existentes"] else "")
     ]
     for item in dados["resultados"]:
         referencia = (
@@ -510,6 +511,8 @@ def _formatar_humano(comando: str, dados: Any) -> str:
         return _formatar_lote(dados)
     if comando == "guia":
         return _formatar_guia(dados)
+    if comando == "criar" and dados.get("ja_existia"):
+        return f"Já existia, nada foi criado: {dados['nome']} ({dados['id']})"
     if comando in {"listar", "ler", "criar", "editar", "mover", "concluir"}:
         tarefas = dados if isinstance(dados, list) else [dados]
         return "\n".join(
@@ -805,6 +808,9 @@ def cmd_criar(
 
     Quando ``--status`` é usado, valida o valor contra as opções do modelo de
     tarefas antes de enviar, evitando ``Invalid status option`` da API.
+
+    Com ``--pular-existentes``, a linha que o database já tem não é criada nem
+    alterada: a saída traz o ID dela e ``ja_existia``.
     """
     database_bruto = getattr(args, "database", None)
     database = (
@@ -816,6 +822,7 @@ def cmd_criar(
     arquivo = _argumento_arquivo_lote(args)
     estrito = getattr(args, "strict", False) is True
     dry_run = getattr(args, "dry_run", False) is True
+    pular_existentes = getattr(args, "pular_existentes", False) is True
     if arquivo:
         conflitos = {
             "nome": getattr(args, "nome", None),
@@ -840,10 +847,17 @@ def cmd_criar(
             progresso_a_cada=getattr(args, "progresso_a_cada", 10),
             estrito=estrito,
             dry_run=dry_run,
+            pular_existentes=pular_existentes,
         )
 
     nome = _texto_obrigatorio(args.nome, "nome")
     tasklist = tasklist_factory()
+    if pular_existentes:
+        existente = svc.ler_linhas_existentes(
+            _database_id_tasklist(tasklist), cliente=_cliente_tasklist(tasklist, client_factory)
+        ).localizar(nome)
+        if existente is not None:
+            return {"id": existente, "nome": nome, "ja_existia": True}
 
     # Validar status contra opções disponíveis (se fornecido)
     status = _normalizar_texto(args.status)
@@ -896,6 +910,8 @@ def cmd_criar(
     dados = _tarefa_dict(tarefa)
     if database:
         dados["database_id"] = database
+    if pular_existentes:
+        dados["ja_existia"] = False
 
     # A partir daqui a linha JÁ EXISTE. Qualquer falha abaixo é reportada com o
     # id junto, para quem chamou poder completar a linha em vez de criar outra —
@@ -1362,9 +1378,12 @@ def _texto_campo_lote(valor: Any, *, campo: str, indice: int) -> str | None:
 
 
 def _normalizar_entrada_lote(
-    item: Any, indice: int, *, criar: bool
+    item: Any, indice: int, *, criar: bool, com_chave: bool = False
 ) -> dict[str, Any]:
-    """Valida uma entrada JSON/CSV e devolve dados prontos para o caso de uso."""
+    """Valida uma entrada JSON/CSV e devolve dados prontos para o caso de uso.
+
+    ``com_chave`` (``--pular-existentes``): a ``chave`` do item vai para a coluna Origem.
+    """
 
     if not isinstance(item, Mapping):
         raise CLIError(f"Linha {indice}: cada item do lote deve ser um objeto.")
@@ -1382,12 +1401,20 @@ def _normalizar_entrada_lote(
     else:
         page_id = _id_notion(page_id, f"page_id da linha {indice}")
 
+    valores = _pares_campo_lote(
+        item, ("propriedades", "set"), campo="propriedades", indice=indice
+    )
+    chave = (
+        _texto_campo_lote(item.get("chave"), campo="chave", indice=indice) if com_chave else None
+    )
+    if chave:
+        valores[svc.COLUNA_ORIGEM] = chave
+
     return {
         "page_id": page_id,
         "nome": nome,
-        "valores": _pares_campo_lote(
-            item, ("propriedades", "set"), campo="propriedades", indice=indice
-        ),
+        "chave": chave,
+        "valores": valores,
         "acrescentos": _pares_campo_lote(
             item, ("append", "acrescentos"), campo="append", indice=indice
         ),
@@ -1399,10 +1426,13 @@ def _normalizar_entrada_lote(
     }
 
 
-def _ler_csv_lote(caminho: Path, *, criar: bool = False) -> list[dict[str, Any]]:
+def _ler_csv_lote(
+    caminho: Path, *, criar: bool = False, com_chave: bool = False
+) -> list[dict[str, Any]]:
     """Lê CSV com ``page_id``/``nome`` e demais colunas como propriedades.
 
-    Só ao ``criar``, a coluna ``conteudo`` é o corpo em Markdown da linha.
+    Só ao ``criar``, a coluna ``conteudo`` é o corpo em Markdown da linha; só
+    ``com_chave``, a coluna ``chave`` é a chave de origem.
     """
 
     try:
@@ -1435,6 +1465,8 @@ def _ler_csv_lote(caminho: Path, *, criar: bool = False) -> list[dict[str, Any]]
                         entrada["nome"] = texto
                     elif criar and chave == "conteudo":
                         entrada["conteudo"] = texto
+                    elif com_chave and chave == "chave":
+                        entrada["chave"] = texto
                     elif chave.startswith("append:"):
                         coluna = nome.split(":", 1)[1].strip()
                         if coluna:
@@ -1461,14 +1493,16 @@ def _ler_csv_lote(caminho: Path, *, criar: bool = False) -> list[dict[str, Any]]
         raise CLIError(f"CSV de lote inválido '{caminho}': {erro}") from erro
 
 
-def _ler_arquivo_lote(caminho_texto: str, *, criar: bool = False) -> tuple[Path, list[Any]]:
+def _ler_arquivo_lote(
+    caminho_texto: str, *, criar: bool = False, com_chave: bool = False
+) -> tuple[Path, list[Any]]:
     """Lê uma lista de entradas JSON ou CSV uma única vez."""
 
     caminho = Path(caminho_texto).expanduser()
     if not caminho.is_file():
         raise CLIError(f"Arquivo de lote não encontrado: {caminho}")
     if caminho.suffix.casefold() == ".csv":
-        return caminho, _ler_csv_lote(caminho, criar=criar)
+        return caminho, _ler_csv_lote(caminho, criar=criar, com_chave=com_chave)
 
     try:
         dados = json.loads(caminho.read_text(encoding="utf-8-sig"))
@@ -1529,7 +1563,7 @@ def _resultado_lote(
     resultado: dict[str, Any] = {
         "indice": indice,
         "estado": estado,
-        "ok": estado == "sucesso",
+        "ok": estado in {"sucesso", "existente"},
     }
     if page_id is not None:
         resultado["page_id"] = page_id
@@ -1560,6 +1594,7 @@ def _resumo_lote(
         "pendentes": sum(item["estado"] == "pendente" for item in resultados),
         "planejados": sum(item["estado"] == "planejado" for item in resultados),
         "bloqueados": sum(item["estado"] == "bloqueado" for item in resultados),
+        "existentes": sum(item["estado"] == "existente" for item in resultados),
         "resultados": resultados,
     }
 
@@ -1756,20 +1791,34 @@ def _planejar_criacoes_lote(
     tasklist: Any,
     cliente: NotionClient,
     estrito: bool,
+    dry_run: bool = False,
+    existentes: svc.LinhasExistentes | None = None,
 ) -> tuple[
     dict[int, tuple[dict[str, Any], svc_preflight.ResultadoPreflight, dict[str, str]]],
     dict[int, tuple[dict[str, str], Exception]],
+    dict[int, dict[str, Any]],
 ]:
-    """Executa todos os preflights de criação antes de um lote protegido."""
+    """Executa todos os preflights de criação antes de um lote protegido.
+
+    O terceiro dicionário traz o resultado das linhas que já existem, que não
+    passam pelo preflight.
+    """
 
     planos: dict[
         int, tuple[dict[str, Any], svc_preflight.ResultadoPreflight, dict[str, str]]
     ] = {}
     falhas: dict[int, tuple[dict[str, str], Exception]] = {}
+    pulados: dict[int, dict[str, Any]] = {}
     for indice, item in enumerate(entradas, start=1):
         referencia = _referencia_entrada_lote(item, criar=True)
         try:
-            entrada = _normalizar_entrada_lote(item, indice, criar=True)
+            entrada = _normalizar_entrada_lote(
+                item, indice, criar=True, com_chave=existentes is not None
+            )
+            pulado = _resultado_se_existe(indice, entrada, existentes)
+            if pulado is not None:
+                pulados[indice] = pulado
+                continue
             preflight = svc_preflight.preflight_criar(
                 entrada["nome"],
                 entrada["valores"],
@@ -1778,9 +1827,25 @@ def _planejar_criacoes_lote(
                 estrito=estrito,
             )
             planos[indice] = (entrada, preflight, preflight.valores)
+            if dry_run and existentes is not None:
+                # Sem ID: a linha repetida no próprio arquivo também seria pulada.
+                existentes.registrar("", entrada["nome"], entrada["chave"])
         except Exception as erro:  # noqa: BLE001 - o lote acumula falhas para não escrever parcialmente
             falhas[indice] = (referencia, erro)
-    return planos, falhas
+    return planos, falhas, pulados
+
+
+def _resultado_se_existe(
+    indice: int, entrada: Mapping[str, Any], existentes: svc.LinhasExistentes | None
+) -> dict[str, Any] | None:
+    """Resultado ``existente`` da linha que o database já tem, ou ``None``."""
+
+    if existentes is None:
+        return None
+    page_id = existentes.localizar(entrada["nome"], entrada["chave"])
+    if page_id is None:
+        return None
+    return _resultado_lote(indice, "existente", page_id=page_id or None, nome=entrada["nome"])
 
 
 def _cmd_criar_lote(
@@ -1791,10 +1856,11 @@ def _cmd_criar_lote(
     progresso_a_cada: Any,
     estrito: bool = False,
     dry_run: bool = False,
+    pular_existentes: bool = False,
 ) -> dict[str, Any]:
     """Cria várias linhas e completa propriedades e corpo com um cliente reutilizado."""
 
-    caminho, entradas = _ler_arquivo_lote(caminho_texto, criar=True)
+    caminho, entradas = _ler_arquivo_lote(caminho_texto, criar=True, com_chave=pular_existentes)
     intervalo = _progresso_lote(progresso_a_cada)
     resultados: list[dict[str, Any]] = []
     tasklist: TaskList | None = None
@@ -1803,17 +1869,32 @@ def _cmd_criar_lote(
         int, tuple[dict[str, Any], svc_preflight.ResultadoPreflight, dict[str, str]]
     ] = {}
 
-    if estrito or dry_run:
+    existentes: svc.LinhasExistentes | None = None
+    if pular_existentes or estrito or dry_run:
         tasklist = tasklist_factory()
         cliente = _cliente_tasklist(tasklist, client_factory)
-        planos, falhas = _planejar_criacoes_lote(
-            entradas, tasklist=tasklist, cliente=cliente, estrito=estrito
+    if pular_existentes:
+        existentes = svc.ler_linhas_existentes(
+            _database_id_tasklist(tasklist),
+            cliente=cliente,
+            com_chave=any(isinstance(item, Mapping) and item.get("chave") for item in entradas),
+        )
+    if estrito or dry_run:
+        planos, falhas, pulados = _planejar_criacoes_lote(
+            entradas,
+            tasklist=tasklist,
+            cliente=cliente,
+            estrito=estrito,
+            dry_run=dry_run,
+            existentes=existentes,
         )
         if dry_run or falhas:
             for indice, _item in enumerate(entradas, start=1):
                 if indice in falhas:
                     referencia, erro = falhas[indice]
                     resultado = _resultado_lote(indice, "erro", erro=erro, **referencia)
+                elif indice in pulados:
+                    resultado = pulados[indice]
                 else:
                     entrada, preflight, valores = planos[indice]
                     if dry_run:
@@ -1862,9 +1943,16 @@ def _cmd_criar_lote(
             if indice in planos:
                 entrada, preflight, valores = planos[indice]
             else:
-                entrada = _normalizar_entrada_lote(item, indice, criar=True)
+                entrada = _normalizar_entrada_lote(
+                    item, indice, criar=True, com_chave=pular_existentes
+                )
                 preflight = None
                 valores = entrada["valores"]
+            pulado = _resultado_se_existe(indice, entrada, existentes)
+            if pulado is not None:
+                resultados.append(pulado)
+                _emitir_progresso_lote(indice, len(entradas), resultados, intervalo)
+                continue
             if tasklist is None:
                 tasklist = tasklist_factory()
             if preflight is None and _preflight_necessario(
@@ -1901,6 +1989,8 @@ def _cmd_criar_lote(
             tarefa = svc.criar_tarefa(entrada["nome"], tasklist=tasklist)
             dados_criados = _tarefa_dict(tarefa)
             page_id = _texto_obrigatorio(dados_criados.get("id"), f"id criado na linha {indice}")
+            if existentes is not None:
+                existentes.registrar(page_id, entrada["nome"], entrada["chave"])
             if valores or entrada["acrescentos"]:
                 if cliente is None:
                     cliente = _cliente_tasklist(tasklist, client_factory)
@@ -3647,6 +3737,7 @@ EXEMPLOS_GUIA: dict[str, list[str]] = {
         '--set "URL de referência=https://github.com/owner/repo/tree/main" --strict',
         'notion-tasks --json criar --arquivo novas-linhas.json --strict --dry-run',
         "notion-tasks --json criar --arquivo novas-linhas.json --progresso-a-cada 25",
+        "notion-tasks --json criar --arquivo novas-linhas.json --pular-existentes",
         'notion-tasks --json criar "Ideia de artigo" --database <database_id> '
         '--set "Etapa=Ideia" --conteudo "## Rascunho"',
     ],
@@ -4065,6 +4156,15 @@ def construir_parser() -> argparse.ArgumentParser:
         "--dry-run",
         action="store_true",
         help="executa o preflight e mostra o plano sem criar nem editar no Notion",
+    )
+    criar.add_argument(
+        "--pular-existentes",
+        action="store_true",
+        help="não cria a linha que o database já tem: devolve o ID dela, sem alterá-la. "
+        "Compara o título sem diferenciar maiúsculas, acentos, espaços repetidos e tipo de "
+        "traço (— ou -). No --arquivo, cada item pode trazer 'chave', um identificador seu "
+        "gravado na coluna de texto Origem, que vale no lugar do título. Lê o database "
+        "inteiro uma vez por chamada",
     )
     criar.add_argument(
         "--progresso-a-cada",

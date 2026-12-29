@@ -2689,3 +2689,25 @@ A resposta do PATCH não serve de prova: ela mostra a própria gravação, e nã
 **Limitações.** (a) Cada ponta gravada custa uma leitura a mais, e outra a cada 100 ligações quando passa de 25. (b) Só vê a
 perda que acontece até a releitura; quem grava por cima depois disso não é detectado. (c) A corrida foi provada com cliente
 falso, não no Notion real.
+
+## [2026-12-29] `criar --pular-existentes`: repetir a criação sem duplicar a linha
+
+**Contexto.** Rodar o mesmo lote duas vezes duplicava tudo, e cada agente escrevia o próprio script para pular títulos já
+criados. O `importar-tarefas` já pula, mas compara o título letra por letra e pede uma pasta de rascunhos.
+
+**Decisão.**
+
+- A regra fica em `services/tarefas.py` (`LinhasExistentes`), e a CLI só a usa, na criação individual e no `--arquivo`.
+- O título é comparado sem diferenciar maiúsculas, acentos, espaços repetidos e tipo de traço (`—` ou `-`). O resto do texto conta.
+- No lote, `chave` é opcional e vale no lugar do título. Ela é gravada na coluna de texto `Origem`, a mesma que o
+  `importar-planilha` usa. Sem essa coluna, o comando recusa antes de criar qualquer linha.
+- Linha de mesmo título e `Origem` vazia também conta como existente: a chave é gravada depois da criação, e uma falha entre
+  as duas deixaria uma linha que a próxima rodada duplicaria.
+- A linha pulada volta com o estado `existente` e o `page_id`, sem ser alterada nem passar pelo preflight. A repetida dentro
+  do próprio arquivo também é pulada.
+- O database é lido inteiro uma vez por chamada, com `consultar_database`: ele falha quando não consegue ler, e o
+  `listar_linhas` devolveria uma lista vazia, que faria criar tudo de novo.
+
+**Limitações.** (a) Sem a opção, nada muda: `criar` continua sem conferir, e `chave` no CSV continua sendo uma coluna do
+database. (b) Duas sessões criando a mesma linha ao mesmo tempo ainda duplicam. (c) Uma linha que ficou `pendente` é pulada na
+repetição: complete-a pelo `page_id`. (d) Provado com cliente falso, não no Notion real.
