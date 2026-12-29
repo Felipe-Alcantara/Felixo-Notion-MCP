@@ -100,7 +100,7 @@ def descobrir_artigos(
 
 
 def coletar_artigo(url: str, *, baixar: BaixarTexto = downloads.baixar_texto) -> web.ArtigoExtraido:
-    """Baixa a página e extrai título, data, texto, links e imagens."""
+    """Baixa a página e extrai título, data, texto, links, imagens e o Markdown."""
 
     return web.extrair_artigo(baixar(url), url)
 

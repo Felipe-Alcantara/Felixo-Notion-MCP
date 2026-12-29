@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
 
+from felixo_notion_mcp.integrations.html_markdown import converter_artigo
+
 ATOM = "{http://www.w3.org/2005/Atom}"
 SITEMAP = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 
@@ -32,6 +34,8 @@ class ArtigoExtraido:
     texto: str
     links: list[str] = field(default_factory=list)
     imagens: list[str] = field(default_factory=list)
+    #: Só o miolo, com as imagens no lugar e os metadados que o ``artigo-pdf`` lê.
+    markdown: str = ""
 
     @property
     def palavras(self) -> int:
@@ -154,7 +158,7 @@ class _Extrator(HTMLParser):
 
 
 def extrair_artigo(html: str, url: str) -> ArtigoExtraido:
-    """Título, data, texto, links externos e imagens de uma página de artigo."""
+    """Título, data, texto, links externos, imagens e o Markdown de uma página de artigo."""
 
     extrator = _Extrator(url)
     extrator.feed(html)
@@ -162,13 +166,15 @@ def extrair_artigo(html: str, url: str) -> ArtigoExtraido:
     texto = re.sub(r"[ \t]+\n", "\n", re.sub(r"\n\s*\n+", "\n\n", bruto)).strip()
     dominio = urlparse(url).netloc
     externos = [link for link in extrator.links if urlparse(link).netloc not in ("", dominio)]
+    titulo = re.sub(r"\s+", " ", extrator.titulo).strip()
     return ArtigoExtraido(
         url=url,
-        titulo=re.sub(r"\s+", " ", extrator.titulo).strip(),
+        titulo=titulo,
         data=extrator.data,
         texto=texto,
         links=list(dict.fromkeys(externos)),
         imagens=list(dict.fromkeys(extrator.imagens)),
+        markdown=converter_artigo(html, url, titulo=titulo, data=extrator.data),
     )
 
 

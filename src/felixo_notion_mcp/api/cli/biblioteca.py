@@ -18,6 +18,7 @@ from felixo_notion_mcp.integrations.notion_client import NotionClient
 
 COMANDOS = (
     "coletar-artigos",
+    "artigo-markdown",
     "artigo-pdf",
     "traduzir",
     "gerar-capa",
@@ -45,6 +46,13 @@ def registrar(sub: argparse._SubParsersAction) -> None:
     coletar.add_argument("site")
     coletar.add_argument("--sem-pagina-inicial", action="store_true")
     coletar.add_argument("--extrair", action="store_true", help="baixa e extrai cada artigo")
+
+    avulso = sub.add_parser(
+        "artigo-markdown",
+        help="baixa um artigo pelo link e grava o Markdown que o artigo-pdf lê",
+    )
+    avulso.add_argument("url")
+    avulso.add_argument("saida", type=Path)
 
     pdf = sub.add_parser("artigo-pdf", help="gera o PDF de um Markdown com metadados (Edge/Chrome)")
     pdf.add_argument("artigo", type=Path)
@@ -169,6 +177,18 @@ def executar(args: argparse.Namespace, *, client_factory: Callable[[], NotionCli
             "fontes": achado.fontes,
             "total": len(artigos),
             "artigos": artigos,
+        }
+
+    if comando == "artigo-markdown":
+        from felixo_notion_mcp.services import coleta
+
+        artigo = coleta.coletar_artigo(args.url)
+        args.saida.write_text(artigo.markdown, encoding="utf-8")
+        return {
+            "saida": str(args.saida),
+            "titulo": artigo.titulo,
+            "data": artigo.data,
+            "caracteres": len(artigo.markdown),
         }
 
     if comando == "artigo-pdf":

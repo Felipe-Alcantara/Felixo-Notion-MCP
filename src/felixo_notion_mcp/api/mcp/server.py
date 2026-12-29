@@ -1119,7 +1119,11 @@ def discover_articles(site: str, usar_pagina_inicial: bool = True) -> dict[str, 
 
 @mcp.tool(name="notion.extract_article", annotations=_READ)
 def extract_article(url: str) -> dict[str, Any]:
-    """Baixa uma página e extrai título, data, texto, links e imagens. Leitura."""
+    """Baixa uma página e extrai título, data, texto, links, imagens e markdown. Leitura.
+
+    ``markdown`` traz só o miolo, com as imagens no lugar e o bloco de metadados que a
+    ``notion.article_to_pdf`` lê.
+    """
 
     from felixo_notion_mcp.services import coleta
 

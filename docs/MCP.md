@@ -332,7 +332,8 @@ ao `initialize` em `http://127.0.0.1:8000/mcp`.
 
 Além das 18 ferramentas de tarefas e conteúdo, o servidor expõe a biblioteca como cascas
 finas sobre os mesmos serviços da CLI: `notion.set_page_appearance` (ícone e capa; imagem
-local acima do limite sobe comprimida), `notion.discover_articles`, `notion.extract_article`,
+local acima do limite sobe comprimida), `notion.discover_articles`, `notion.extract_article`
+(o campo `markdown` traz só o miolo, pronto para a `notion.article_to_pdf`),
 `notion.translate_markdown` (OpenRouter, código intacto), `notion.article_to_pdf`,
 `notion.generate_cover` e `notion.import_articles` (rascunhos para um database, sem duplicar;
 `dry_run` por padrão). Geração de PDF, capas e redução de imagens pedem o extra
