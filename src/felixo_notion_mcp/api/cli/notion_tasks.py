@@ -38,6 +38,7 @@ from felixo_notion_mcp.api.cli.erros import (
     dados_desfazer,
 )
 from felixo_notion_mcp.api.operations import Contexto
+from felixo_notion_mcp.api.operations import databases as op_databases
 from felixo_notion_mcp.api.operations import tarefas as op_tarefas
 from felixo_notion_mcp.core import workspaces as perfis_workspace
 from felixo_notion_mcp.core.config import REPO_RAIZ, carregar_env_file
@@ -57,7 +58,6 @@ from felixo_notion_mcp.integrations.github import GitHubClient
 from felixo_notion_mcp.services import anexos as svc_anexos
 from felixo_notion_mcp.services import aparencia as svc_aparencia
 from felixo_notion_mcp.services import busca_conteudo as svc_busca
-from felixo_notion_mcp.services import clonagem as svc_clonagem
 from felixo_notion_mcp.services import conteudo as svc_conteudo
 from felixo_notion_mcp.services import copia_corpo as svc_copia_corpo
 from felixo_notion_mcp.services import corpos as svc_corpos
@@ -2988,14 +2988,13 @@ def cmd_buscar(args: argparse.Namespace, *, client_factory: ClientFactory) -> An
 
 
 def cmd_clonar_database(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    database_id = _id_notion(args.database_id, "database_id")
-    return svc_clonagem.clonar_database(
-        database_id,
-        titulo=_normalizar_texto(args.titulo) or None,
+    return op_databases.clonar_database(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.database_id, "database_id"),
+        titulo=args.titulo,
         pagina_destino=_id_opcional(args.pagina, "--pagina"),
         com_linhas=args.com_linhas,
         relacoes=args.relacoes,
-        cliente=client_factory(),
     )
 
 
@@ -3354,31 +3353,16 @@ def cmd_exportar_docx(args: argparse.Namespace, *, client_factory: ClientFactory
 
 
 def cmd_criar_database(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    pagina_id = _id_notion(args.pagina_id, "pagina_id")
-    titulo = _texto_obrigatorio(args.titulo, "titulo")
-    tipos = _pares_chave_valor(args.prop, "--prop")
-
-    propriedades: dict[str, dict[str, object]] = {}
-    for nome, tipo in tipos.items():
-        propriedades[nome] = starter_properties.schema_propriedade(tipo)
-    if not any("title" in fragmento for fragmento in propriedades.values()):
-        propriedades["Nome"] = starter_properties.schema_propriedade("titulo")
-
-    resultado = client_factory().criar_database(
-        pagina_id,
-        titulo,
-        propriedades,
+    return op_databases.criar_database(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.pagina_id, "pagina_id"),
+        _texto_obrigatorio(args.titulo, "titulo"),
+        propriedades=_pares_chave_valor(args.prop, "--prop"),
         is_inline=args.inline,
-        icone=_normalizar_texto(args.icone),
-        descricao=_normalizar_texto(args.descricao),
-        prefixo_id=_normalizar_texto(args.prefixo_id),
+        icone=args.icone,
+        descricao=args.descricao,
+        prefixo_id=args.prefixo_id,
     )
-    return {
-        "id": resultado.get("id", ""),
-        "titulo": titulo,
-        "url": resultado.get("url"),
-        "propriedades": sorted(propriedades),
-    }
 
 
 def cmd_importar_planilha(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -3492,10 +3476,11 @@ def cmd_mover_pagina(args: argparse.Namespace, *, client_factory: ClientFactory)
 
 
 def cmd_mover_database(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    database_id = _id_notion(args.database_id, "database_id")
-    destino = _id_notion(args.novo_pai_id, "novo_pai_id")
-    client_factory().mover_database(database_id, destino)
-    return {"id": database_id, "novo_pai": destino}
+    return op_databases.mover_database(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.database_id, "database_id"),
+        _id_notion(args.novo_pai_id, "novo_pai_id"),
+    )
 
 
 def cmd_renomear_database(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
