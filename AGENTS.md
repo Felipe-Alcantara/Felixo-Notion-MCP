@@ -162,7 +162,7 @@ A CLI gerencia os perfis locais de workspaces/keys com
 
 | Você quer… | Comando |
 | --- | --- |
-| Listar/criar/editar/mover/concluir tarefas | `notion-tasks listar / criar / editar / mover / concluir`. `criar` aceita `--set "Coluna=valor"` e `--conteudo "# Markdown"` para nascer completa numa chamada só (evita o vaivém criar → editar-linha → escrever); `--database <id>` grava em **qualquer** database só nesta chamada (vale com `--arquivo` e `--dry-run`) |
+| Listar/criar/editar/mover/concluir tarefas | `notion-tasks listar / criar / editar / mover / concluir`. `criar` aceita `--set "Coluna=valor"` e `--conteudo "# Markdown"` para nascer completa numa chamada só (evita o vaivém criar → editar-linha → escrever); `--database <id>` grava em **qualquer** database só nesta chamada (vale com `--arquivo` e `--dry-run`). Várias linhas: `criar --arquivo novas.json` (ou `.csv`), com `nome`, `propriedades` e `conteudo` (corpo em Markdown) em cada uma; linha que volta `pendente` já existe: complete pelo `page_id`, sem rodar o arquivo de novo |
 | Descobrir status, durações e áreas válidas | `notion-tasks opcoes` (sempre antes de criar/mover) |
 | Mapear o workspace inteiro | `notion-tasks mapear` (resumo); `--saida mapa.json` grava o mapa completo, com as linhas de cada database, e `--html mapa.html` o relatório navegável (árvore, duplicatas, databases por tamanho, órfãos) |
 | Pesquisar páginas e databases | `notion-tasks buscar <termo>` |

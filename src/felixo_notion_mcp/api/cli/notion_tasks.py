@@ -919,18 +919,25 @@ def cmd_criar(
                 )
         if conteudo:
             cliente = cliente or client_factory()
-            escrita = svc_conteudo.escrever_conteudo(
-                page_id,
-                conteudo,
-                # A linha acabou de nascer vazia: não há database dentro dela.
-                mesmo_com_database=True,
-                cliente=cliente,
-            )
-            dados["blocos_anexados"] = escrita.anexados
-            dados["blocos_criados"] = _blocos_criados(escrita)
+            dados.update(_escrever_corpo_novo(page_id, conteudo, cliente=cliente))
     except Exception as erro:  # noqa: BLE001 - o id precisa sobreviver ao erro
         raise _erro_ao_completar_criacao(page_id, erro) from erro
     return dados
+
+
+def _escrever_corpo_novo(
+    page_id: str, conteudo: str, *, cliente: NotionClient
+) -> dict[str, Any]:
+    """Escreve o corpo de uma linha recém-criada, individual ou de lote."""
+
+    escrita = svc_conteudo.escrever_conteudo(
+        page_id,
+        conteudo,
+        # A linha acabou de nascer vazia: não há database dentro dela.
+        mesmo_com_database=True,
+        cliente=cliente,
+    )
+    return {"blocos_anexados": escrita.anexados, "blocos_criados": _blocos_criados(escrita)}
 
 
 def _erro_ao_completar_criacao(page_id: str, erro: Exception) -> CLIError:
@@ -1384,11 +1391,19 @@ def _normalizar_entrada_lote(
         "acrescentos": _pares_campo_lote(
             item, ("append", "acrescentos"), campo="append", indice=indice
         ),
+        "conteudo": (
+            _texto_lote(item.get("conteudo"), campo="conteudo", indice=indice)
+            if criar
+            else None
+        ),
     }
 
 
-def _ler_csv_lote(caminho: Path) -> list[dict[str, Any]]:
-    """Lê CSV com ``page_id``/``nome`` e demais colunas como propriedades."""
+def _ler_csv_lote(caminho: Path, *, criar: bool = False) -> list[dict[str, Any]]:
+    """Lê CSV com ``page_id``/``nome`` e demais colunas como propriedades.
+
+    Só ao ``criar``, a coluna ``conteudo`` é o corpo em Markdown da linha.
+    """
 
     try:
         with caminho.open("r", encoding="utf-8-sig", newline="") as arquivo:
@@ -1418,6 +1433,8 @@ def _ler_csv_lote(caminho: Path) -> list[dict[str, Any]]:
                         entrada["page_id"] = texto
                     elif chave in {"nome", "titulo"}:
                         entrada["nome"] = texto
+                    elif criar and chave == "conteudo":
+                        entrada["conteudo"] = texto
                     elif chave.startswith("append:"):
                         coluna = nome.split(":", 1)[1].strip()
                         if coluna:
@@ -1444,14 +1461,14 @@ def _ler_csv_lote(caminho: Path) -> list[dict[str, Any]]:
         raise CLIError(f"CSV de lote inválido '{caminho}': {erro}") from erro
 
 
-def _ler_arquivo_lote(caminho_texto: str) -> tuple[Path, list[Any]]:
+def _ler_arquivo_lote(caminho_texto: str, *, criar: bool = False) -> tuple[Path, list[Any]]:
     """Lê uma lista de entradas JSON ou CSV uma única vez."""
 
     caminho = Path(caminho_texto).expanduser()
     if not caminho.is_file():
         raise CLIError(f"Arquivo de lote não encontrado: {caminho}")
     if caminho.suffix.casefold() == ".csv":
-        return caminho, _ler_csv_lote(caminho)
+        return caminho, _ler_csv_lote(caminho, criar=criar)
 
     try:
         dados = json.loads(caminho.read_text(encoding="utf-8-sig"))
@@ -1775,9 +1792,9 @@ def _cmd_criar_lote(
     estrito: bool = False,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Cria várias linhas e completa as propriedades com um cliente reutilizado."""
+    """Cria várias linhas e completa propriedades e corpo com um cliente reutilizado."""
 
-    caminho, entradas = _ler_arquivo_lote(caminho_texto)
+    caminho, entradas = _ler_arquivo_lote(caminho_texto, criar=True)
     intervalo = _progresso_lote(progresso_a_cada)
     resultados: list[dict[str, Any]] = []
     tasklist: TaskList | None = None
@@ -1805,6 +1822,7 @@ def _cmd_criar_lote(
                             "dry_run": True,
                             "escrever": False,
                             "propriedades_planejadas": dict(valores),
+                            "conteudo_planejado": bool(entrada["conteudo"]),
                             "preflight": _preflight_dict(preflight),
                         }
                         estado = "planejado"
@@ -1898,6 +1916,12 @@ def _cmd_criar_lote(
                     dados_criados["relacao_projeto"] = _aplicar_relacao_preflight(
                         page_id, preflight, cliente=cliente or client_factory()
                     )
+            if entrada["conteudo"]:
+                if cliente is None:
+                    cliente = _cliente_tasklist(tasklist, client_factory)
+                dados_criados.update(
+                    _escrever_corpo_novo(page_id, entrada["conteudo"], cliente=cliente)
+                )
             resultado = _resultado_lote(
                 indice,
                 "sucesso",
@@ -1907,6 +1931,9 @@ def _cmd_criar_lote(
             )
         except Exception as erro:  # noqa: BLE001 - uma linha não interrompe o lote
             if dados_criados is not None and dados_criados.get("id"):
+                if entrada["conteudo"]:
+                    # O erro cru manda repetir o comando, e repetir o lote duplicaria as linhas.
+                    erro = _erro_ao_completar_criacao(str(dados_criados["id"]), erro)
                 resultado = _resultado_lote(
                     indice,
                     "pendente",
@@ -4022,7 +4049,9 @@ def construir_parser() -> argparse.ArgumentParser:
     criar.add_argument(
         "--arquivo",
         metavar="ARQUIVO",
-        help="cria várias linhas a partir de JSON/CSV; JSON usa itens com nome e propriedades",
+        help="cria várias linhas a partir de JSON/CSV; JSON usa itens com nome, propriedades "
+        "e conteudo (corpo em Markdown, opcional); no CSV, a coluna conteudo é o corpo e as "
+        "demais são propriedades",
     )
     criar.add_argument(
         "--strict",

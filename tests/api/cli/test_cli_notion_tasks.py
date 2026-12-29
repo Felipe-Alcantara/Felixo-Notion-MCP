@@ -1217,6 +1217,128 @@ def test_criar_lote_reutiliza_tasklist_e_marca_criacao_parcial_como_pendente(
     assert "[lote] 3/3" in capsys.readouterr().err
 
 
+def _criar_lote(arquivo: Path, cliente: FakeClient, *flags: str):
+    tasklist = FakeTaskListLote()
+    codigo, saida = cli.executar(
+        ["--json", "criar", "--arquivo", str(arquivo), *flags],
+        tasklist_factory=lambda: tasklist,
+        client_factory=lambda: cliente,
+    )
+    assert codigo == 0
+    return tasklist, saida["dados"]
+
+
+def test_criar_lote_escreve_o_corpo_de_cada_linha_depois_das_propriedades(tmp_path: Path):
+    arquivo = tmp_path / "novas.json"
+    arquivo.write_text(
+        json.dumps(
+            [
+                {
+                    "nome": "Com corpo",
+                    "propriedades": {"Status": "Feito"},
+                    "conteudo": "## Contexto\n\nDetalhes",
+                },
+                {"nome": "Corpo vazio", "conteudo": "  "},
+                {"nome": "Só corpo", "conteudo": "texto"},
+            ]
+        ),
+        encoding="utf-8",
+    )
+    cliente = FakeClientComIds()
+
+    _, dados = _criar_lote(arquivo, cliente)
+
+    assert dados["sucessos"] == 3
+    escritas = [
+        (nome, args[0])
+        for nome, args in cliente.chamadas
+        if nome in {"atualizar_pagina", "anexar_blocos"}
+    ]
+    assert escritas == [
+        ("atualizar_pagina", "novo-1"),
+        ("anexar_blocos", "novo-1"),
+        ("anexar_blocos", "novo-3"),
+    ]
+    primeira = dados["resultados"][0]["dados"]
+    assert [bloco["tipo"] for bloco in primeira["blocos_criados"]] == ["heading_2", "paragraph"]
+    assert primeira["blocos_anexados"] == 2
+    assert "blocos_criados" not in dados["resultados"][1]["dados"]
+
+
+def test_criar_lote_csv_usa_a_coluna_conteudo_como_corpo(tmp_path: Path):
+    arquivo = tmp_path / "novas.csv"
+    arquivo.write_bytes(
+        b'nome,Status,conteudo\r\nNova,Feito,"## Contexto\r\n- item"\r\n'
+    )
+    cliente = FakeClientComIds()
+
+    _, dados = _criar_lote(arquivo, cliente)
+
+    assert dados["sucessos"] == 1
+    criada = dados["resultados"][0]["dados"]
+    assert list(criada["propriedades"]) == ["Status"]
+    assert [bloco["tipo"] for bloco in criada["blocos_criados"]] == [
+        "heading_2",
+        "bulleted_list_item",
+    ]
+
+
+def test_editar_linha_lote_csv_mantem_conteudo_como_propriedade(tmp_path: Path):
+    """Só a criação reserva a coluna: na edição ela continua sendo do database."""
+
+    arquivo = tmp_path / "edicoes.csv"
+    arquivo.write_text("page_id,conteudo\np1,texto\n", encoding="utf-8")
+    cliente = FakeClient()
+
+    _, saida = _executar(["--json", "editar-linha", "--arquivo", str(arquivo)], client=cliente)
+
+    resultado = saida["dados"]["resultados"][0]
+    assert resultado["estado"] == "erro"
+    assert "conteudo" in resultado["erro"]["mensagem"]
+    assert not any(chamada[0] == "anexar_blocos" for chamada in cliente.chamadas)
+
+
+def test_criar_lote_corpo_que_falha_deixa_a_linha_pendente_e_segue(tmp_path: Path):
+    """A linha já existe: o erro traz o id e avisa para não a criar de novo."""
+
+    from felixo_notion_mcp import NotionHTTPError
+
+    class ClienteQueRecusaAPrimeira(FakeClientComIds):
+        def anexar_blocos(self, block_id, blocos, **posicao):
+            if block_id == "novo-1":
+                raise NotionHTTPError(400, '{"code": "validation_error", "message": "ruim"}')
+            return super().anexar_blocos(block_id, blocos, **posicao)
+
+    arquivo = tmp_path / "novas.json"
+    arquivo.write_text(
+        json.dumps([{"nome": "Falha", "conteudo": "a"}, {"nome": "Segue", "conteudo": "b"}]),
+        encoding="utf-8",
+    )
+
+    _, dados = _criar_lote(arquivo, ClienteQueRecusaAPrimeira())
+
+    assert [item["estado"] for item in dados["resultados"]] == ["pendente", "sucesso"]
+    pendente = dados["resultados"][0]
+    assert pendente["page_id"] == "novo-1"
+    assert pendente["erro"]["codigo"] == "criacao_incompleta"
+    assert "escrever novo-1" in pendente["erro"]["mensagem"]
+    assert "não crie a linha de novo" in pendente["erro"]["mensagem"]
+
+
+def test_criar_lote_conteudo_que_nao_e_texto_nao_cria_a_linha(tmp_path: Path):
+    arquivo = tmp_path / "novas.json"
+    arquivo.write_text(
+        json.dumps([{"nome": "Ruim", "conteudo": ["a"]}, {"nome": "Boa", "conteudo": "b"}]),
+        encoding="utf-8",
+    )
+
+    tasklist, dados = _criar_lote(arquivo, FakeClientComIds())
+
+    assert [item["estado"] for item in dados["resultados"]] == ["erro", "sucesso"]
+    assert "'conteudo' deve ser texto" in dados["resultados"][0]["erro"]["mensagem"]
+    assert [chamada[1][0] for chamada in tasklist.chamadas] == ["Boa"]
+
+
 def test_editar_linha_lote_aceita_csv_com_append(tmp_path: Path):
     arquivo = tmp_path / "edicoes.csv"
     arquivo.write_text(
