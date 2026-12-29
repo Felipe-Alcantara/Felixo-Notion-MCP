@@ -30,6 +30,14 @@ def test_codigo_passa_intacto_e_so_a_prosa_vai_ao_provedor():
     assert len(provedor.prompts) == 2
 
 
+def test_recuo_do_comeco_de_cada_trecho_sobrevive_a_traducao():
+    # O strip() da resposta tirava o recuo da primeira linha: código recuado virava parágrafo.
+    texto = "    Title\n\nLast\n\n    Title\n"
+    provedor = ProvedorFalso()
+    assert traducao.traduzir_markdown(texto, provedor=provedor, limite=10) == "    Título\n\nÚltimo\n\n    Título\n"
+    assert len(provedor.prompts) == 3
+
+
 def test_prosa_longa_vira_varios_pedacos_sem_cortar_paragrafo():
     texto = "\n\n".join(f"Parágrafo {i} " + "x" * 50 for i in range(10))
     trechos = traducao.dividir(texto, limite=200)

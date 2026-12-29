@@ -1143,7 +1143,7 @@ def translate_markdown(
     def _traduzir() -> dict[str, str]:
         return {
             "texto": traducao.traduzir_markdown(
-                _texto_obrigatorio(texto, "texto"),
+                _markdown_obrigatorio(texto, "texto"),
                 provedor=ProvedorOpenRouter(),
                 idioma=idioma,
                 modelo=_texto_opcional(modelo),

@@ -43,6 +43,7 @@ from felixo_notion_mcp.api.mcp.server import (
     move_status,
     read_page_content,
     search,
+    translate_markdown,
     update_github_inventory,
     update_project_page,
     upload_file,
@@ -782,6 +783,19 @@ class TestConteudo:
         argumentos = {"page_id" if ferramenta is append_content else "block_id": "x"}
         with self._patch_cliente(), pytest.raises(ValueError, match="markdown"):
             ferramenta(markdown="  \n\t ", **argumentos)
+
+    def test_translate_markdown_entrega_e_devolve_o_recuo_inicial(self):
+        prompts = []
+
+        class _Eco:
+            def completar(self, prompt, *, modelo=None):
+                prompts.append(prompt)
+                return prompt.split("---\n", 1)[1]
+
+        with mock.patch("felixo_notion_mcp.integrations.openrouter.ProvedorOpenRouter", _Eco):
+            resultado = translate_markdown(texto="    codigo\n\nola")
+        assert prompts[0].endswith("---\n    codigo\n\nola")
+        assert resultado == {"texto": "    codigo\n\nola\n"}
 
     @responses.activate
     def test_delete_block_arquiva(self):
