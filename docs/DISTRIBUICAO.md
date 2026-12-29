@@ -189,8 +189,8 @@ do alvo, baixa para o mesmo diretório do executável e confere SHA-256 antes de
 qualquer troca. Em macOS/Linux a troca usa `os.replace` e guarda a versão
 anterior em `<executável>.previous`, restaurando-a se a operação falhar. No
 Windows o próprio executável é reiniciado como helper: ele espera o processo pai
-terminar, faz a mesma troca e relança os argumentos originais. Duas regras
-nascem de medições no Windows (21/10/2026):
+terminar, faz a mesma troca e relança os argumentos originais. As duas primeiras
+regras abaixo nascem de medições no Windows (21/10/2026):
 
 - **A troca repete.** Renomear um executável em uso falha de vez em quando com
   `WinError 32` (violação de compartilhamento), mesmo muito depois de o processo
@@ -201,6 +201,14 @@ nascem de medições no Windows (21/10/2026):
   executável novo, filho dele, herdava a pasta de extração do helper
   (`_PYI_APPLICATION_HOME_DIR`) e morria quando o helper saía: o comando original
   se perdia sem erro.
+- **A falha aparece no comando seguinte.** O helper roda sem console: se a troca
+  falha, ele sai com código 2 e grava `troca_falhou`, com o motivo, em
+  `%LOCALAPPDATA%\notion-automacoes\verificacao-atualizacao.json`. Os comandos
+  seguintes mostram o motivo no stderr até a próxima tentativa ou até a versão mudar.
+  O comando que disparou a atualização não roda: é preciso repeti-lo.
+- **Um `.previous` em uso não impede a troca.** O Windows não deixa sobrescrevê-lo,
+  mas deixa renomeá-lo: ele vira `<executável>.previous.em-uso-<número>` e é apagado
+  na troca seguinte. Se a troca falha, ele volta ao nome original.
 
 Quando a troca automática acontece em macOS/Linux, o comando que a disparou
 **não continua no processo antigo**: o executável onefile do PyInstaller lê
@@ -287,8 +295,9 @@ Diferenças entre as duas colunas, todas medidas:
   binários publicados e 2 de 3 com o build de 50 MB do checkout, antes da correção).
   O build do checkout, com a repetição, não perdeu nenhuma troca nos runners.
 - Com outro processo do binário vivo, a troca é aplicada e esse processo continua
-  vivo. Uma **segunda** atualização com o `.previous` ainda em uso por ele nem
-  sempre é aplicada no Windows: o executável fica íntegro, mas nada avisa.
+  vivo. Nas Releases publicadas, uma **segunda** atualização com o `.previous`
+  ainda em uso por ele nem sempre é aplicada no Windows: o executável fica íntegro,
+  mas nada avisa. O checkout corrige os dois pontos desde 28/12/2026.
 
 Limites: os runners trazem Python (no macOS e no Linux o `PATH` do binário ainda
 enxerga `/usr/bin/python3`), então o que se provou é a execução com `PATH` mínimo e
