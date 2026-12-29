@@ -38,8 +38,9 @@ seções 3, 7 e 8.
 ## Partes
 
 Feitas em 29/12/2026: 1 ([#32](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/32)), 2 ([#33](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/33)), 3 ([#34](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/34)), 4
-([#35](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/35)) e 5
-([#36](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/36)). As demais estão abertas.
+([#35](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/35)), 5
+([#36](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/36)) e 6
+([#37](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/37)). As demais estão abertas.
 
 | # | Parte | Pronta quando |
 | --- | --- | --- |
@@ -63,8 +64,9 @@ Pontos a resolver dentro das partes:
   `notion.list_tasks` aceita só `status` e devolve cinco. As operações completas entraram sem
   ferramenta (`mcp=None`), e as duas ferramentas seguem como recorte delas. Juntar os pares
   muda o contrato do MCP: fica para a parte 10.
-- **6:** `listar` com filtro e `editar` não leem o schema hoje. A detecção não pode custar uma
-  requisição a mais em quem já usa as colunas padrão.
+- **6 (resolvido):** `listar` com filtro e `editar` não leem o schema. Eles tentam com as colunas
+  padrão e só o leem se o Notion recusar (400, que não grava nada). Quem usa as colunas padrão
+  continua com uma requisição.
 - **7 e 9:** operação nova precisa de nome no MCP. Decidir a parte 10 antes evita criar nome que
   depois muda.
 
