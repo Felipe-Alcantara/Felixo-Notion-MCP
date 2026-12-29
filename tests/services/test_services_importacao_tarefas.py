@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from felixo_notion_mcp.core.exceptions import LoteIncompletoError, NotionHTTPError
-from felixo_notion_mcp.domain.rascunhos_de_tarefas import Lote, Rascunho, Relacao
+from felixo_notion_mcp.domain.rascunhos_de_tarefas import Lote, Rascunho, Relacao, link
 from felixo_notion_mcp.services import importacao_tarefas as svc
 
 DB = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -162,6 +162,9 @@ def test_importa_o_lote_com_corpo_ligacoes_e_secao_nas_duas_pontas(ws):
     assert sorted(ws.ligacoes) == sorted(
         [(a, b, "Subtarefas relacionadas"), (b, EXISTENTE, "Bloqueada por")]
     )
+    # O corpo de A já cita B, e mesmo assim a seção traz a ligação com o motivo.
+    secao_de_a = ws.paginas[a]["corpo"].split("## Tarefas relacionadas")[1]
+    assert f"({link(b)}) — mesmo tema" in secao_de_a
     # A tarefa que já existia também ganha a seção, com o rótulo da coluna espelho.
     assert "## Tarefas relacionadas" in ws.paginas[EXISTENTE]["corpo"]
     assert "**Bloqueia:** [Projeto — Tarefa B]" in ws.paginas[EXISTENTE]["corpo"]
@@ -252,13 +255,16 @@ def test_conferir_aponta_o_que_nao_ficou_gravado(ws):
     ws.paginas[b]["props"]["Bloqueada por"] = []
     ws.paginas[b]["props"]["Subtarefas relacionadas"] = []  # a volta da simétrica a→b
     ws.paginas[EXISTENTE]["corpo"] = "## Contexto"
+    # A segue citando B no corpo, mas sem a linha com o motivo.
+    ws.paginas[a]["corpo"] = ws.paginas[a]["corpo"].split("## Tarefas relacionadas")[0]
 
     problemas = " | ".join(svc.conferir_tarefas(_lote(), DB, cliente=ws))
 
     assert "a: Etapa='Feito', esperado 'Entrada'" in problemas
     assert f"b: 'Bloqueada por' não liga {EXISTENTE}" in problemas
     assert f"b: 'Subtarefas relacionadas' não liga {a}" in problemas
-    assert f"{EXISTENTE}: corpo não cita {b}" in problemas
+    assert f"{EXISTENTE}: 'Tarefas relacionadas' não traz {b}" in problemas
+    assert f"a: 'Tarefas relacionadas' não traz {b}" in problemas
 
 
 def test_conferir_enxerga_a_ligacao_depois_da_25a(ws):
