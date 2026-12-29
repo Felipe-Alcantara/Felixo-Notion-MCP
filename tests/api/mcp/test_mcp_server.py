@@ -674,12 +674,21 @@ class TestConteudo:
         responses.add(
             responses.PATCH,
             f"{NOTION_BASE_URL}/blocks/page1/children",
-            json={"results": []},
+            json={"results": [{"id": "n1"}, {"id": "n2"}]},
             status=200,
         )
         with self._patch_cliente():
             resultado = append_content(page_id="page1", markdown="a\nb")
-        assert resultado == {"id": "page1", "blocos_anexados": 2}
+        # ResultadoEscrita se compara com int: so o tipo mostra que saiu um numero.
+        assert type(resultado["blocos_anexados"]) is int
+        assert resultado == {
+            "id": "page1",
+            "blocos_anexados": 2,
+            "blocos_criados": [
+                {"id": "n1", "tipo": "paragraph"},
+                {"id": "n2", "tipo": "paragraph"},
+            ],
+        }
 
     @responses.activate
     def test_edit_block_atualiza(self):
@@ -776,7 +785,7 @@ class TestConteudo:
             resultado = append_content(page_id="page1", markdown="  - a\n  - b")
         filhos = json.loads(responses.calls[-1].request.body)["children"]
         assert [bloco["type"] for bloco in filhos] == ["bulleted_list_item"] * 2
-        assert resultado == {"id": "page1", "blocos_anexados": 2}
+        assert resultado["blocos_anexados"] == 2
 
     @pytest.mark.parametrize("ferramenta", [append_content, edit_block])
     def test_markdown_so_com_espacos_continua_sendo_recusado(self, ferramenta):

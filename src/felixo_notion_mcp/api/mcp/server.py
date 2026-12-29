@@ -600,7 +600,8 @@ def append_content(page_id: str, markdown: str) -> dict[str, Any]:
         markdown: Texto em Markdown a anexar (titulos, listas, codigo, etc.).
 
     Returns:
-        Um dict com ``id`` e ``blocos_anexados`` (quantidade de blocos criados).
+        Um dict com ``id``, ``blocos_anexados`` (quantidade de blocos criados) e
+        ``blocos_criados`` (``id`` e ``tipo`` de cada bloco de topo).
     """
 
     from felixo_notion_mcp.services import conteudo as svc
@@ -608,8 +609,14 @@ def append_content(page_id: str, markdown: str) -> dict[str, Any]:
     def _anexar() -> dict[str, Any]:
         page_id_normalizado = _texto_obrigatorio(page_id, "page_id")
         conteudo = _markdown_obrigatorio(markdown, "markdown")
-        total = svc.escrever_conteudo(page_id_normalizado, conteudo, cliente=_criar_notion_client())
-        return {"id": page_id_normalizado, "blocos_anexados": total}
+        escrita = svc.escrever_conteudo(
+            page_id_normalizado, conteudo, cliente=_criar_notion_client()
+        )
+        return {
+            "id": page_id_normalizado,
+            "blocos_anexados": escrita.anexados,
+            "blocos_criados": [vars(bloco) for bloco in escrita.criados],
+        }
 
     return _executar(_anexar)
 
