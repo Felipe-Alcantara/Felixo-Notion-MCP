@@ -7,14 +7,17 @@ depender de como o pacote foi instalado na máquina que roda a suíte.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 import felixo_notion_mcp
 from felixo_notion_mcp.core import origem
-from felixo_notion_mcp.core.origem import origem_do_pacote
+from felixo_notion_mcp.core.origem import commits_atras, origem_do_pacote
 
 
 def _fingir_spec(monkeypatch, spec) -> None:
@@ -126,3 +129,54 @@ def test_origem_usa_so_a_biblioteca_padrao():
 
     assert resultado.returncode == 0, resultado.stderr
     assert resultado.stdout.strip() == "felixo_notion_mcp"
+
+
+# --- Quantos commits o clone está atrás do origin/main -----------------------------
+
+
+def _git(pasta: Path, *argumentos: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *argumentos],
+        cwd=pasta,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _commit(pasta: Path) -> None:
+    _git(pasta, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "x")
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="precisa do git")
+def test_commits_atras_consulta_o_remoto_e_sem_ele_usa_a_ultima_consulta(tmp_path):
+    remoto, clone = tmp_path / "remoto", tmp_path / "clone"
+    _git(tmp_path, "init", "-q", "-b", "main", "remoto")
+    _commit(remoto)
+    _git(tmp_path, "clone", "-q", "remoto", "clone")
+    assert commits_atras(clone) == (0, True)
+
+    _commit(remoto)
+    _commit(remoto)
+    assert commits_atras(clone) == (2, True)
+
+    _git(clone, "remote", "set-url", "origin", str(tmp_path / "sumiu"))
+    assert commits_atras(clone) == (2, False)
+
+    # Um ZIP extraído dentro de outro repositório não responde pelo repositório de cima.
+    (clone / "zip").mkdir()
+    assert commits_atras(clone / "zip") == (None, False)
+
+
+@pytest.mark.parametrize("falha", [FileNotFoundError("git"), subprocess.TimeoutExpired("git", 1)])
+def test_commits_atras_sem_git_ou_com_git_travado_nao_quebra(monkeypatch, tmp_path, falha):
+    chamadas = []
+
+    def _falhar(*_args, **opcoes):
+        chamadas.append(opcoes)
+        raise falha
+
+    monkeypatch.setattr(origem.subprocess, "run", _falhar)
+
+    assert commits_atras(tmp_path) == (None, False)
+    assert all(opcoes["timeout"] for opcoes in chamadas)
+    assert chamadas[0]["env"]["GIT_TERMINAL_PROMPT"] == "0"

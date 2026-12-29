@@ -39,6 +39,8 @@ def test_saida_capturada_e_utf8(tmp_path, modulo, argumentos, esperado):
             "PYTHONPATH": str(RAIZ / "src"),
             "PYTHONIOENCODING": "cp1252",
             "PYTHONUTF8": "0",
+            # O doctor consulta o origin/main; a suíte não baixa nada para o checkout.
+            "GIT_ALLOW_PROTOCOL": "file",
         },
         timeout=60,
         check=False,

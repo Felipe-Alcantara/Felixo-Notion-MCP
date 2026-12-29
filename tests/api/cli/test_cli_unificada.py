@@ -86,6 +86,7 @@ def test_doctor_funciona_sem_token_e_nao_exibe_credencial(monkeypatch, tmp_path,
         lambda *args, **kwargs: socket.socket(socket.AF_INET, socket.SOCK_STREAM),
     )
     monkeypatch.setattr(unificada, "_porta_disponivel", lambda porta: True)
+    monkeypatch.setattr(unificada, "commits_atras", lambda raiz: (0, True))
 
     codigo = unificada.main(["--json", "doctor"])
     saida = json.loads(capsys.readouterr().out)
