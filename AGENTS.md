@@ -283,9 +283,9 @@ Localize o alvo (os caminhos de `src/` são o arquivo a editar):
 | Garantir, renomear e remover coluna de schema | `src/felixo_notion_mcp/services/schema.py` |
 | Editar propriedades de linha genérica (`editar-linha`, set/append) | `src/felixo_notion_mcp/services/propriedades.py` |
 | Adaptadores GitHub/OpenRouter/Codex CLI/Notion | `src/felixo_notion_mcp/integrations/github.py`, `openrouter.py`, `codex_cli.py`, `notion.py` |
-| Endpoints REST, serializers, rotas; settings, urls e ASGI do Django | `src/felixo_notion_mcp/api/http/rest/`; `src/felixo_notion_mcp/api/http/config/` |
+| Rotas REST e leitura da requisição (os campos e a entrada são da operação, em `api/operations/`); settings, urls e ASGI do Django | `src/felixo_notion_mcp/api/http/rest/`; `src/felixo_notion_mcp/api/http/config/` |
 | Estado operacional local (modelos `Job` e `Lock`, migrações) | `src/felixo_notion_mcp/repositories/operations/` |
-| Ferramentas MCP `notion.*`: criar ou mudar uma (nome, descrição, argumentos, efeito e comando equivalente da CLI) | `src/felixo_notion_mcp/api/operations/`; o que a CLI tem e o MCP não, em `tests/contrato/test_paridade.py` |
+| Operações que geram as ferramentas MCP `notion.*` e as rotas REST: criar ou mudar uma (nome, descrição, argumentos, campos da resposta, efeito e comando equivalente da CLI) | `src/felixo_notion_mcp/api/operations/`; o que a CLI tem e o MCP não, em `tests/contrato/test_paridade.py` |
 | Servidor MCP: transporte, credencial, erros e instruções ao modelo | `src/felixo_notion_mcp/api/mcp/server.py` |
 | Interface web (kanban, filtros, exploração) | `front/src/` (o build vai para `src/felixo_notion_mcp/api/http/static/frontend/`, ignorado pelo git) |
 | Menu de entrada (Iniciar, Instalar/Setup, Configurar, Status) | `start_app.py` (a porta, na raiz) e `src/felixo_notion_mcp/api/launcher.py` (a implementação) |
