@@ -1176,3 +1176,22 @@ saem do registro, e 37 comandos da CLI não têm ferramenta MCP (lista em `tests
 
 **Com o mantenedor.** A data da troca dos nomes `notion.*` por nomes sem ponto, que quebra quem já os configurou, e a medição da
 API `2025-09-03` no workspace real antes de torná-la padrão.
+
+## [2026-12-29] Etapa 2, parte 5: as rotas REST chamam as operações do registro
+
+**Contexto.** O MCP já saía de `api/operations/`; o REST ainda falava direto com os serviços e repetia os campos da tarefa e o
+resumo do GitHub.
+
+**Decisão.**
+
+- **Cada rota chama uma operação**, e o corpo do JSON é lido pela assinatura dela: campo novo na operação passa a ser aceito
+  na rota sem outra lista de campos. `test_rest_so_chega_aos_servicos_pelas_operacoes` impede o atalho de volta.
+- **Operação pode não ter ferramenta MCP (`mcp=None`).** Listar e criar com os oito campos, editar, opções, database atual,
+  databases e explorar entraram assim. Dar nome a elas no MCP depende da troca dos nomes `notion.*`, que é do mantenedor.
+- **`notion.list_tasks` e `notion.create_task` continuam com cinco campos**, como recorte das completas. Ampliá-las mudaria o
+  que o cliente MCP recebe.
+- As mensagens de erro e os campos exatos do REST foram presos em `tests/contrato/test_contrato_rest.py` antes da mudança, e
+  passaram na CI sobre o código antigo.
+
+**Limitações.** (a) A suíte rodou só na CI, e o front não foi aberto contra o Notion real. (b) `api/http/rest/serializers.py`
+saiu: quem importava `tarefa_para_dict` usa `tarefa_completa_dict`, em `api/operations/tarefas.py`.
