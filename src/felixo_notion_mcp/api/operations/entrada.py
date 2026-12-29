@@ -1,0 +1,41 @@
+"""Validação da entrada das operações, igual para toda borda."""
+
+from __future__ import annotations
+
+
+def texto_obrigatorio(valor: str, campo: str) -> str:
+    """Normaliza uma entrada textual obrigatoria de uma operação."""
+
+    normalizado = valor.strip()
+    if not normalizado:
+        raise ValueError(f"'{campo}' e obrigatorio")
+    return normalizado
+
+
+def markdown_obrigatorio(valor: str, campo: str) -> str:
+    """Valida um Markdown obrigatorio e o devolve sem ``strip()``.
+
+    O recuo da primeira linha e conteudo (o codigo de um bloco de codigo, o nivel
+    de uma lista recuada por igual): cortar so ele mudava o que era gravado. So
+    texto em branco conta como ausente. As quebras chegam como ``\\n``, como na CLI.
+    """
+
+    if not valor.strip():
+        raise ValueError(f"'{campo}' e obrigatorio")
+    return valor.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def texto_opcional(valor: str | None) -> str | None:
+    """Normaliza uma entrada textual opcional; vazio vira ``None``."""
+
+    if valor is None:
+        return None
+    return valor.strip() or None
+
+
+def inteiro_nao_negativo(valor: int, campo: str) -> int:
+    """Valida uma contagem inteira de uma operação."""
+
+    if valor < 0:
+        raise ValueError(f"'{campo}' nao pode ser negativo")
+    return valor

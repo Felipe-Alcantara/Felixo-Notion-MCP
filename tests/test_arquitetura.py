@@ -116,6 +116,19 @@ def test_servicos_recebem_o_cliente_do_notion_de_quem_chama():
     assert fora == []
 
 
+def test_operacoes_nao_dependem_de_uma_borda_nem_do_ambiente():
+    # Quem monta a credencial e o database é a borda, no `Contexto`.
+    fora = [
+        f"{arquivo}: {nome}"
+        for arquivo, arvore in _arvores("api/operations")
+        for nome in _nomes_importados(arvore)
+        if nome.startswith(("django.", "mcp.", "argparse", "os", "felixo_notion_mcp.core.config"))
+        or f"{nome}.".startswith("felixo_notion_mcp.integrations.notion.")
+        or (_camada(nome) == "api" and ".operations" not in nome)
+    ]
+    assert fora == []
+
+
 def test_so_o_cliente_conhece_o_endereco_da_api_do_notion():
     camadas = ("domain", "services", "integrations", "repositories", "api")
     quem = [

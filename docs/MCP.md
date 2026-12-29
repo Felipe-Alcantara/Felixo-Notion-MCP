@@ -80,12 +80,12 @@ dão acesso ao **corpo** das páginas — qualquer página visível à integraç
 só os databases configurados. Assim a IA pesquisa, lê notas, escreve e edita
 conteúdo, e — com confirmação — apaga blocos.
 
-Cada ferramenta é um invólucro fino sobre os casos de uso de `services/` (em
-`src/felixo_notion_mcp/`), como `tarefas.py`, `projetos.py` e `conteudo.py`, ou sobre o
+Cada ferramenta sai de uma operação declarada em `api/operations/` (em
+`src/felixo_notion_mcp/`), que é um invólucro fino sobre os casos de uso de `services/`, como `tarefas.py`, `projetos.py` e `conteudo.py`, ou sobre o
 `NotionClient` quando a operação é uma chamada só (criar database, mover página ou
 database) — não reimplementa regra de negócio. Entradas
-textuais obrigatórias são validadas na borda MCP e erros internos/upstream são
-sanitizados.
+textuais obrigatórias são validadas na operação, e o servidor MCP sanitiza erros internos e
+upstream.
 
 ### Anotações MCP
 
