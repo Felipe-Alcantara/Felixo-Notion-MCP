@@ -2473,4 +2473,6 @@ binário do checkout.
 
 **Limitações.** (a) Os binários publicados continuam com os dois defeitos até uma Release nova. (b) A falha do teste é
 provocada (falta o arquivo a instalar), não um bloqueio real do Windows. (c) O runner `macos-14` do workflow não existe
-mais no GitHub, e o job dele aparece como cancelado.
+mais no GitHub, e o job dele aparece como cancelado. (d) O job do `macos-15` reprovou nas duas tentativas porque a
+consulta ao GitHub falhou, na segunda também com a `v0.4.1` publicada; a causa provável é a cota da API por IP, como em
+21/10. Na primeira, o ciclo com o binário parado passou inteiro.
