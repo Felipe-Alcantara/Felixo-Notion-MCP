@@ -667,6 +667,7 @@ def _formatar_humano(comando: str, dados: Any) -> str:
             f"READMEs novos: {dados['readmes_escritos']} | "
             f"READMEs atualizados: {dados['readmes_atualizados']} | "
             f"erros: {len(dados['erros'])}"
+            + "".join(f"\nAviso: {aviso}" for aviso in dados["avisos"])
         )
     if comando == "exportar-docx":
         return (
@@ -3351,6 +3352,7 @@ def _resumo_inventario_dict(resumo: Any) -> dict[str, Any]:
         "readmes_escritos": resumo.readmes_escritos,
         "readmes_atualizados": resumo.readmes_atualizados,
         "erros": resumo.erros,
+        "avisos": resumo.avisos,
     }
 
 
@@ -3368,12 +3370,15 @@ def cmd_atualizar_github(args: argparse.Namespace, *, client_factory: ClientFact
     if not database_id:
         raise CLIError("Informe o database com --database ou defina NOTION_DATABASE_ID.")
 
+    sem_readme = args.sem_readme or []
     resumo = svc_inventario.atualizar_repos(
         contas,
         database_id,
         github_client=GitHubClient(),
         notion_client=client_factory(),
-        sincronizar_readme=not args.sem_readme,
+        # Um valor vazio é a flag sem contas, que vale para todas.
+        sincronizar_readme=all(valor.strip(" ,") for valor in sem_readme),
+        contas_sem_readme=_lista_csv(sem_readme) or [],
         ignorar_arquivados=args.sem_arquivados,
         apenas_mudancas=args.apenas_mudancas,
     )
@@ -3902,6 +3907,7 @@ EXEMPLOS_GUIA: dict[str, list[str]] = {
     "atualizar-github": [
         "notion-tasks --json atualizar-github --contas conta-um,conta-dois",
         "notion-tasks --json atualizar-github --database <database_id> --sem-readme",
+        "notion-tasks --json atualizar-github --contas conta-um,conta-dois --sem-readme conta-dois",
         "notion-tasks --json atualizar-github --contas conta-um --sem-arquivados",
         "notion-tasks --json atualizar-github --contas https://github.com/conta-um "
         "--apenas-mudancas",
@@ -4944,7 +4950,10 @@ def construir_parser() -> argparse.ArgumentParser:
 
     atualizar_github = sub.add_parser(
         "atualizar-github",
-        help="re-sincroniza o database GITHUB (repos novos, propriedades, README mudado)",
+        help=(
+            "re-sincroniza o database GITHUB (repos novos, propriedades, README mudado); os "
+            "privados de cada conta entram com o token dela em GITHUB_TOKEN_<LOGIN>"
+        ),
     )
     atualizar_github.add_argument(
         "--contas",
@@ -4957,8 +4966,15 @@ def construir_parser() -> argparse.ArgumentParser:
     )
     atualizar_github.add_argument(
         "--sem-readme",
-        action="store_true",
-        help="atualiza só as propriedades, sem mexer na subpágina README",
+        action="append",
+        nargs="?",
+        const="",
+        metavar="CONTAS",
+        help=(
+            "atualiza só as propriedades, sem mexer na subpágina README; com CONTAS (CSV), só "
+            "nessas contas. README de repositório privado lido com GITHUB_TOKEN_<LOGIN> nunca "
+            "é copiado"
+        ),
     )
     atualizar_github.add_argument(
         "--sem-arquivados",

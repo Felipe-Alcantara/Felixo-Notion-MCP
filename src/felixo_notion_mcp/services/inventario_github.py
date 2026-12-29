@@ -27,13 +27,19 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
 from felixo_notion_mcp.domain import properties
 from felixo_notion_mcp.domain.readers import ler_date, ler_rich_text
-from felixo_notion_mcp.integrations.github import GitHubClient, RepoInfo
+from felixo_notion_mcp.integrations.github import (
+    GitHubClient,
+    RepoInfo,
+    env_token_da_conta,
+    extrair_login,
+)
 from felixo_notion_mcp.integrations.notion_client import NotionClient
 
 # Limite defensivo do tamanho do README importado (Markdown bruto).
@@ -83,6 +89,7 @@ class ResumoInventario:
     readmes_escritos: int = 0
     readmes_atualizados: int = 0
     erros: list[str] = field(default_factory=list)
+    avisos: list[str] = field(default_factory=list)
 
     @property
     def total_erros(self) -> int:
@@ -408,13 +415,14 @@ def exportar_repos(
     for repo in _coletar_repos(
         contas, github_client, resumo, ignorar_arquivados=ignorar_arquivados
     ):
+        cliente, copiar_readme = _cliente_e_readme(repo, github_client)
         _exportar_repo(
             repo,
             database_id,
-            github_client=github_client,
+            github_client=cliente,
             notion_client=notion_client,
             campos=campos,
-            incluir_readme=incluir_readme,
+            incluir_readme=incluir_readme and copiar_readme,
             resumo=resumo,
         )
 
@@ -437,12 +445,22 @@ def _coletar_repos(
     Quando ``ignorar_arquivados`` é verdadeiro, repositórios arquivados no GitHub
     são pulados (não entram na contagem de ``repos_encontrados``), útil para
     manter a database só com projetos ativos.
+
+    Cada conta é lida com o token dela (``GITHUB_TOKEN_<LOGIN>``) e, sem ele, com
+    o do ``github_client``. A conta que só trouxe os públicos entra em
+    ``resumo.avisos``.
     """
 
     vistos: set[str] = set()
     for conta in contas:
         try:
-            repos = _listar_repos_da_entrada(conta, github_client)
+            cliente = github_client.da_conta(_dono_da_entrada(conta))
+            repos = _listar_repos_da_entrada(conta, cliente)
+            if not _repo_completo_da_entrada(conta) and not cliente.inclui_privados(conta):
+                resumo.avisos.append(
+                    f"{conta}: só os repositórios públicos. Para incluir os privados, defina "
+                    f"{env_token_da_conta(conta)} com um token dessa conta."
+                )
         except Exception as exc:  # noqa: BLE001 — registramos e seguimos
             resumo.erros.append(f"listar {conta}: {exc}")
             continue
@@ -482,6 +500,24 @@ def _repo_completo_da_entrada(entrada: str) -> str | None:
     if "/" in sem_arroba:
         return sem_arroba
     return None
+
+
+def _dono_da_entrada(entrada: str) -> str:
+    """Login do dono, seja a entrada uma conta ou um repositório."""
+
+    repo_completo = _repo_completo_da_entrada(entrada)
+    return repo_completo.split("/")[0] if repo_completo else extrair_login(entrada)
+
+
+def _cliente_e_readme(repo: RepoInfo, github_client: GitHubClient) -> tuple[GitHubClient, bool]:
+    """Cliente com o token do dono do repositório e se o README dele pode ser copiado.
+
+    O README de um repositório privado aberto pelo token próprio da conta fica no
+    GitHub: no Notion ele viraria uma subpágina visível no workspace.
+    """
+
+    cliente = github_client.da_conta(repo.nome_completo.split("/")[0])
+    return cliente, not (repo.privado and cliente is not github_client)
 
 
 def _listar_repos_da_entrada(entrada: str, github_client: GitHubClient) -> list[RepoInfo]:
@@ -552,6 +588,7 @@ def atualizar_repos(
     notion_client: NotionClient,
     campos: CamposGitHub | None = None,
     sincronizar_readme: bool = True,
+    contas_sem_readme: Collection[str] = (),
     ignorar_arquivados: bool = False,
     apenas_mudancas: bool = False,
 ) -> ResumoInventario:
@@ -562,6 +599,9 @@ def atualizar_repos(
     o conteúdo mudou (detectado por hash gravado na página, sem reler os blocos).
     Repositórios renomeados são tratados pelo *match* por URL, que não muda quando
     o nome muda.
+
+    As ``contas_sem_readme`` têm só as propriedades sincronizadas. Uma que não esteja
+    em ``contas`` é recusada: um erro de digitação copiaria o README sem aviso.
 
     Quando ``ignorar_arquivados`` é verdadeiro, repositórios arquivados no GitHub
     são pulados — a database fica só com projetos ativos.
@@ -579,6 +619,10 @@ def atualizar_repos(
         raise ValueError("Informe ao menos uma conta do GitHub.")
     if not database_id:
         raise ValueError("database_id é obrigatório.")
+    sem_readme = {extrair_login(conta).casefold() for conta in contas_sem_readme}
+    fora = sem_readme - {_dono_da_entrada(conta).casefold() for conta in contas}
+    if fora:
+        raise ValueError(f"Sem README para conta fora da sincronização: {', '.join(sorted(fora))}.")
 
     campos = campos or CamposGitHub()
     resumo = ResumoInventario()
@@ -593,13 +637,15 @@ def atualizar_repos(
     for repo in _coletar_repos(
         contas, github_client, resumo, ignorar_arquivados=ignorar_arquivados
     ):
+        cliente, copiar_readme = _cliente_e_readme(repo, github_client)
+        dono = repo.nome_completo.split("/")[0].casefold()
         _atualizar_repo(
             repo,
             database_id,
-            github_client=github_client,
+            github_client=cliente,
             notion_client=notion_client,
             campos=campos,
-            sincronizar_readme=sincronizar_readme,
+            sincronizar_readme=sincronizar_readme and copiar_readme and dono not in sem_readme,
             apenas_mudancas=apenas_mudancas,
             resumo=resumo,
         )

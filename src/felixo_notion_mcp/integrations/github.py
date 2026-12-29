@@ -6,6 +6,7 @@ Casos de uso recebem :class:`RepoInfo` e não dependem do JSON cru do GitHub.
 
 from __future__ import annotations
 
+import copy
 import os
 import re
 import time
@@ -44,6 +45,12 @@ def extrair_login(texto: str) -> str:
     if match:
         return match.group(1).strip()
     return bruto.lstrip("@").strip().rstrip("/")
+
+
+def env_token_da_conta(conta: str) -> str:
+    """Variável com o token só daquela conta: ``conta-um`` → ``GITHUB_TOKEN_CONTA_UM``."""
+
+    return f"{GITHUB_TOKEN_ENV}_{extrair_login(conta).upper().replace('-', '_')}"
 
 
 @dataclass(frozen=True)
@@ -192,6 +199,16 @@ class GitHubClient:
             return token.strip() or None
         return os.environ.get(GITHUB_TOKEN_ENV, "").strip() or None
 
+    def da_conta(self, conta: str) -> GitHubClient:
+        """Este cliente com o token só daquela conta, ou ele mesmo quando não há um."""
+
+        token = os.environ.get(env_token_da_conta(conta), "").strip()
+        if not token:
+            return self
+        outro = copy.copy(self)
+        outro._token = token
+        return outro
+
     def _headers(self, *, accept: str | None = None) -> dict[str, str]:
         headers = {
             "Accept": accept or "application/vnd.github+json",
@@ -244,6 +261,9 @@ class GitHubClient:
                     params=params,
                     timeout=self._timeout,
                 )
+            except requests.exceptions.InvalidHeader:
+                # A mensagem do requests traz o cabeçalho inteiro, com o token.
+                raise GitHubConnectionError("Token do GitHub com caractere inválido.") from None
             except requests.RequestException as exc:
                 ultimo_erro = exc
                 if tentativa < self._max_retries:
@@ -397,6 +417,12 @@ class GitHubClient:
         login = resultado.get("login")
         return str(login) if login else None
 
+    def inclui_privados(self, usuario: str) -> bool:
+        """Diz se o token é da própria conta, caso em que a listagem traz os privados."""
+
+        login = self._login_autenticado()
+        return bool(login) and login.casefold() == self._validar_usuario(usuario).casefold()
+
     def listar_repos(self, usuario: str) -> list[RepoInfo]:
         """Lista públicos e, quando permitido, privados do usuário autenticado."""
 
@@ -406,8 +432,7 @@ class GitHubClient:
             params={"sort": "updated", "direction": "desc", "type": "owner"},
         )
 
-        login = self._login_autenticado()
-        if login and login.casefold() == usuario.casefold():
+        if self.inclui_privados(usuario):
             repos.extend(
                 self._get_paginado(
                     "/user/repos",

@@ -166,6 +166,7 @@ def _resumo_inventario_dict(resumo: Any) -> dict[str, Any]:
         "readmes_escritos": resumo.readmes_escritos,
         "readmes_atualizados": resumo.readmes_atualizados,
         "erros": resumo.erros,
+        "avisos": resumo.avisos,
     }
 
 

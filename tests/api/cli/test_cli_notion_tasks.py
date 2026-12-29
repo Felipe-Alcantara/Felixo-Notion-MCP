@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 from unittest import mock
 
+import pytest
+
 from felixo_notion_mcp import Tarefa
 from felixo_notion_mcp.api.cli import notion_tasks as cli
 
@@ -2511,6 +2513,7 @@ class _ResumoFake:
     readmes_escritos = 1
     readmes_atualizados = 1
     erros: list[str] = []
+    avisos: list[str] = ["conta-b: só os repositórios públicos."]
 
 
 def test_atualizar_github_passa_contas_e_database(monkeypatch):
@@ -2550,6 +2553,32 @@ def test_atualizar_github_sem_readme(monkeypatch):
     assert capturado["sincronizar_readme"] is False
     # Sem a flag, arquivados entram normalmente.
     assert capturado["ignorar_arquivados"] is False
+
+
+@pytest.mark.parametrize(
+    ("flags", "sincronizar", "contas"),
+    [
+        ([], True, []),
+        (["--sem-readme"], False, []),
+        (["--sem-readme", ""], False, []),
+        (["--sem-readme", "a,b"], True, ["a", "b"]),
+        (["--sem-readme", "a", "--sem-readme", "b"], True, ["a", "b"]),
+    ],
+)
+def test_atualizar_github_sem_readme_por_conta(monkeypatch, flags, sincronizar, contas):
+    capturado = {}
+    monkeypatch.setattr(
+        cli.svc_inventario,
+        "atualizar_repos",
+        lambda c, d, **k: capturado.update(k) or _ResumoFake(),
+    )
+    monkeypatch.setattr(cli, "GitHubClient", lambda *a, **k: object())
+    codigo, _ = _executar(
+        ["--json", "atualizar-github", "--contas", "a,b", "--database", "db1", *flags]
+    )
+    assert codigo == 0
+    assert capturado["sincronizar_readme"] is sincronizar
+    assert capturado["contas_sem_readme"] == contas
 
 
 def test_atualizar_github_sem_arquivados(monkeypatch):
@@ -2595,6 +2624,7 @@ def test_atualizar_github_humano_resume(monkeypatch):
     codigo, saida = _executar(["atualizar-github", "--contas", "x", "--database", "db1"])
     assert codigo == 0
     assert "Repos: 3" in saida
+    assert "Aviso: conta-b: só os repositórios públicos." in saida
 
 
 # -- exportar-docx ---------------------------------------------------------

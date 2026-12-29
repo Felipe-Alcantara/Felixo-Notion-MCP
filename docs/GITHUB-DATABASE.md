@@ -53,6 +53,9 @@ notion-automacoes tasks atualizar-github
 # Só as propriedades, sem mexer nas subpáginas README (mais rápido)
 notion-automacoes tasks atualizar-github --sem-readme
 
+# O mesmo, mas só para uma das contas
+notion-automacoes tasks atualizar-github --contas conta-um,conta-dois --sem-readme conta-dois
+
 # Manter só os repositórios ativos (ignora os arquivados no GitHub)
 notion-automacoes tasks atualizar-github --sem-arquivados
 
@@ -80,14 +83,34 @@ quer inventariar um projeto pontual de outra pessoa/organização. A sincroniza�
   não cria linha nova).
 - **É resiliente por conta**: se um perfil falhar (não existe, rate limit), os
   outros continuam e o erro entra no resumo.
-- **Inclui privados** do usuário autenticado quando há `GITHUB_TOKEN` cujo login
-  bate com a conta consultada.
+- **Inclui privados** quando o token é da própria conta consultada. Com mais de uma
+  conta, dê um token a cada uma (veja abaixo).
+
+### Privados de mais de uma conta: um token por conta
+
+O `GITHUB_TOKEN` só abre os privados do dono dele. Para as outras contas, defina no
+ambiente ou no `.env` uma variável com o login em maiúsculas e `_` no lugar de `-`:
+
+```env
+# conta-um usa o GITHUB_TOKEN; conta-dois usa o token dela.
+GITHUB_TOKEN=
+GITHUB_TOKEN_CONTA_DOIS=
+```
+
+- O token é uma credencial da pessoa dona da conta: peça a ela um token fine-grained
+  **só de leitura** (metadados e conteúdo). Ele não passa pelo comando nem aparece na saída.
+- Sem token da conta, ou com o token de outra pessoa, entram só os repositórios
+  públicos, e o resumo traz um **aviso** com o nome da variável que falta.
+- **O README de um repositório privado lido com `GITHUB_TOKEN_<LOGIN>` nunca é copiado**,
+  porque viraria uma subpágina visível no workspace. Entram só as propriedades, inclusive
+  a descrição. Para copiá-lo de propósito, rode com o token dessa conta em `GITHUB_TOKEN`.
+- Vale também para a API local, para o MCP e para o menu.
 
 Pelo menu (`python start_app.py`), é a opção **Para IA e integrações → Atualizar inventário
 GitHub**, que usa o `.env` e só pergunta as contas se `GITHUB_CONTAS` não estiver definida.
 
 A saída é um resumo: repositórios encontrados, páginas criadas/atualizadas, READMEs
-escritos/atualizados e erros. Rode com `--json` para consumir o envelope estável.
+escritos/atualizados, erros e avisos. Rode com `--json` para consumir o envelope estável.
 
 ## Rotina de atualização
 
