@@ -47,7 +47,7 @@ ferramentas; o Felixo-AI-Core decide qual agente usa qual ferramenta.
 
 ## Ferramentas expostas
 
-São 30 ferramentas. A tabela traz as 18 de tarefas e conteúdo; as outras 12 estão no fim
+São 31 ferramentas. A tabela traz as 19 de tarefas e conteúdo; as outras 12 estão no fim
 deste documento: [biblioteca](#ferramentas-da-biblioteca-2026-10-20) (7),
 [views e Registro diário](#views-e-registro-diário-2026-10-20) (4) e
 [lote de tarefas](#lote-de-tarefas-2026-10-21) (1).
@@ -63,8 +63,9 @@ deste documento: [biblioteca](#ferramentas-da-biblioteca-2026-10-20) (7),
 | `notion.read_page_content` | read | não | Lê o conteúdo (corpo) de uma página como Markdown; se o ID for um database, avisa e já traz as linhas. O que o texto tem de `*`, `_`, `~` e `\` e a releitura tomaria por marcador sai com barra (`a\*b e c\*d`), para ler e regravar devolver o mesmo texto |
 | `notion.list_database_rows` | read | não | Lista as linhas de um database (resolve *data sources* do modelo novo do Notion) |
 | `notion.clone_database` | write | sim | Clona um database com todas as propriedades, sem vínculo com a origem (auto-relações apontam pro clone, externas são preservadas; copia linhas opcionalmente, com as ligações entre elas). Se falhar no meio, o clone incompleto vai para a lixeira |
-| `notion.append_content` | write | sim | Anexa conteúdo (Markdown) ao final de uma página; o recuo do Markdown é conteúdo e chega intacto (uma lista recuada por igual não vira lista aninhada); a barra escapa pontuação, como no CommonMark (`\*` é um asterisco no texto, não um marcador) |
-| `notion.edit_block` | write | sim | Substitui o texto de um bloco existente. Lê o bloco antes: texto sem prefixo mantém o tipo, `5. `, `- ` e `> ` de outro tipo são o começo do texto (`5. Desligar` num título grava o título `5. Desligar`), num bloco de código o texto inteiro é o código (com o recuo inicial) e a edição que perderia menção, equação, sublinhado ou cor é recusada |
+| `notion.append_content` | write | sim | Anexa conteúdo (Markdown) ao final de uma página; o recuo do Markdown é conteúdo e chega intacto (uma lista recuada por igual não vira lista aninhada); a barra escapa pontuação, como no CommonMark (`\*` é um asterisco no texto, não um marcador). Devolve `id`, `blocos_anexados` (a contagem, um número) e `blocos_criados` (`id` e `tipo` de cada bloco de topo) |
+| `notion.edit_block` | write | sim | Substitui o texto de um bloco existente. Lê o bloco antes: texto sem prefixo mantém o tipo, `5. `, `- ` e `> ` de outro tipo são o começo do texto (`5. Desligar` num título grava o título `5. Desligar`), num bloco de código o texto inteiro é o código (com o recuo inicial) e a edição que perderia menção, equação, sublinhado ou cor é recusada (para ela, `notion.replace_text`) |
+| `notion.replace_text` | write | sim | Troca um trecho do texto de um bloco (`antigo` por `novo`) sem mexer no resto: menção, equação, link, cor e sublinhado ficam como estavam. O trecho é texto puro e precisa caber numa formatação só; se aparecer mais de uma vez, é recusado sem `todas`. Devolve `id`, `editado`, `ocorrencias` e `markdown` (o bloco como ficou) |
 | `notion.delete_block` | **delete** | **sim** | Apaga (arquiva) um bloco — **destrutivo** |
 | `notion.update_github_inventory` | write | sim | Sincroniza o inventário de repositórios do GitHub (o `atualizar-github` da CLI; veja [GITHUB-DATABASE.md](GITHUB-DATABASE.md)) |
 | `notion.create_database` | write | sim | Cria um database numa página, com schema tipado |
@@ -74,7 +75,7 @@ deste documento: [biblioteca](#ferramentas-da-biblioteca-2026-10-20) (7),
 | `notion.move_database` | write | sim | Move um database inteiro para outra página |
 
 As ferramentas de tarefas/projetos cobrem as **propriedades**; as de conteúdo
-(`search`, `read_page_content`, `append_content`, `edit_block`, `delete_block`)
+(`search`, `read_page_content`, `append_content`, `edit_block`, `replace_text`, `delete_block`)
 dão acesso ao **corpo** das páginas — qualquer página visível à integração, não
 só os databases configurados. Assim a IA pesquisa, lê notas, escreve e edita
 conteúdo, e — com confirmação — apaga blocos.
@@ -88,12 +89,12 @@ sanitizados.
 
 ### Anotações MCP
 
-As ferramentas declaram anotações MCP. Nas 18 da tabela:
+As ferramentas declaram anotações MCP. Nas 19 da tabela:
 
 - **read** (`notion.list_tasks`, `notion.search`, `notion.read_page_content`,
   `notion.list_database_rows`): `readOnlyHint=True`, `destructiveHint=False`,
   `openWorldHint=True`
-- **create** (`notion.create_task`, `notion.append_content`, `notion.clone_database`,
+- **create** (`notion.create_task`, `notion.append_content`, `notion.replace_text`, `notion.clone_database`,
   `notion.create_database`, `notion.import_spreadsheet`, `notion.upload_file`):
   `readOnlyHint=False`, `destructiveHint=False`, `idempotentHint=False`,
   `openWorldHint=True`
@@ -330,11 +331,11 @@ ao `initialize` em `http://127.0.0.1:8000/mcp`.
 
 ## Ferramentas da biblioteca (2026-10-20)
 
-Além das 18 ferramentas de tarefas e conteúdo, o servidor expõe a biblioteca como cascas
+Além das 19 ferramentas de tarefas e conteúdo, o servidor expõe a biblioteca como cascas
 finas sobre os mesmos serviços da CLI: `notion.set_page_appearance` (ícone e capa; imagem
 local acima do limite sobe comprimida), `notion.discover_articles`, `notion.extract_article`
 (o campo `markdown` traz só o miolo, pronto para a `notion.article_to_pdf`),
-`notion.translate_markdown` (OpenRouter, código intacto), `notion.article_to_pdf`,
+`notion.translate_markdown` (OpenRouter, código e recuo inicial intactos), `notion.article_to_pdf`,
 `notion.generate_cover` e `notion.import_articles` (rascunhos para um database, sem duplicar;
 `dry_run` por padrão). Geração de PDF, capas e redução de imagens pedem o extra
 `[biblioteca]` (markdown, pyyaml, pillow) e, no caso do PDF, Edge ou Chrome instalado.
