@@ -28,7 +28,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Collection
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -708,6 +708,10 @@ def _atualizar_repo(
             hash_novo = _hash_readme(readme)
         except Exception as exc:  # noqa: BLE001 — README é best-effort
             resumo.erros.append(f"readme {repo.nome_completo}: {exc}")
+            # Falha de leitura não é "sem README": a cópia do Notion e o hash ficam como estão,
+            # e a data também, para o ``apenas_mudancas`` tentar de novo na próxima vez.
+            sincronizar_readme = False
+            repo = replace(repo, atualizado_em=None)
 
     try:
         readme_hash = hash_novo if sincronizar_readme else None
