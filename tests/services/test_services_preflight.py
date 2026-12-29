@@ -215,3 +215,39 @@ def test_tarefa_pessoal_continua_permitida_em_strict():
     assert resultado.projeto is None
     assert resultado.motivo and "exceção pessoal" in resultado.motivo
     assert cliente.consultas == []
+
+
+def test_editar_desliga_tambem_os_projetos_alem_da_25a_ligacao():
+    url = "https://github.com/felipe/repo"
+    ligados = [f"antigo-{i:02d}" for i in range(30)]
+
+    class ClienteComProjetosDemais(ClienteFalso):
+        def obter_pagina(self, page_id: str) -> dict:
+            return {
+                "id": page_id,
+                "parent": {"type": "database_id", "database_id": DATABASE_TAREFAS},
+                "properties": {
+                    "Tarefa": {
+                        "type": "title",
+                        "title": [{"plain_text": "repo/Tasks — investigar"}],
+                    },
+                    "URL de referência": {"type": "url", "url": url},
+                    "Projeto": {
+                        "id": "%3APr",
+                        "type": "relation",
+                        "relation": [{"id": i} for i in ligados[:25]],
+                        "has_more": True,
+                    },
+                },
+            }
+
+        def ler_itens_de_propriedade(self, page_id: str, property_id: str) -> list[dict]:
+            assert property_id == "%3APr"
+            return [{"type": "relation", "relation": {"id": i}} for i in ligados]
+
+    cliente = ClienteComProjetosDemais([_pagina_projeto("projeto-1", url, "felipe/repo")])
+
+    resultado = svc.preflight_editar("tarefa", {"Projeto": url}, {}, cliente=cliente)
+
+    assert resultado.projeto is not None and resultado.projeto.id == "projeto-1"
+    assert resultado.remover_relacoes == ligados

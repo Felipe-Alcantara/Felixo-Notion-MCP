@@ -16,7 +16,7 @@ from typing import Any
 
 from felixo_notion_mcp.domain import properties as p
 from felixo_notion_mcp.domain.schema import descrever_database
-from felixo_notion_mcp.integrations.notion_client import NotionClient
+from felixo_notion_mcp.integrations.notion_client import NotionClient, completar_relacoes
 
 
 @dataclass
@@ -199,7 +199,7 @@ class TaskList:
             buscar_todos=buscar_todos,
             filtro=_combinar_filtros(filtros),
         )
-        tarefas = [tarefa_de_pagina(pg, self._campos) for pg in paginas]
+        tarefas = [self._tarefa(pg, self._campos) for pg in paginas]
         self._enriquecer_areas(tarefas)
         return tarefas
 
@@ -303,7 +303,7 @@ class TaskList:
             duracao=self._campos.duracao,
             areas=self._campos.areas,
         )
-        tarefa = tarefa_de_pagina(pagina, campos_reais)
+        tarefa = self._tarefa(pagina, campos_reais)
         self._enriquecer_areas([tarefa])
         return tarefa
 
@@ -353,7 +353,7 @@ class TaskList:
             raise ValueError("Ao menos um campo deve ser informado para editar.")
 
         pagina = self._client.atualizar_pagina(task_id, propriedades)
-        tarefa = tarefa_de_pagina(pagina, self._campos)
+        tarefa = self._tarefa(pagina, self._campos)
         self._enriquecer_areas([tarefa])
         return tarefa
 
@@ -371,6 +371,13 @@ class TaskList:
         return self.atualizar_status(task_id, status_concluido)
 
     # -- Internos --------------------------------------------------------------
+
+    def _tarefa(self, pagina: dict[str, Any], campos: CamposTarefa) -> Tarefa:
+        """Normaliza a página com as áreas inteiras: o front regrava a lista que recebe."""
+
+        return tarefa_de_pagina(
+            completar_relacoes(self._client, pagina, {campos.areas}), campos
+        )
 
     def _enriquecer_areas(self, tarefas: list[Tarefa]) -> None:
         """Preenche ``areas_nomes`` das tarefas usando o cache de áreas.

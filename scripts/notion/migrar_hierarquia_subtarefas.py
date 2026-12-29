@@ -212,14 +212,6 @@ def preparar_schema(cli: Any, *, simular: bool) -> list[str]:
     return acoes
 
 
-def _ids_completos(cli: Any, page_id: str, property_id: str) -> list[str]:
-    return [
-        str(item["relation"]["id"])
-        for item in cli.ler_itens_de_propriedade(page_id, property_id)
-        if isinstance(item, dict) and isinstance(item.get("relation"), dict)
-    ]
-
-
 def ler_linhas(
     cli: Any, colunas: tuple[str, ...]
 ) -> tuple[dict[str, dict[str, list[str]]], dict[str, str]]:
@@ -228,7 +220,6 @@ def ler_linhas(
     from felixo_notion_mcp.core.utils import chave_de_id
     from felixo_notion_mcp.services import conteudo
 
-    ids_das_colunas = {nome: info.get("id") for nome, info in _fonte(cli)["properties"].items()}
     linhas: dict[str, dict[str, list[str]]] = {}
     titulos: dict[str, str] = {}
     for linha in conteudo.listar_linhas(DATABASE_ID, propriedades=True, cliente=cli):
@@ -236,10 +227,7 @@ def ler_linhas(
         titulos[pid] = str(linha.get("titulo") or "(sem título)")
         valores: dict[str, list[str]] = {}
         for coluna in colunas:
-            lista = linha["propriedades"].get(coluna) or []
-            if len(lista) >= 25:  # o GET/query corta em 25: lê a propriedade inteira
-                lista = _ids_completos(cli, linha["id"], ids_das_colunas[coluna])
-            valores[coluna] = [chave_de_id(v) for v in lista]
+            valores[coluna] = [chave_de_id(v) for v in linha["propriedades"].get(coluna) or []]
         linhas[pid] = valores
     return linhas, titulos
 

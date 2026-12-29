@@ -169,7 +169,8 @@ def _valor_texto(prop: dict[str, Any] | None) -> str:
         return ", ".join(p.get("name", "") for p in (valor or []))
     if tipo == "relation":
         n = len(valor or [])
-        return f"{n} vínculo(s)" if n else ""
+        # A consulta corta em 25: aqui basta avisar, sem uma leitura a mais por linha.
+        return f"{n}{'+' if prop.get('has_more') else ''} vínculo(s)" if n else ""
     if tipo in {"url", "email", "phone_number"}:
         return valor or ""
     if tipo == "files":

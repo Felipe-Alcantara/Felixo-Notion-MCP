@@ -30,10 +30,8 @@ from felixo_notion_mcp import NotionClient
 from felixo_notion_mcp.core.constants import MAX_ITENS_ARRAY
 from felixo_notion_mcp.core.exceptions import ClonagemIncompletaError, NotionSyncError
 from felixo_notion_mcp.core.utils import chave_de_id
-from felixo_notion_mcp.services.relacoes import (
-    RelacaoGrandeDemaisError,
-    ids_da_relacao_completa,
-)
+from felixo_notion_mcp.integrations.notion_client import completar_relacoes
+from felixo_notion_mcp.services.relacoes import RelacaoGrandeDemaisError
 
 # Tipos de propriedade gerados pelo Notion: existem no schema mas não aceitam
 # valor na criação/cópia de uma linha.
@@ -370,16 +368,14 @@ def _ler_linhas(
 
     linhas: list[_Linha] = []
     for linha in cli.consultar_data_source(fonte_origem_id, buscar_todos=True):
+        if relacoes != "texto":
+            linha = completar_relacoes(cli, linha)
         propriedades: dict[str, dict[str, object]] = {}
         ligacoes: dict[str, list[str]] = {}
         for nome, prop in linha.get("properties", {}).items():
             if prop.get("type") == "relation":
                 if relacoes == "texto":
                     continue
-                if prop.get("has_more"):
-                    # A consulta corta a relação em 25 referências: a cópia levaria só elas.
-                    ids = ids_da_relacao_completa(cli, linha["id"], str(prop.get("id", "")))
-                    prop = {**prop, "relation": [{"id": i} for i in ids]}
                 if nome in auto_relacoes:
                     if prop.get("relation"):
                         ligacoes[nome] = [r["id"] for r in prop["relation"]]

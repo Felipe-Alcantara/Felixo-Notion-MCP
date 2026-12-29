@@ -2499,3 +2499,29 @@ clone, e a API os descartava em silêncio: `A` ligada a `B` virava `A -> []` (me
 (descarte silencioso, espelho com nome genérico). (b) Interromper com Ctrl+C, ou perder a resposta da própria criação do
 database, ainda deixa o que já foi criado. (c) Ligação para página que não foi copiada, como uma linha na lixeira, fica
 de fora. (d) Uma coluna dupla com outro database continua virando simples no clone, para não criar coluna no outro.
+
+## [2026-12-28] As leituras mostram a relação inteira, e não só 25 ligações (fecha a limitação (a) de 2026-10-26)
+
+**Contexto.** A API corta cada relação em 25 referências e avisa por `has_more`. `relacionar` e `clonar-database` já liam o
+resto; `conteudo` e `linhas --completo` mostravam só as 25, sem avisar. A revisão dos outros leitores achou o mesmo corte
+em mais quatro lugares:
+
+- `TaskList` (áreas): o formulário do front carrega a lista e a regrava ao salvar, o que apagaria as áreas além da 25ª.
+- `importar-tarefas --conferir`: acusava como ausente uma ligação que existe depois da 25ª.
+- `mover-pagina`: a previsão das ligações perdidas, único registro delas depois do movimento, vinha cortada.
+- Preflight de `editar-linha`: um projeto errado além da 25ª ligação não era desligado.
+
+**Decisão.** Um ponto só, `completar_relacoes(cliente, pagina, colunas)`, ao lado do `NotionClient`, usado por todos eles e
+também por `relacionar` e pela clonagem, no lugar de `ids_da_relacao_completa`. Descartado completar dentro de
+`obter_pagina` e das consultas: quem só quer o título pagaria a leitura.
+
+- **Custo:** só a coluna que vem com `has_more` gera requisição, uma a cada 100 ligações. Quem usa uma coluna só completa
+  só ela. `linhas` sem `--completo` não gasta nada.
+- Se a leitura do resto falha, o comando falha. Antes, `conteudo` engoliria o erro e devolveria a página sem propriedades.
+- A tela de exploração do front só conta as ligações: mostra `25+ vínculo(s)`, sem leitura extra.
+- `migrar_hierarquia_subtarefas.py` perdeu o contorno próprio, que leria a mesma relação duas vezes.
+
+**Limitações.** (a) O inventário do workspace continua com 25 ligações por coluna, de propósito e escrito na documentação do
+campo: ele é uma busca só, e completar custaria uma leitura por relação longa do workspace. (b) Os testes usam um Notion
+falso com o corte medido em 26/10; nada foi lido nem gravado no Notion real desta vez. (c) `people` e `rollup` também são
+paginados pela API e seguem sem exame.

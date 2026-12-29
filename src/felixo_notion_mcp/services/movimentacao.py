@@ -29,7 +29,7 @@ from typing import Any, Literal
 from felixo_notion_mcp import NotionClient
 from felixo_notion_mcp.core.exceptions import NotionSyncError
 from felixo_notion_mcp.domain.readers import ler_propriedade
-from felixo_notion_mcp.integrations.notion_client import TIPOS_PAI_DE_MOVIMENTO
+from felixo_notion_mcp.integrations.notion_client import TIPOS_PAI_DE_MOVIMENTO, completar_relacoes
 
 #: Tipos calculados pelo Notion: no destino passam a valer as regras de lá.
 TIPOS_CALCULADOS = frozenset(
@@ -279,8 +279,8 @@ def prever_movimento(
 ) -> PrevisaoMovimento:
     """Lê a página e o destino e prevê o que o movimento faz com as colunas.
 
-    Só lê (1 GET da página, e para destino database 1–2 GETs do schema). Não
-    escreve nada.
+    Só lê (1 GET da página, 1 a mais por relação com mais de 25 ligações, e para
+    destino database 1–2 GETs do schema). Não escreve nada.
 
     Args:
         page_id: Página a mover.
@@ -304,7 +304,8 @@ def prever_movimento(
         raise ValueError(f"tipo_pai desconhecido: {tipo_pai!r}.")
 
     cli = cliente or _cliente_padrao()
-    pagina = cli.obter_pagina(page_id)
+    # A previsão é o único registro das ligações que o movimento descarta.
+    pagina = completar_relacoes(cli, cli.obter_pagina(page_id))
     propriedades = pagina.get("properties") if isinstance(pagina.get("properties"), dict) else {}
 
     fonte_id: str | None = None
