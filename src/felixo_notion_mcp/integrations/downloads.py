@@ -43,12 +43,16 @@ def baixar(
     pasta: Path,
     *,
     nome: str | None = None,
+    usar_cache: bool = True,
     limite_bytes: int | None = None,
     tentativas: int = 3,
     timeout: float = 60,
     sessao: requests.Session | None = None,
 ) -> Baixado:
     """Baixa ``url`` para ``pasta`` (ou reaproveita a cópia que já está lá).
+
+    Com um ``nome`` que não depende da URL, passe ``usar_cache=False``: a cópia de outra URL seria
+    reaproveitada. A antiga só é trocada depois que a nova chega inteira.
 
     Raises:
         DownloadErro: falha de rede/HTTP depois das tentativas, ou arquivo maior que
@@ -58,7 +62,7 @@ def baixar(
     pasta = Path(pasta)
     pasta.mkdir(parents=True, exist_ok=True)
     destino = pasta / (nome or nome_no_cache(url))
-    if destino.is_file() and destino.stat().st_size > 0:
+    if usar_cache and destino.is_file() and destino.stat().st_size > 0:
         return Baixado(url, destino, destino.stat().st_size, "", True)
 
     cliente = sessao or requests
