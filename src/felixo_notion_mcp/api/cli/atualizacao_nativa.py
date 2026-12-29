@@ -18,6 +18,7 @@ um binário nativo.
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 import os
@@ -29,6 +30,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -414,7 +416,11 @@ def trocar_arquivo(
     *,
     backup: Path | str | None = None,
 ) -> Path:
-    """Troca atomicamente o executável e restaura o anterior se algo falhar."""
+    """Troca atomicamente o executável e restaura o anterior se algo falhar.
+
+    O Windows não deixa sobrescrever nem apagar um ``.previous`` que ainda roda, mas deixa
+    renomeá-lo: ele sai do caminho antes da troca e é apagado aqui ou, em uso, na próxima.
+    """
 
     atual = Path(executavel)
     novo = Path(temporario)
@@ -422,6 +428,7 @@ def trocar_arquivo(
     if not novo.is_file():
         raise AtualizacaoNativaError(f"Binário temporário não encontrado: {novo}.")
 
+    reserva = anterior.with_name(f"{anterior.name}.em-uso-{time.time_ns()}")
     modo: int | None = None
     if atual.exists():
         modo = stat.S_IMODE(atual.stat().st_mode)
@@ -429,17 +436,23 @@ def trocar_arquivo(
         if modo is not None:
             os.chmod(novo, modo)
         if atual.exists():
+            if anterior.exists():
+                _renomear(anterior, reserva)
             _renomear(atual, anterior)
         _renomear(novo, atual)
     except OSError as exc:
-        if anterior.exists() and not atual.exists():
-            try:
+        with suppress(OSError):
+            if anterior.exists() and not atual.exists():
                 _renomear(anterior, atual)
-            except OSError:
-                pass
-        raise AtualizacaoNativaError(
-            f"Não foi possível trocar o executável {atual}: {exc}."
-        ) from exc
+            if reserva.exists():
+                _renomear(reserva, anterior)
+        mensagem = f"Não foi possível trocar o executável {atual}: {exc}."
+        if anterior.exists() and not atual.exists():
+            mensagem += f" O programa anterior está em {anterior}: renomeie-o para {atual.name}."
+        raise AtualizacaoNativaError(mensagem) from exc
+    for sobra in anterior.parent.glob(f"{glob.escape(anterior.name)}.em-uso-*"):
+        with suppress(OSError):
+            sobra.unlink()
     return anterior
 
 
@@ -556,8 +569,14 @@ def executar_troca_agendada(
     else:
         originais = list(argumentos[separador + 1 :])
 
-    waiter(pid)
-    trocar_arquivo(executavel, temporario, backup=anterior)
+    try:
+        waiter(pid)
+        trocar_arquivo(executavel, temporario, backup=anterior)
+    except Exception:
+        # Cada tentativa baixa outro binário (~50 MB): o desta não serve mais.
+        with suppress(OSError):
+            temporario.unlink()
+        raise
     if originais:
         try:
             runner(
@@ -743,13 +762,20 @@ def caminho_cache() -> Path:
     return Path.home() / ".cache" / "notion-automacoes" / ARQUIVO_CACHE
 
 
+def _ler_cache(caminho: Path) -> dict[str, Any]:
+    """Conteúdo do cache, ou vazio se o arquivo falta ou não é o esperado."""
+
+    try:
+        dados = json.loads(caminho.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return dados if isinstance(dados, dict) else {}
+
+
 def _status_do_cache(caminho: Path) -> str | None:
     """Resultado gravado no cache, ou ``None`` se o arquivo falta ou não é o esperado."""
 
-    try:
-        status = json.loads(caminho.read_text(encoding="utf-8")).get("status")
-    except (OSError, ValueError, AttributeError):
-        return None
+    status = _ler_cache(caminho).get("status")
     return status if isinstance(status, str) else None
 
 
@@ -784,17 +810,32 @@ def _cache_fresco(caminho: Path, agora: float | None = None) -> bool:
     return -TOLERANCIA_RELOGIO_CACHE <= idade < prazo_do_cache(_status_do_cache(caminho))
 
 
-def _gravar_cache(caminho: Path, status: str) -> None:
+def _gravar_cache(caminho: Path, status: str, **detalhes: str) -> None:
     try:
         caminho.parent.mkdir(parents=True, exist_ok=True)
         caminho.write_text(
-            json.dumps({"verificado_em": time.time(), "status": status}),
+            json.dumps({"verificado_em": time.time(), "status": status, **detalhes}),
             encoding="utf-8",
         )
     except OSError:
         # O cache é apenas uma otimização; disco somente leitura não bloqueia
         # a execução da CLI nem transforma atualização opcional em erro.
         pass
+
+
+def registrar_falha_da_troca(versao: str, motivo: str) -> None:
+    """Guarda a falha do helper do Windows, que roda sem console, para o próximo comando avisar."""
+
+    _gravar_cache(caminho_cache(), "troca_falhou", versao=versao, motivo=motivo)
+
+
+def falha_da_troca(versao: str) -> str | None:
+    """Motivo da última troca que falhou, enquanto ``versao`` ainda for a que ficou instalada."""
+
+    dados = _ler_cache(caminho_cache())
+    if dados.get("status") == "troca_falhou" and dados.get("versao") == versao:
+        return str(dados.get("motivo"))
+    return None
 
 
 def atualizar_automaticamente(

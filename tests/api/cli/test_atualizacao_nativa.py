@@ -264,6 +264,113 @@ def test_permissao_negada_de_verdade_nao_e_repetida(tmp_path, monkeypatch):
     assert len(tentativas) == 1
 
 
+@pytest.fixture
+def instalacao(tmp_path):
+    """Executável, download e um ``.previous`` de uma atualização anterior."""
+
+    executavel = tmp_path / "notion-automacoes.exe"
+    novo = tmp_path / "download.exe"
+    executavel.write_bytes(b"antigo")
+    novo.write_bytes(b"novo")
+    updater.caminho_backup(executavel).write_bytes(b"mais antigo")
+    return executavel, novo
+
+
+def test_troca_com_o_previous_em_uso_e_aplicada(instalacao, monkeypatch):
+    """O Windows deixa renomear um executável que roda, mas não sobrescrevê-lo nem apagá-lo."""
+
+    executavel, novo = instalacao
+    backup = updater.caminho_backup(executavel)
+    substituir, apagar = os.replace, Path.unlink
+
+    def em_uso(caminho):
+        return Path(caminho).exists() and Path(caminho).read_bytes() == b"mais antigo"
+
+    def replace_do_windows(origem, destino):
+        if em_uso(destino):
+            raise _acesso_negado(5)
+        return substituir(origem, destino)
+
+    def unlink_do_windows(caminho, missing_ok=False):
+        if em_uso(caminho):
+            raise _acesso_negado(5)
+        return apagar(caminho, missing_ok=missing_ok)
+
+    monkeypatch.setattr(updater, "TEMPO_REPETICAO_TROCA", 0.0)
+    with monkeypatch.context() as windows:
+        windows.setattr(updater.os, "replace", replace_do_windows)
+        windows.setattr(Path, "unlink", unlink_do_windows)
+        updater.trocar_arquivo(executavel, novo)
+
+    assert executavel.read_bytes() == b"novo"
+    assert backup.read_bytes() == b"antigo"
+    (reserva,) = executavel.parent.glob("*.em-uso-*")
+    assert reserva.read_bytes() == b"mais antigo"
+
+    # Na troca seguinte o processo já saiu: a sobra é apagada.
+    novo.write_bytes(b"mais novo")
+    updater.trocar_arquivo(executavel, novo)
+
+    assert backup.read_bytes() == b"novo"
+    assert sorted(executavel.parent.iterdir()) == [executavel, backup]
+
+
+def test_troca_que_falha_no_meio_devolve_o_executavel_e_o_previous(instalacao, monkeypatch):
+    executavel, novo = instalacao
+    substituir = os.replace
+
+    def replace_sem_o_novo(origem, destino):
+        if Path(origem) == novo:
+            raise _acesso_negado(None)
+        return substituir(origem, destino)
+
+    monkeypatch.setattr(updater.os, "replace", replace_sem_o_novo)
+
+    with pytest.raises(updater.AtualizacaoNativaError):
+        updater.trocar_arquivo(executavel, novo)
+
+    assert executavel.read_bytes() == b"antigo"
+    assert updater.caminho_backup(executavel).read_bytes() == b"mais antigo"
+    assert not list(executavel.parent.glob("*.em-uso-*"))
+
+
+def test_troca_que_nao_consegue_restaurar_diz_onde_esta_o_programa(instalacao, monkeypatch):
+    executavel, novo = instalacao
+    backup = updater.caminho_backup(executavel)
+    substituir = os.replace
+
+    def replace_sem_volta(origem, destino):
+        if Path(destino) == executavel:
+            raise _acesso_negado(None)
+        return substituir(origem, destino)
+
+    monkeypatch.setattr(updater.os, "replace", replace_sem_volta)
+
+    with pytest.raises(updater.AtualizacaoNativaError) as erro:
+        updater.trocar_arquivo(executavel, novo)
+
+    assert f"está em {backup}" in str(erro.value)
+    assert backup.read_bytes() == b"antigo"
+
+
+def test_troca_agendada_que_falha_apaga_o_download(instalacao):
+    """Sem isto, cada nova tentativa deixaria mais um binário inteiro ao lado do executável."""
+
+    executavel, novo = instalacao
+
+    def pai_que_nao_sai(pid):
+        raise updater.AtualizacaoNativaError(f"O processo {pid} não liberou o executável.")
+
+    with pytest.raises(updater.AtualizacaoNativaError, match="não liberou"):
+        updater.executar_troca_agendada(
+            ["123", str(novo), str(updater.caminho_backup(executavel)), str(executavel)],
+            waiter=pai_que_nao_sai,
+        )
+
+    assert not novo.exists()
+    assert executavel.read_bytes() == b"antigo"
+
+
 def test_agendamento_windows_nao_tenta_substituir_processo_em_uso(tmp_path):
     executavel = tmp_path / "notion-automacoes.exe"
     temporario = tmp_path / "download.exe"

@@ -11,7 +11,7 @@ perfis e cache isolados e o ``PATH`` do binário sem Python:
 4. confere a troca, o backup ``.previous`` e o executável novo;
 5. rollback manual (``.previous``) e rollback pela Release anterior;
 6. o mesmo ciclo com outro processo do binário vivo (o caminho "arquivo em uso"), mais uma
-   segunda atualização com o ``.previous`` ainda em uso, registrada como observação.
+   segunda atualização com o ``.previous`` ainda em uso.
 
 Só lê as Releases: não publica nada e não usa credencial. A saída é um relatório em
 Markdown; o código de saída é 1 se algo obrigatório falhar.
@@ -21,8 +21,9 @@ Markdown; o código de saída é 1 se algo obrigatório falhar.
         --de-binario dist/native/notion-automacoes-linux-x64 --de-versao v0.4.9
 
 Com ``--de-binario`` (um build deste checkout) o comando que dispara o auto-update **tem**
-de concluir; com as Releases publicadas, que ainda não trazem a correção do relançamento,
-essa falha é registrada como observação e não reprova o relatório.
+de concluir, uma troca que falha **tem** de ser avisada no comando seguinte e a segunda
+atualização **tem** de ser aplicada. As Releases publicadas ainda não trazem essas correções:
+nelas o aviso não é testado e as outras duas falhas não reprovam o relatório.
 """
 
 from __future__ import annotations
@@ -471,15 +472,39 @@ def rollback_pela_release(
         rel.conferir(f"Rollback pela Release {origem.tag}", False, str(exc))
 
 
-def observar_segunda_atualizacao(
-    rel: Relatorio, executavel: Path, casa: Path, origem: Origem, destino_sha: str
+def conferir_falha_avisada(
+    rel: Relatorio, executavel: Path, origem: Origem, ambiente: Mapping[str, str]
+) -> None:
+    """Uma troca sem o arquivo a instalar falha; o comando seguinte tem de dizer isso."""
+
+    encerrado = subprocess.Popen(
+        [str(executavel), "--version"], env=dict(ambiente), stdout=subprocess.DEVNULL
+    )
+    encerrado.wait(timeout=300)
+    argumentos = argumentos_do_processo_ativo(executavel, encerrado.pid)[1:]
+    helper = executar(executavel, *argumentos, ambiente=ambiente)
+    seguinte = executar(executavel, "auth", "listar", ambiente=ambiente)
+    rel.conferir(
+        "Uma troca que falha sai com código 2, preserva o executável e é avisada no comando "
+        "seguinte",
+        helper.codigo == 2
+        and sha_ou_none(executavel) == origem.sha
+        and "Binário temporário não encontrado" in seguinte.erro,
+        f"código {helper.codigo}; {seguinte.resumo}",
+    )
+
+
+def conferir_segunda_atualizacao(
+    rel: Relatorio, executavel: Path, casa: Path, origem: Origem, destino_sha: str,
+    ativo: subprocess.Popen[bytes], *, exigir: bool,
 ) -> None:
     """Atualiza de novo com o ``.previous`` ainda em uso pelo processo vivo.
 
-    No Windows um arquivo em uso não pode ser sobrescrito. O que importa é o executável
-    continuar íntegro (a versão anterior ou a nova, nunca ausente ou corrompido).
+    No Windows um arquivo em uso não pode ser sobrescrito. Aplicada ou não, a troca tem de
+    deixar o executável íntegro (a versão anterior ou a nova, nunca ausente ou corrompido).
     """
 
+    em_uso = "em uso" if ativo.poll() is None else "já liberado (este ciclo não prova nada)"
     disparo, _ = disparar_auto_update(executavel, casa, destino_sha)
     esperar(lambda: troca_feita(executavel, destino_sha), TEMPO_HELPER_WINDOWS if WINDOWS else 5.0)
     atual = sha_ou_none(executavel)
@@ -487,10 +512,9 @@ def observar_segunda_atualizacao(
         "Segunda atualização com o `.previous` em uso deixa o executável íntegro",
         atual in {origem.sha, destino_sha}, f"{(atual or 'ausente')[:12]}…",
     )
-    resultado = "atualizou" if atual == destino_sha else "não atualizou (anterior preservado)"
-    rel.observar(
-        "Segunda atualização com o `.previous` em uso",
-        f"{resultado}; o comando saiu com código {disparo.codigo}",
+    rel.conferir(
+        "Segunda atualização com o `.previous` em uso é aplicada", atual == destino_sha,
+        f"`.previous` {em_uso}; o comando saiu com código {disparo.codigo}", obrigatorio=exigir,
     )
 
 
@@ -525,6 +549,8 @@ def ciclo(
                 and sha_ou_none(executavel) == origem.sha,
                 f"status {plano.get('status')!r} {consulta.resumo if not plano else ''}".strip(),
             )
+            if exigir_relancamento and not com_processo_ativo:
+                conferir_falha_avisada(rel, executavel, origem, quieto)
             if com_processo_ativo:
                 ativo = iniciar_processo_ativo(executavel, quieto)
                 time.sleep(TEMPO_PROCESSO_ATIVO)
@@ -552,7 +578,9 @@ def ciclo(
             rollback_pelo_previous(rel, executavel, origem, quieto)
             rollback_pela_release(rel, executavel, origem, alvo, base, quieto)
             if ativo is not None:
-                observar_segunda_atualizacao(rel, executavel, casa, origem, destino_sha)
+                conferir_segunda_atualizacao(
+                    rel, executavel, casa, origem, destino_sha, ativo, exigir=exigir_relancamento
+                )
         finally:
             encerrar_processo_ativo(ativo)
 
