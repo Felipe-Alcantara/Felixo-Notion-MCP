@@ -82,6 +82,13 @@ def _sem_rede(monkeypatch):
     )
 
 
+@pytest.fixture(autouse=True)
+def _relogio_dos_limites_parado(monkeypatch):
+    """A janela é o minuto cheio: um teste que passasse por uma virada veria o limite zerar."""
+
+    monkeypatch.setattr("felixo_notion_mcp.api.hospedado.limites.monotonic", lambda: 1000.0)
+
+
 @pytest.fixture
 def config():
     return settings.HOSPEDADO

@@ -120,7 +120,7 @@ def test_ipv6_conta_pela_rede_da_pessoa():
 
 def test_ritmo_esquece_a_janela_velha(monkeypatch):
     agora = [0.0]
-    monkeypatch.setattr(limites.time, "monotonic", lambda: agora[0])
+    monkeypatch.setattr(limites, "monotonic", lambda: agora[0])
     ritmo = limites.Ritmo(1)
 
     assert ritmo.permite("a") and not ritmo.permite("a") and ritmo.permite("b")

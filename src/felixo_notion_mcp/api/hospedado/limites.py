@@ -6,10 +6,10 @@ sua, e o contador precisa ir para um lugar comum (Redis ou Postgres).
 
 from __future__ import annotations
 
-import time
 from collections import Counter
 from collections.abc import Hashable, Iterator
 from contextlib import contextmanager
+from time import monotonic
 
 
 class Ritmo:
@@ -24,7 +24,7 @@ class Ritmo:
     def permite(self, chave: Hashable, peso: int = 1) -> bool:
         """Conta o uso e diz se ainda cabe. ``peso`` é quantos usos este vale."""
 
-        janela = int(time.monotonic() // self.janela_s)
+        janela = int(monotonic() // self.janela_s)
         if janela != self._janela:
             # Janela nova, tabela nova: a memória não cresce com o número de chaves já vistas.
             self._janela = janela
