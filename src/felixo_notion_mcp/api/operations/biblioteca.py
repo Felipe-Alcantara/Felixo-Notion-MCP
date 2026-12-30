@@ -9,10 +9,18 @@ from felixo_notion_mcp.api.operations.entrada import (
     texto_obrigatorio,
     texto_opcional,
 )
-from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
+from felixo_notion_mcp.api.operations.registro import (
+    Contexto,
+    Disponibilidade,
+    Efeito,
+    operacao,
+)
 
 
-@operacao(Efeito.LEITURA, cli="coletar-artigos", antigo="notion.discover_articles")
+@operacao(
+    Efeito.LEITURA, cli="coletar-artigos", antigo="notion.discover_articles",
+    disponibilidade=Disponibilidade.LOCAL,
+)
 def coletar_artigos(
     contexto: Contexto, site: str, usar_pagina_inicial: bool = True, extrair: bool = False
 ) -> dict[str, Any]:
@@ -39,7 +47,10 @@ def coletar_artigos(
     }
 
 
-@operacao(Efeito.LEITURA, cli="artigo-markdown", antigo="notion.extract_article")
+@operacao(
+    Efeito.LEITURA, cli="artigo-markdown", antigo="notion.extract_article",
+    disponibilidade=Disponibilidade.LOCAL,
+)
 def artigo_markdown(contexto: Contexto, url: str) -> dict[str, Any]:
     """Baixa uma página e extrai título, data, texto, links, imagens e markdown. Leitura.
 
@@ -52,7 +63,10 @@ def artigo_markdown(contexto: Contexto, url: str) -> dict[str, Any]:
     return vars(coleta.coletar_artigo(texto_obrigatorio(url, "url")))
 
 
-@operacao(Efeito.LEITURA, cli="traduzir", antigo="notion.translate_markdown")
+@operacao(
+    Efeito.LEITURA, cli="traduzir", antigo="notion.translate_markdown",
+    disponibilidade=Disponibilidade.LOCAL,
+)
 def traduzir(
     contexto: Contexto,
     texto: str,
@@ -88,7 +102,10 @@ def traduzir(
     }
 
 
-@operacao(Efeito.CRIACAO, cli="artigo-pdf", antigo="notion.article_to_pdf")
+@operacao(
+    Efeito.CRIACAO, cli="artigo-pdf", antigo="notion.article_to_pdf",
+    disponibilidade=Disponibilidade.LOCAL,
+)
 def artigo_pdf(
     contexto: Contexto,
     caminho_markdown: str,
@@ -130,7 +147,10 @@ def artigo_pdf(
     return {"pdf": str(saida), "bytes": saida.stat().st_size}
 
 
-@operacao(Efeito.CRIACAO, cli="gerar-capa", antigo="notion.generate_cover")
+@operacao(
+    Efeito.CRIACAO, cli="gerar-capa", antigo="notion.generate_cover",
+    disponibilidade=Disponibilidade.LOCAL,
+)
 def gerar_capa(
     contexto: Contexto, titulo: str, subtitulo: str, saida_png: str, estilo: str = "claro"
 ) -> dict[str, Any]:
@@ -149,7 +169,10 @@ def gerar_capa(
     return {"capa": str(saida), "bytes": saida.stat().st_size}
 
 
-@operacao(Efeito.CRIACAO, cli="importar-artigos", antigo="notion.import_articles")
+@operacao(
+    Efeito.CRIACAO, cli="importar-artigos", antigo="notion.import_articles",
+    disponibilidade=Disponibilidade.LOCAL,
+)
 def importar_artigos(
     contexto: Contexto,
     pasta_rascunhos: str,
@@ -194,7 +217,7 @@ def importar_artigos(
     )
 
 
-@operacao(Efeito.CRIACAO, cli="ajustar-imagem")
+@operacao(Efeito.CRIACAO, cli="ajustar-imagem", disponibilidade=Disponibilidade.LOCAL)
 def ajustar_imagem(
     contexto: Contexto,
     origem: str,
@@ -218,7 +241,7 @@ def ajustar_imagem(
     return {"imagem": str(saida), "bytes": saida.stat().st_size}
 
 
-@operacao(Efeito.CRIACAO, cli="blog-para-biblioteca")
+@operacao(Efeito.CRIACAO, cli="blog-para-biblioteca", disponibilidade=Disponibilidade.LOCAL)
 def blog_para_biblioteca(
     contexto: Contexto,
     repo: str,
@@ -265,7 +288,7 @@ def blog_para_biblioteca(
     return blog_hugo.gerar_lote(opcoes, progresso=contexto.progresso)
 
 
-@operacao(Efeito.CRIACAO, cli="sinopses-pendentes")
+@operacao(Efeito.CRIACAO, cli="sinopses-pendentes", disponibilidade=Disponibilidade.LOCAL)
 def sinopses_pendentes(
     contexto: Contexto,
     database_id: str,
@@ -300,7 +323,7 @@ def sinopses_pendentes(
     )
 
 
-@operacao(Efeito.LEITURA, cli="sinopses-validar")
+@operacao(Efeito.LEITURA, cli="sinopses-validar", disponibilidade=Disponibilidade.LOCAL)
 def sinopses_validar(
     contexto: Contexto,
     database_id: str,
@@ -338,7 +361,7 @@ def sinopses_validar(
     return {"arquivos": relatorio.arquivos, "com_problema": 0, "faltando": 0}
 
 
-@operacao(Efeito.CRIACAO, cli="sinopses-gravar")
+@operacao(Efeito.CRIACAO, cli="sinopses-gravar", disponibilidade=Disponibilidade.LOCAL)
 def sinopses_gravar(
     contexto: Contexto,
     pasta: str,

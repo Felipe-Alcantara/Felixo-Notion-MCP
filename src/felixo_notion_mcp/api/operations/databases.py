@@ -9,7 +9,12 @@ from felixo_notion_mcp.api.operations.entrada import (
     texto_obrigatorio,
     texto_opcional,
 )
-from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
+from felixo_notion_mcp.api.operations.registro import (
+    Contexto,
+    Disponibilidade,
+    Efeito,
+    operacao,
+)
 from felixo_notion_mcp.core.utils import chave_de_id
 
 
@@ -294,7 +299,7 @@ def modelos_listar(
     }
 
 
-@operacao(Efeito.ALTERACAO, cli="modelos preencher")
+@operacao(Efeito.ALTERACAO, cli="modelos preencher", disponibilidade=Disponibilidade.LOCAL)
 def modelos_preencher(
     contexto: Contexto,
     database_id: str,
@@ -417,7 +422,10 @@ def criar_database(
     }
 
 
-@operacao(Efeito.CRIACAO, cli="importar-planilha", antigo="notion.import_spreadsheet")
+@operacao(
+    Efeito.CRIACAO, cli="importar-planilha", antigo="notion.import_spreadsheet",
+    disponibilidade=Disponibilidade.LOCAL,
+)
 def importar_planilha(
     contexto: Contexto,
     database_id: str,

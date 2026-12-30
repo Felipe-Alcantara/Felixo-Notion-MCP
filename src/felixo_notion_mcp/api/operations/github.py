@@ -9,7 +9,12 @@ from felixo_notion_mcp.api.operations.entrada import (
     texto_obrigatorio,
     texto_opcional,
 )
-from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
+from felixo_notion_mcp.api.operations.registro import (
+    Contexto,
+    Disponibilidade,
+    Efeito,
+    operacao,
+)
 
 
 def projeto_dict(projeto: Any) -> dict[str, Any]:
@@ -80,7 +85,10 @@ def atualizar_pagina_projeto(
     return projeto_dict(projeto)
 
 
-@operacao(Efeito.ALTERACAO, cli="atualizar-github", antigo="notion.update_github_inventory")
+@operacao(
+    Efeito.ALTERACAO, cli="atualizar-github", antigo="notion.update_github_inventory",
+    disponibilidade=Disponibilidade.LOCAL,
+)
 def atualizar_github(
     contexto: Contexto,
     contas: list[str],

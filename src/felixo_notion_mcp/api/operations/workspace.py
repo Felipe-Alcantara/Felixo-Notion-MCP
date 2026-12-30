@@ -5,10 +5,15 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from felixo_notion_mcp.api.operations.entrada import texto_obrigatorio, texto_opcional
-from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
+from felixo_notion_mcp.api.operations.registro import (
+    Contexto,
+    Disponibilidade,
+    Efeito,
+    operacao,
+)
 
 
-@operacao(Efeito.CRIACAO, cli="mapear")
+@operacao(Efeito.CRIACAO, cli="mapear", so_local=("saida", "html"))
 def mapear(
     contexto: Contexto,
     query: str | None = None,
@@ -56,7 +61,7 @@ def mapear(
     }
 
 
-@operacao(Efeito.CRIACAO, cli="inventario")
+@operacao(Efeito.CRIACAO, cli="inventario", disponibilidade=Disponibilidade.LOCAL)
 def inventario(
     contexto: Contexto, saida: str, filtro: Literal["page", "database"] | None = None
 ) -> dict[str, Any]:
@@ -82,7 +87,7 @@ def inventario(
     }
 
 
-@operacao(Efeito.CRIACAO, cli="baixar-corpos")
+@operacao(Efeito.CRIACAO, cli="baixar-corpos", disponibilidade=Disponibilidade.LOCAL)
 def baixar_corpos(
     contexto: Contexto,
     inventario: str,
@@ -144,7 +149,7 @@ def baixar_corpos(
     ).para_dict()
 
 
-@operacao(Efeito.LEITURA, cli="buscar-conteudo")
+@operacao(Efeito.LEITURA, cli="buscar-conteudo", disponibilidade=Disponibilidade.LOCAL)
 def buscar_conteudo(
     contexto: Contexto,
     pasta: str,
