@@ -1,5 +1,5 @@
 /**
- * Front-end das Automações do Notion.
+ * Front-end do Felixo Notion MCP.
  *
  * Consome as rotas REST do Backend (docs/CONTRATOS.md §2):
  *   GET    /api/tarefas[?status=<nome>]

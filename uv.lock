@@ -539,8 +539,8 @@ servidor = [
 [package.metadata]
 requires-dist = [
     { name = "cryptography", marker = "extra == 'servidor'", specifier = ">=44" },
-    { name = "django", marker = "extra == 'app'", specifier = ">=5.0" },
-    { name = "django", marker = "extra == 'servidor'", specifier = ">=5.0" },
+    { name = "django", marker = "extra == 'app'", specifier = ">=5.2" },
+    { name = "django", marker = "extra == 'servidor'", specifier = ">=5.2" },
     { name = "markdown", marker = "extra == 'biblioteca'", specifier = ">=3.5" },
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "openpyxl", marker = "extra == 'dev'", specifier = ">=3.1" },

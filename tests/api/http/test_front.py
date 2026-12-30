@@ -32,7 +32,7 @@ def test_home_serve_template_do_front():
 
     assert resposta.status_code == 200
     conteudo = resposta.content.decode()
-    assert "Automações do Notion" in conteudo
+    assert "Felixo Notion MCP" in conteudo
     assert 'id="lista-tarefas"' in conteudo
     assert 'id="form-tarefa"' in conteudo
     assert 'role="dialog"' in conteudo

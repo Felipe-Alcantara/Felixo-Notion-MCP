@@ -1,4 +1,4 @@
-"""Borda da CLI distribuída do ecossistema Automações do Notion.
+"""Borda da CLI distribuída do Felixo Notion MCP.
 
 Este módulo só interpreta o comando de alto nível e delega as regras existentes
 para a CLI de tarefas, o launcher do app e o servidor MCP. O comportamento de

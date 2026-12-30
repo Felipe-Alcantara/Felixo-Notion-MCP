@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "felixo-notion-mcp"
 version = "0.6.0.dev0"
-description = "Automações do Notion em um único pacote: biblioteca, CLI, servidor MCP e app."
+description = "Felixo Notion MCP: biblioteca, CLI, servidor MCP e app do Notion em um único pacote."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
@@ -30,12 +30,12 @@ dependencies = [
 
 [project.optional-dependencies]
 app = [
-    "Django>=5.0",
+    "Django>=5.2",
     "questionary>=2.0",
     "rich>=13.0",
 ]
 servidor = [
-    "Django>=5.0",
+    "Django>=5.2",
     "cryptography>=44",
     "psycopg[binary]>=3.2",
     "uvicorn>=0.34",
