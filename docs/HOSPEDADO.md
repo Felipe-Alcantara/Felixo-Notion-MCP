@@ -27,7 +27,7 @@
 | --- | --- | --- |
 | **OAuth** | claude.ai, desktop, celular, Claude Code | adicionar `https://<domínio>/mcp` como conector e entrar com o Notion |
 | **Chave pessoal** (`fxn_…`) | Claude Code, Cursor, scripts, claude.ai com chave | criar em `/chaves` e mandar em `Authorization: Bearer fxn_…` |
-| **Repasse** (`ntn_…`) | quem tem uma chave de integração e não quer conta | mandar a chave do Notion no mesmo cabeçalho; nada é gravado |
+| **Repasse** (`ntn_…`), desligado por padrão | quem tem uma chave de integração e não quer conta | mandar a chave do Notion no mesmo cabeçalho; nada é gravado |
 
 As ferramentas são as do [MCP local](MCP.md), menos as que mexem em arquivo, buscam um link informado
 por quem chama ou usam credencial da máquina: 49 das 72. As de tarefas (`listar`, `editar`, `mover`,
@@ -62,7 +62,7 @@ O modelo comentado é [`.env.hospedado.example`](../.env.hospedado.example).
 | `NOTION_OAUTH_CLIENT_ID` e `NOTION_OAUTH_CLIENT_SECRET` | para haver contas | da integração pública |
 | `HOSPEDADO_CONVIDADOS` | para haver contas | e-mails do Notion, com vírgula |
 | `HOSPEDADO_SO_CONVIDADOS` | não | ligada; `0` abre a qualquer pessoa |
-| `HOSPEDADO_REPASSE` | não | ligada; `0` recusa a `ntn_` no cabeçalho |
+| `HOSPEDADO_REPASSE` | não | desligada; `1` aceita a `ntn_` no cabeçalho (veja [Repasse](#repasse)) |
 | `HOSPEDADO_REDIRECTS` | não | outros destinos do OAuth, além do Claude e de `localhost` |
 
 O servidor não sobe com valor ausente ou fraco, e a mensagem traz só o nome da variável.
@@ -93,7 +93,10 @@ O `Dockerfile` da raiz é detectado sozinho. O repositório **não tem `railway.
 Railway o aposentou, serviço novo não o lê, e ele para de valer em
 [01/01/2027](https://docs.railway.com/config-as-code).
 
-1. Novo projeto, com um **PostgreSQL** e um serviço a partir deste repositório (branch `main`).
+1. Novo projeto, **só para isto**, com um **PostgreSQL** e um serviço a partir deste repositório
+   (branch `main`). Não ponha outro serviço no mesmo projeto: a rede privada do Railway liga todos
+   entre si sem passar pela borda, e um deles poderia forjar o `X-Real-IP`, que é por onde se limita
+   cada pessoa.
 2. No serviço, **Variables**: as da tabela acima.
 3. **Settings**: Healthcheck Path `/saude`, uma réplica, Serverless desligado. Os contadores de limite
    ficam na memória do processo, e com mais de uma réplica cada uma contaria os seus.
@@ -159,8 +162,8 @@ Isto não dá para provar antes de publicar:
 
 - **Convidar e tirar:** mude `HOSPEDADO_CONVIDADOS`. Tirar corta o acesso na hora, por qualquer
   caminho, mas não apaga os dados da pessoa.
-- **Limites:** 120 chamadas por minuto e 4 ao mesmo tempo por pessoa; 24 ao todo, das quais até 12 do
-  repasse; 270 s por chamada. Por IP, 30 registros por minuto. Estão em `ferramentas.py` e `portao.py`.
+- **Abrir a qualquer pessoa:** `HOSPEDADO_SO_CONVIDADOS=0`, com os textos jurídicos já aprovados e o
+  teto de gasto ligado. Antes, leia [O que só a borda resolve](#o-que-só-a-borda-resolve).
 - **Log:** uma linha por chamada, com ferramenta, conta, desfecho e duração. Não há argumento,
   conteúdo nem token. Exceção sai com o tipo e as linhas do código, sem a mensagem.
 - **Chave de cifragem vazou, ou alguém leu o banco e a chave:** apague as conexões, troque
@@ -172,6 +175,54 @@ Isto não dá para provar antes de publicar:
   cifrado continua abrindo com a antiga e passa para a nova quando a conexão se renova.
 - **Só o banco vazou:** os tokens do Notion estão cifrados e os nossos são hash. E-mail, nome e nome do
   workspace estão legíveis.
+
+### Limites
+
+| O quê | Quanto | Onde |
+| --- | --- | --- |
+| Chamadas de ferramenta, por pessoa | 120 por minuto (8 mil caracteres de texto contam como uma a mais), 4 ao mesmo tempo | `ferramentas.py` |
+| Chamadas ao mesmo tempo, ao todo | 24, das quais até 12 do repasse | `ferramentas.py` |
+| Uma chamada | 270 s e 16 MB lidos do Notion | `credenciais.py` |
+| Requisições por IP e por minuto | `/mcp` 1.200, repasse 60, OAuth 240, telas 120, registro de cliente 30 | `portao.py` |
+| Requisições por IP ao mesmo tempo | `/mcp` 60, repasse 6, OAuth e telas 20, registro 10 | `portao.py` |
+| Corpo | 256 KB no `/mcp`, 64 KB no resto, e 10 s para chegar inteiro | `portao.py` |
+| Conexão que não pede nada | 10 s; com mais de 500 esperando, a mais antiga cai | `protocolo.py` |
+
+`/saude` fica fora de todos: um ataque às outras rotas não faz o Railway reiniciar o serviço.
+
+### Repasse
+
+Desligado por padrão. Ligado, o servidor aceita a chave `ntn_` de quem não tem conta, e com isso:
+
+- vira um **retransmissor anônimo**: o Notion vê os pedidos saindo daqui, e não de quem os fez;
+- serve para **conferir se uma chave achada funciona**, sem expor quem confere.
+
+Por isso o limite é por IP (60 por minuto, 6 ao mesmo tempo) e no total (300 por minuto, 24 ao mesmo
+tempo), e não só por chave, que se troca à vontade. O Claude sai de poucos IPs para muita gente: com o
+repasse ligado, quem o usa pelo claude.ai divide esses limites.
+
+### O que só a borda resolve
+
+O servidor aguenta um endereço abusando dele. Contra muitos ao mesmo tempo, não:
+
+- **Ataque distribuído.** Os tetos por IP param um IP. Com 5 endereços já se ocupam as 100 vagas das
+  telas, e quem chega depois recebe 429 até elas vencerem. O `/saude` continua respondendo.
+- **Volume de rede e de conexões** acima do que um processo aceita. Isso se filtra antes de chegar aqui.
+- **CPU.** É um processo e um núcleo. Os limites por pessoa impedem que uma só o ocupe, mas muitas
+  contas juntas o deixam lento para todos.
+
+O que há na borda do Railway, conferido em 30/12/2026:
+
+- [Ataque de rede](https://docs.railway.com/networking/public-networking/specs-and-limits) (camada 4 e
+  abaixo) ele diz absorver. Para o de aplicação, a documentação avisa que os limites dele "podem não bastar".
+- O [Under Attack Mode](https://docs.railway.com/networking/waf) **não serve com o conector ligado**: ele
+  recusa tudo que não é navegador, sem exceção por caminho nem por IP. O Claude pararia de falar com o
+  servidor. É só para um ataque em que perder o conector por umas horas seja aceitável.
+
+O que resolve de verdade é um serviço com proteção contra DDoS e limite de requisições na frente do
+domínio. Se fizer isso, libere no filtro os
+[IPs de saída da Anthropic](https://platform.claude.com/docs/en/api/ip-addresses), senão o conector
+para, e reveja `ip_de` em `portao.py`: o `X-Real-IP` passaria a ser o do novo intermediário.
 
 ## Desenvolver e testar
 

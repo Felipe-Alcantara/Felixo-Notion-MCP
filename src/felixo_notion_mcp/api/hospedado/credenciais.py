@@ -24,6 +24,10 @@ from felixo_notion_mcp.repositories.hospedado.models import Conexao, Conta
 #: Tempo que uma chamada tem para falar com o Notion. O Railway fecha a resposta sem dados em 5 min.
 PRAZO_S = 270
 
+#: Quanto uma chamada pode trazer do Notion. Uma página pode ter centenas de MB, e tudo que ela lê
+#: fica na memória até a resposta.
+MAXIMO_LIDO = 16 * 1024 * 1024
+
 #: O formato da chave de integração, conferido onde ela chega de fora.
 CHAVE_DO_NOTION = re.compile(r"ntn_[A-Za-z0-9_-]{10,200}")
 
@@ -44,16 +48,23 @@ class ReconectarError(NotionHTTPError):
         super().__init__(401, json.dumps({"code": "unauthorized", "message": mensagem}))
 
 
-class PrazoEsgotadoError(NotionAPIError):
-    """A chamada passou do tempo que o servidor dá a cada uma."""
+class LimiteDaChamadaError(NotionAPIError):
+    """A chamada passou do tempo ou do volume que o servidor dá a cada uma."""
+
+    def __init__(self, do_que: str) -> None:
+        super().__init__(
+            f"A operação passou do {do_que} que este servidor dá a cada chamada e parou. Confira o "
+            "que já foi feito e peça uma parte menor."
+        )
 
 
 class ClienteHospedado(NotionClient):
-    """``NotionClient`` que para de pedir quando acaba o prazo da chamada."""
+    """``NotionClient`` que para quando acaba o prazo ou o volume da chamada."""
 
     def __init__(self, token: str, **opcoes: Any) -> None:
         super().__init__(token, **opcoes)
         self._ate = time.monotonic() + PRAZO_S
+        self._lido = 0
 
     @staticmethod
     def _resolver_token(token: str | None) -> str:
@@ -65,11 +76,13 @@ class ClienteHospedado(NotionClient):
 
     def _tentar_json(self, **requisicao: Any) -> dict[str, Any]:
         if time.monotonic() > self._ate:
-            raise PrazoEsgotadoError(
-                "A operação passou do tempo deste servidor e parou. Confira o que já foi feito e "
-                "peça uma parte menor."
-            )
+            raise LimiteDaChamadaError("tempo")
         return super()._tentar_json(**requisicao)
+
+    def _conferir_tamanho(self, resp: Any) -> None:
+        self._lido += len(resp.content)
+        if self._lido > MAXIMO_LIDO:
+            raise LimiteDaChamadaError("volume de dados")
 
 
 def app_do_notion(config: Config) -> AppNotion:

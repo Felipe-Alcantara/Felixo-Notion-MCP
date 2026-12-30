@@ -6,8 +6,10 @@ import json
 import os
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from unittest.mock import Mock
 
 import pytest
 from starlette.testclient import TestClient
@@ -196,7 +198,9 @@ def _vigia(evento: str, argumentos) -> None:
         _ABERTOS.append(f"{evento}: {argumentos[0]}")
 
 
-def test_nenhuma_ferramenta_hospedada_toca_disco_nem_rede_livre(chamar, api_do_notion):
+def test_nenhuma_ferramenta_hospedada_toca_disco_nem_rede_livre(
+    chamar, chave_da_ana, api_do_notion
+):
     """Chama todas, com link e caminho em todo texto, e vigia o processo."""
 
     def valor(parametro) -> object:
@@ -217,11 +221,11 @@ def test_nenhuma_ferramenta_hospedada_toca_disco_nem_rede_livre(chamar, api_do_n
         for op in ferramentas.operacoes_hospedadas()
     ]
     for nome, argumentos in chamadas:  # a primeira rodada importa os módulos
-        chamar(f"{REPASSE}_{nome}", nome, **argumentos)
+        chamar(chave_da_ana, nome, **argumentos)
     _VIGIANDO.set()
     try:
         for nome, argumentos in chamadas:
-            chamar(f"{REPASSE}_{nome}", nome, **argumentos)
+            chamar(chave_da_ana, nome, **argumentos)
     finally:
         _VIGIANDO.clear()
 
@@ -283,6 +287,48 @@ def test_chamadas_simultaneas_tem_teto_e_devolvem_a_vaga(chamar, api_do_notion, 
     assert not chamar(REPASSE, "ler_bloco", block_id="b").get("isError")
 
 
+def test_texto_longo_conta_como_varias_chamadas(chamar, api_do_notion):
+    texto = "a" * (ferramentas.CARACTERES_POR_CHAMADA * 30)
+
+    desfechos = [chamar(REPASSE, "escrever", page_id="p", markdown=texto) for _ in range(5)]
+    assert ["por minuto" in str(d) for d in desfechos] == [False] * 3 + [True] * 2
+
+
+def test_pagina_enorme_para_no_limite_de_volume(chamar, api_do_notion, monkeypatch):
+    monkeypatch.setattr(credenciais, "MAXIMO_LIDO", 100_000)
+    pedidos = []
+
+    def sem_fim(*, url, **_kwargs):
+        pedidos.append(url)
+        bloco = {"id": f"b{len(pedidos)}", "type": "paragraph", "paragraph": {"rich_text": []}}
+        corpo = {"results": [bloco], "has_more": True, "next_cursor": "c", "object": "list"}
+        return Mock(status_code=200, json=lambda: corpo, content=b"x" * 30_000, headers={})
+
+    monkeypatch.setattr("felixo_notion_mcp.integrations.notion_client.requests.request", sem_fim)
+
+    assert "volume" in _erro(chamar(REPASSE, "blocos", page_id="p"))["mensagem"]
+    assert len(pedidos) == 4
+
+
+def test_texto_hostil_nao_prende_a_cpu_em_ferramenta_nenhuma(
+    chamar, chave_da_ana, api_do_notion, monkeypatch
+):
+    monkeypatch.setattr(ferramentas, "CARACTERES_POR_CHAMADA", 10**9)
+    comecos = "[a](<h1>![<img <a href=[![`*a "
+
+    for op in ferramentas.operacoes_hospedadas():
+        textos = [
+            nome
+            for nome, parametro in op.assinatura.parameters.items()
+            if str(parametro.annotation) in ("<class 'str'>", "str | None")
+        ]
+        if textos:
+            hostil = comecos * (100_000 // len(textos) // len(comecos))
+            inicio = time.perf_counter()
+            chamar(chave_da_ana, op.nome, **dict.fromkeys(textos, hostil))
+            assert time.perf_counter() - inicio < 5, op.nome
+
+
 def test_chamada_para_quando_acaba_o_prazo(chamar, api_do_notion, monkeypatch):
     monkeypatch.setattr(credenciais, "PRAZO_S", -1)
 
@@ -292,7 +338,7 @@ def test_chamada_para_quando_acaba_o_prazo(chamar, api_do_notion, monkeypatch):
 
 def test_corpo_grande_no_mcp_e_413(http):
     resposta = http.post(
-        "/mcp", headers={"authorization": f"Bearer {REPASSE}"}, content=b"x" * (1024 * 1024 + 1)
+        "/mcp", headers={"authorization": f"Bearer {REPASSE}"}, content=b"x" * (256 * 1024 + 1)
     )
 
     assert resposta.status_code == 413

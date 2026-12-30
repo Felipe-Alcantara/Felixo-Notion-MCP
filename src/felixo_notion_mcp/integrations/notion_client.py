@@ -531,6 +531,7 @@ class NotionClient:
                 )
                 raise NotionConnectionError(str(exc)) from exc
 
+            self._conferir_tamanho(resp)
             if resp.status_code < 400:
                 try:
                     return _com_pai_database(resp.json())
@@ -579,6 +580,9 @@ class NotionClient:
             raise erro
 
         raise RuntimeError("Fluxo de requisição terminou sem resposta.")
+
+    def _conferir_tamanho(self, resp: requests.Response) -> None:
+        """Para quem precisa limitar quanto uma chamada traz do Notion; aqui não há limite."""
 
     def _calcular_espera(self, resp: requests.Response, tentativa: int) -> float:
         """Calcula o tempo de espera respeitando ``Retry-After``.

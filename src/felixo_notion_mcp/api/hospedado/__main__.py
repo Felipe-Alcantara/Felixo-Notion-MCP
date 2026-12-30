@@ -12,6 +12,7 @@ from django.conf import settings
 from django.core.management import call_command
 
 from felixo_notion_mcp.api.hospedado.asgi import app
+from felixo_notion_mcp.api.hospedado.protocolo import opcoes_do_uvicorn
 from felixo_notion_mcp.api.hospedado.registro_de_log import log
 
 
@@ -25,18 +26,7 @@ def main() -> None:
         config.repasse,
         bool(config.notion_client_id),
     )
-    uvicorn.run(
-        app,
-        host="0.0.0.0",  # noqa: S104 - quem expõe a porta é o contêiner
-        port=int(os.environ.get("PORT", "8000")),
-        log_config=None,
-        access_log=False,
-        server_header=False,
-        # O IP de quem chamou vem de ``X-Real-IP``, conferido em ``portao.py``.
-        proxy_headers=False,
-        limit_concurrency=200,
-        timeout_graceful_shutdown=30,
-    )
+    uvicorn.run(app, **opcoes_do_uvicorn(int(os.environ.get("PORT", "8000"))))
 
 
 if __name__ == "__main__":

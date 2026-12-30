@@ -361,6 +361,14 @@ def test_telas_pelo_servidor_inteiro_saem_sem_iframe_e_sem_cache(http):
     assert http.get("/estilo.css").headers["content-type"].startswith("text/css")
 
 
+@pytest.mark.parametrize("ligado", [True, False])
+def test_textos_so_falam_do_repasse_quando_ele_existe(navegador, ligado):
+    with override_settings(HOSPEDADO=replace(settings.HOSPEDADO, repasse=ligado)):
+        trechos = {"/": "ntn_", "/privacidade": "ntn_", "/termos": "mandar uma chave"}
+        for rota, trecho in trechos.items():
+            assert (trecho in navegador().abrir(rota).content.decode()) is ligado, rota
+
+
 @pytest.mark.parametrize("rota", ["/privacidade", "/termos"])
 def test_textos_juridicos_saem_marcados_como_rascunho(http, rota):
     assert "Rascunho." in http.get(rota).text

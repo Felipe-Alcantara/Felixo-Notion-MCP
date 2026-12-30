@@ -42,7 +42,7 @@ class Config:
     notion_client_secret: str = field(default="", repr=False)
     #: E-mails que podem usar contas; ``None`` só quando a lista foi desligada de propósito.
     convidados: frozenset[str] | None = field(default=frozenset(), repr=False)
-    repasse: bool = True
+    repasse: bool = False
     redirects: tuple[str, ...] = REDIRECTS_PADRAO
 
     @property
@@ -86,6 +86,18 @@ def _desligada(ambiente: Mapping[str, str], nome: str) -> bool:
     return ambiente.get(nome, "").strip().lower() in {"0", "false", "nao", "não"}
 
 
+def _ligada(ambiente: Mapping[str, str], nome: str) -> bool:
+    """Só ``1``, ``true`` ou ``sim`` ligam o que abre o servidor."""
+
+    return ambiente.get(nome, "").strip().lower() in {"1", "true", "sim"}
+
+
+def _previsivel(chave: str) -> bool:
+    """A chave tem poucos caracteres diferentes ou é um pedaço repetido."""
+
+    return len(set(chave)) < 12 or chave in (chave + chave)[1:-1]
+
+
 def _url(ambiente: Mapping[str, str]) -> str:
     url = _obrigatoria(ambiente, "HOSPEDADO_URL").rstrip("/").lower()
     partes = urlsplit(url)
@@ -109,9 +121,15 @@ def carregar(ambiente: Mapping[str, str] | None = None) -> Config:
 
     env = os.environ if ambiente is None else ambiente
     secret_key = _obrigatoria(env, "DJANGO_SECRET_KEY")
-    if secret_key == SECRET_KEY_DEV or len(secret_key) < 50:
+    if (
+        secret_key == SECRET_KEY_DEV
+        or secret_key.startswith("django-insecure-")
+        or len(secret_key) < 50
+        or _previsivel(secret_key)
+    ):
         raise NotionConfigurationError(
-            "DJANGO_SECRET_KEY precisa ser aleatória, de 50 caracteres ou mais."
+            "DJANGO_SECRET_KEY precisa ser aleatória, de 50 caracteres ou mais. Gere uma com o "
+            "comando de .env.hospedado.example."
         )
     chaves = _lista(_obrigatoria(env, "HOSPEDADO_CHAVE_CIFRAGEM"))
     try:
@@ -122,6 +140,8 @@ def carregar(ambiente: Mapping[str, str] | None = None) -> Config:
         raise NotionConfigurationError(
             "HOSPEDADO_CHAVE_CIFRAGEM não é uma chave Fernet (veja .env.hospedado.example)."
         ) from None
+    if any(map(_previsivel, chaves)):
+        raise NotionConfigurationError("HOSPEDADO_CHAVE_CIFRAGEM precisa ser aleatória.")
     aberto = _desligada(env, "HOSPEDADO_SO_CONVIDADOS")
     convidados = frozenset(e.casefold() for e in _lista(env.get("HOSPEDADO_CONVIDADOS", "")))
     return Config(
@@ -132,7 +152,7 @@ def carregar(ambiente: Mapping[str, str] | None = None) -> Config:
         notion_client_id=env.get("NOTION_OAUTH_CLIENT_ID", "").strip(),
         notion_client_secret=env.get("NOTION_OAUTH_CLIENT_SECRET", "").strip(),
         convidados=None if aberto else convidados,
-        repasse=not _desligada(env, "HOSPEDADO_REPASSE"),
+        repasse=_ligada(env, "HOSPEDADO_REPASSE"),
         redirects=REDIRECTS_PADRAO + _lista(env.get("HOSPEDADO_REDIRECTS", "")),
     )
 

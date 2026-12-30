@@ -27,6 +27,7 @@ from mcp.server.auth.settings import (  # noqa: E402
 )
 from mcp.server.transport_security import TransportSecuritySettings  # noqa: E402
 from pydantic import AnyHttpUrl  # noqa: E402
+from starlette.responses import Response  # noqa: E402
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.types import ASGIApp, Message, Receive, Scope, Send  # noqa: E402
 
@@ -34,9 +35,7 @@ from felixo_notion_mcp.api.hospedado import registro_de_log  # noqa: E402
 from felixo_notion_mcp.api.hospedado.config import Config  # noqa: E402
 from felixo_notion_mcp.api.hospedado.ferramentas import ServidorHospedado  # noqa: E402
 from felixo_notion_mcp.api.hospedado.oauth import Provedor, revogar  # noqa: E402
-from felixo_notion_mcp.api.hospedado.portao import Portao  # noqa: E402
-
-_CORPO_DO_MCP = 1024 * 1024
+from felixo_notion_mcp.api.hospedado.portao import CORPO_DO_MCP, Portao  # noqa: E402
 
 
 def _com_iss(app: ASGIApp, url: str) -> ASGIApp:
@@ -101,6 +100,19 @@ def _rotas_de_oauth(config: Config, provedor: Provedor, auth: AuthSettings) -> l
     return rotas
 
 
+def _so_post(app: ASGIApp) -> ASGIApp:
+    """``GET`` no ``/mcp`` abriria um fluxo de avisos que este servidor nunca manda e que ficaria
+    aberto para sempre. A especificação permite responder 405."""
+
+    async def responder(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["method"] == "POST":
+            await app(scope, receive, send)
+        else:
+            await Response(status_code=405, headers={"Allow": "POST"})(scope, receive, send)
+
+    return responder
+
+
 def criar_app(config: Config) -> ASGIApp:
     provedor = Provedor(config)
     servidor = ServidorHospedado(config, provedor)
@@ -109,9 +121,12 @@ def criar_app(config: Config) -> ASGIApp:
     app = servidor.streamable_http_app(
         stateless_http=True,
         json_response=True,
-        max_request_body_size=_CORPO_DO_MCP,
+        max_request_body_size=CORPO_DO_MCP,
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
     )
+    (do_mcp,) = (rota for rota in app.router.routes if rota.path == "/mcp")
+    # Por dentro da autenticação: sem credencial, a resposta segue sendo o 401 que abre o login.
+    do_mcp.app.app = _so_post(do_mcp.app.app)
     app.router.routes[:0] = _rotas_de_oauth(config, provedor, servidor.settings.auth)
     app.router.routes.append(Mount("/", app=_django))
     return Portao(app, config)

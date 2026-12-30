@@ -18,7 +18,7 @@ from felixo_notion_mcp.api.cli.erros import ErroClassificado
 from felixo_notion_mcp.api.hospedado.config import Config
 from felixo_notion_mcp.api.hospedado.credenciais import (
     ClienteHospedado,
-    PrazoEsgotadoError,
+    LimiteDaChamadaError,
     ReconectarError,
     cliente_da_conexao,
 )
@@ -31,6 +31,9 @@ from felixo_notion_mcp.repositories.hospedado import contas
 
 #: O processo tem 40 threads: o teto deixa folga, e o repasse, que não tem conta, fica com metade.
 CHAMADAS_POR_MINUTO = 120
+#: Chamada com texto conta uma vez a mais a cada tanto: ler Markdown gasta CPU conforme o tamanho, e
+#: a CPU é uma só para todos.
+CARACTERES_POR_CHAMADA = 8_000
 SIMULTANEAS_POR_PESSOA = 4
 SIMULTANEAS = 24
 SIMULTANEAS_DO_REPASSE = 12
@@ -101,7 +104,7 @@ def _ajustar_erro(config: Config, exc: Exception, erro: ErroClassificado) -> Err
     """O que a CLI diria sobre a máquina, dito para quem usa o servidor por URL."""
 
     repasse = _acesso().claims["via"] == "repasse"
-    if isinstance(exc, PrazoEsgotadoError):
+    if isinstance(exc, LimiteDaChamadaError):
         return replace(erro, mensagem=str(exc))
     # As operações com database opcional recusam por conta própria, citando a variável da máquina.
     if isinstance(exc, SemDatabaseError) or str(exc) == "NOTION_DATABASE_ID não configurado.":
@@ -124,6 +127,16 @@ def _ajustar_erro(config: Config, exc: Exception, erro: ErroClassificado) -> Err
     return erro
 
 
+def _tamanho(valor: Any) -> int:
+    """Quantos caracteres há nos textos dos argumentos."""
+
+    if isinstance(valor, str):
+        return len(valor)
+    if isinstance(valor, dict):
+        return sum(len(str(chave)) + _tamanho(item) for chave, item in valor.items())
+    return sum(map(_tamanho, valor)) if isinstance(valor, list) else 0
+
+
 class ServidorHospedado(Servidor):
     """``Servidor`` com limite de uso e uma linha de log por chamada."""
 
@@ -133,6 +146,9 @@ class ServidorHospedado(Servidor):
             lambda: _contexto(config),
             ajustar_erro=lambda exc, erro: _ajustar_erro(config, exc, erro),
             token_verifier=verificador,
+            # Sem fluxo de avisos (``subscriptions/listen``): as ferramentas não mudam no ar, e
+            # cada fluxo seria uma conexão aberta sem fim.
+            subscriptions=False,
             auth=AuthSettings(
                 issuer_url=config.url,
                 resource_server_url=config.url_mcp,
@@ -153,10 +169,12 @@ class ServidorHospedado(Servidor):
         )
         try:
             with do_repasse as cabe, self._vagas.ocupar(quem) as ha_vaga:
-                if not self._ritmo.permite(quem):
+                peso = 1 + _tamanho(arguments) // CARACTERES_POR_CHAMADA
+                if not self._ritmo.permite(quem, peso):
                     desfecho = "limite"
                     return recusa(
-                        f"Limite de {CHAMADAS_POR_MINUTO} chamadas por minuto. Espere um minuto.",
+                        f"Limite de {CHAMADAS_POR_MINUTO} chamadas por minuto, e texto longo conta "
+                        "como várias. Espere um minuto.",
                         codigo="limite_de_taxa",
                         http_status=429,
                     )

@@ -58,6 +58,31 @@ def test_ritmo_por_ip(http, monkeypatch):
     assert http.get("/.well-known/oauth-authorization-server").status_code == 200
 
 
+def test_repasse_tem_limite_por_ip_mesmo_trocando_de_chave(http):
+    def pedir(n):
+        cabecalhos = {"authorization": f"Bearer ntn_chave_numero_{n:04}"}
+        return http.post("/mcp", headers=cabecalhos, json={}).status_code
+
+    respostas = [pedir(n) for n in range(61)]
+    assert 429 not in respostas[:60] and respostas[60] == 429
+    # Quem usa conta não paga pelo repasse.
+    assert http.post("/mcp", headers={"authorization": "Bearer fxn_x"}, json={}).status_code == 401
+
+
+def test_repasse_tem_limite_no_total_mesmo_trocando_de_ip(http, monkeypatch):
+    monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "production")
+
+    def pedir(n):
+        cabecalhos = {
+            "authorization": "Bearer ntn_uma_chave_qualquer",
+            "x-real-ip": f"192.0.2.{n % 250}",
+        }
+        return http.post("/mcp", headers=cabecalhos, json={}).status_code
+
+    respostas = [pedir(n) for n in range(301)]
+    assert 429 not in respostas[:300] and respostas[300] == 429
+
+
 def test_corpo_grande_fora_do_mcp_e_recusado(http):
     assert http.post("/token", content=b"x" * 70_000).status_code == 413
 

@@ -311,12 +311,12 @@ def apagar_conta(request: HttpRequest, conta: Conta) -> HttpResponse:
 
 @require_GET
 def privacidade(request: HttpRequest) -> HttpResponse:
-    return render(request, "privacidade.html")
+    return render(request, "privacidade.html", {"repasse": settings.HOSPEDADO.repasse})
 
 
 @require_GET
 def termos(request: HttpRequest) -> HttpResponse:
-    return render(request, "termos.html")
+    return render(request, "termos.html", {"repasse": settings.HOSPEDADO.repasse})
 
 
 @require_GET

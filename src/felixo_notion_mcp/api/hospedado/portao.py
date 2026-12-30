@@ -1,18 +1,22 @@
-"""O que toda requisição passa antes de chegar ao MCP, ao OAuth ou ao Django."""
+"""O que toda requisição passa antes de chegar ao MCP, ao OAuth ou ao Django.
+
+O corpo é lido aqui, com vaga e prazo: quem manda devagar ocupa só as vagas do próprio IP, e o resto
+do servidor nem começa a trabalhar. ``/saude`` responde antes de tudo isso.
+"""
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
 import os
 from urllib.parse import parse_qsl
 
-from mcp.server.transport_security import RequestBodyLimitMiddleware
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from felixo_notion_mcp.api.hospedado.config import Config
-from felixo_notion_mcp.api.hospedado.limites import Ritmo
+from felixo_notion_mcp.api.hospedado.limites import Ritmo, Vagas
 from felixo_notion_mcp.api.hospedado.registro_de_log import sem_segredos
 
 #: Nomes com que se costuma pôr credencial na URL.
@@ -29,12 +33,30 @@ _CREDENCIAIS_NA_URL = {
     "token",
 }
 
+#: Um pedido MCP de 256 KB já é um texto de 80 páginas.
+CORPO_DO_MCP = 256 * 1024
 _CORPO_MAXIMO = 64 * 1024
+PRAZO_DO_CORPO_S = 10
 
 #: Por minuto e por IP. O Claude fala com o servidor de poucos IPs, que valem por muita gente: por
-#: isso o ``/mcp`` tem folga, e o limite de verdade ali é por conta.
-_POR_IP = {"mcp": 1200, "register": 30, "oauth": 240, "telas": 120}
-_REGISTROS_POR_HORA = 500
+#: isso o ``/mcp`` tem folga, e o limite de verdade ali é por conta. O repasse não tem conta: o
+#: limite dele é este, por IP e no total.
+_POR_IP = {"mcp": 1200, "repasse": 60, "register": 30, "oauth": 240, "telas": 120}
+_AO_TODO = {"repasse": (300, 60), "register": (500, 3600)}
+
+#: Requisições ao mesmo tempo, por IP e ao todo, do primeiro byte do corpo ao fim da resposta.
+_VAGAS = {
+    "mcp": (60, 240),
+    "repasse": (6, 24),
+    "register": (10, 40),
+    "oauth": (20, 100),
+    "telas": (20, 100),
+}
+
+_MUITOS_PEDIDOS = (
+    429,
+    {"error": "too_many_requests", "error_description": "Pedidos demais. Espere um minuto."},
+)
 
 #: Vão em toda resposta que não trouxer o seu.
 _CABECALHOS = (
@@ -81,29 +103,29 @@ def _tem_credencial(caminho: str, query: bytes) -> bool:
     )
 
 
-def _grupo(caminho: str) -> str:
+def _grupo(caminho: str, autorizacao: str) -> str:
     if caminho == "/mcp":
-        return "mcp"
+        return "repasse" if autorizacao[7:].startswith("ntn_") else "mcp"
     if caminho == "/register":
         return "register"
     return "oauth" if caminho in {"/authorize", "/token", "/revoke"} else "telas"
 
 
 class Portao:
-    """Host, credencial na URL, ritmo por IP, tamanho do corpo e cabeçalhos de segurança."""
+    """Host, credencial na URL, ritmo e vagas por IP, corpo e cabeçalhos de segurança."""
 
     def __init__(self, app: ASGIApp, config: Config) -> None:
-        self._mcp = app
-        self._resto = RequestBodyLimitMiddleware(app, _CORPO_MAXIMO)
+        self._app = app
         self._host = config.host
         self._ritmos = {grupo: Ritmo(maximo) for grupo, maximo in _POR_IP.items()}
-        self._registros = Ritmo(_REGISTROS_POR_HORA, janela_s=3600)
+        self._totais = {grupo: Ritmo(*limite) for grupo, limite in _AO_TODO.items()}
+        self._vagas = {grupo: Vagas(*limite) for grupo, limite in _VAGAS.items()}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             # Só o início e o fim do processo: o servidor não tem WebSocket.
             if scope["type"] == "lifespan":
-                await self._mcp(scope, receive, send)
+                await self._app(scope, receive, send)
             return
 
         async def enviar(mensagem: Message) -> None:
@@ -120,13 +142,32 @@ class Portao:
             # O Railway confere com outro ``Host`` e sem parar: responde antes de tudo.
             await _responder(enviar, 200, {"status": "ok"})
             return
-        recusado = self._recusar(scope, caminho)
+        cabecalhos = Headers(scope=scope)
+        grupo = _grupo(caminho, cabecalhos.get("authorization", ""))
+        ip = ip_de(scope)
+        recusado = self._recusar(scope, caminho, grupo, ip)
         if recusado:
             await _responder(enviar, *recusado)
             return
-        await (self._mcp if caminho == "/mcp" else self._resto)(scope, receive, enviar)
+        with self._vagas[grupo].ocupar(ip) as ha_vaga:
+            if not ha_vaga:
+                await _responder(enviar, *_MUITOS_PEDIDOS)
+                return
+            if caminho == "/mcp" and "authorization" not in cabecalhos:
+                # A resposta é 401 qualquer que seja o corpo: não vale a espera.
+                corpo: bytes | int = b""
+            else:
+                corpo = await _ler_corpo(
+                    receive, cabecalhos, CORPO_DO_MCP if caminho == "/mcp" else _CORPO_MAXIMO
+                )
+            if isinstance(corpo, int):
+                await _responder(enviar, corpo, {"error": "invalid_request"})
+                return
+            await self._app(scope, _ja_lido(corpo, receive), enviar)
 
-    def _recusar(self, scope: Scope, caminho: str) -> tuple[int, dict[str, str]] | None:
+    def _recusar(
+        self, scope: Scope, caminho: str, grupo: str, ip: str
+    ) -> tuple[int, dict[str, str]] | None:
         if Headers(scope=scope).get("host", "").lower() != self._host:
             return 400, {"error": "invalid_host"}
         if _tem_credencial(caminho, scope.get("query_string", b"")):
@@ -135,16 +176,56 @@ class Portao:
                 "error_description": "Credencial não vai na URL: use o cabeçalho Authorization. "
                 "Se era uma chave de verdade, troque-a.",
             }
-        grupo = _grupo(caminho)
-        if not self._ritmos[grupo].permite(ip_de(scope)) or (
-            grupo == "register" and not self._registros.permite("todos")
-        ):
-            return 429, {"error": "too_many_requests", "error_description": "Espere um minuto."}
+        total = self._totais.get(grupo)
+        if not self._ritmos[grupo].permite(ip) or (total and not total.permite("todos")):
+            return _MUITOS_PEDIDOS
         return None
+
+
+async def _ler_corpo(receive: Receive, cabecalhos: Headers, maximo: int) -> bytes | int:
+    """O corpo inteiro, ou o status da recusa: 413 se é grande, 408 se demorou ou não terminou."""
+
+    declarado = cabecalhos.get("content-length", "")
+    if declarado.isdecimal() and int(declarado[:12]) > maximo:
+        return 413
+    corpo = bytearray()
+    try:
+        async with asyncio.timeout(PRAZO_DO_CORPO_S):
+            while True:
+                mensagem = await receive()
+                if mensagem["type"] == "http.disconnect":
+                    return 408
+                corpo += mensagem.get("body", b"")
+                if len(corpo) > maximo:
+                    return 413
+                if not mensagem.get("more_body"):
+                    return bytes(corpo)
+    except TimeoutError:
+        return 408
+
+
+def _ja_lido(corpo: bytes, receive: Receive) -> Receive:
+    """O ``receive`` que entrega o corpo já lido e, depois, só a desconexão."""
+
+    entregue = False
+
+    async def receber() -> Message:
+        nonlocal entregue
+        if not entregue:
+            entregue = True
+            return {"type": "http.request", "body": corpo, "more_body": False}
+        while (mensagem := await receive())["type"] != "http.disconnect":
+            pass
+        return mensagem
+
+    return receber
 
 
 async def _responder(send: Send, status: int, corpo: dict[str, str]) -> None:
     cabecalhos = [(b"content-type", b"application/json")]
+    if status >= 400:
+        # O corpo recusado pode estar a caminho: não espera por ele.
+        cabecalhos.append((b"connection", b"close"))
     if status == 429:
         cabecalhos.append((b"retry-after", b"60"))
     await send({"type": "http.response.start", "status": status, "headers": cabecalhos})

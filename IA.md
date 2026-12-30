@@ -1413,4 +1413,23 @@ inteiro por HTTP.
 
 **Limitações.** (a) Nada foi provado no claude.ai, no celular nem com o OAuth de verdade do Notion: precisa do servidor no ar. (b) A
 especificação MCP pede que o servidor só aceite tokens emitidos por ele; o repasse da `ntn_` é a exceção prevista na spec, a pessoa manda a
-própria chave, e `HOSPEDADO_REPASSE=0` o desliga. (c) Os rascunhos de privacidade e termos esperam o mantenedor.
+própria chave, e ela vem desligada (veja a revisão, abaixo). (c) Os rascunhos de privacidade e termos esperam o mantenedor.
+
+## [2026-12-30] Etapa 3: o que a revisão de segurança achou
+
+**Contexto.** Uma revisão independente atacou o servidor com Notion simulado. Isolamento, PKCE, uso único, logs, cookies e host
+passaram. Quatro achados se confirmaram, e a correção achou mais dois. A tabela está no
+[plano](docs/superpowers/plans/2026-12-30-etapa-3-servidor-hospedado.md).
+
+**Decisões.**
+
+- **O `limit_concurrency` do uvicorn saiu.** Ele conta conexão parada e responde 503 até ao healthcheck. No lugar, `protocolo.py` dá prazo à
+  conexão que não pede nada, e `portao.py` dá vagas por IP antes de ler o corpo. `/saude` fica fora de tudo.
+- **O teto por IP conta requisições, não conexões TCP**: atrás da borda do Railway, o endereço da conexão é o da borda.
+- **O `/mcp` só aceita `POST`.** O servidor não manda avisos, e cada `GET` era uma conexão aberta sem fim.
+- **O repasse da `ntn_` vem desligado.** Aberto, o servidor é um retransmissor anônimo e um conferidor de tokens.
+- **O parser de Markdown é linear** (`domain/varredura.py`, PR #55, direto da `main`). Regra para o próximo que mexer nele: "onde está o
+  próximo X" se pergunta a `Posicoes`, nunca a um `find` ou a uma regex dentro do laço. As regex antigas são o gabarito dos testes.
+- **Texto longo conta como várias chamadas**, e uma chamada lê no máximo 16 MB do Notion.
+
+**Limitação.** O servidor aguenta um IP abusando dele, não muitos. O que só a borda resolve está no [guia](docs/HOSPEDADO.md).

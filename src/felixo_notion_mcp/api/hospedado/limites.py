@@ -21,13 +21,15 @@ class Ritmo:
         self._janela = -1
         self._usos: Counter[Hashable] = Counter()
 
-    def permite(self, chave: Hashable) -> bool:
+    def permite(self, chave: Hashable, peso: int = 1) -> bool:
+        """Conta o uso e diz se ainda cabe. ``peso`` é quantos usos este vale."""
+
         janela = int(time.monotonic() // self.janela_s)
         if janela != self._janela:
             # Janela nova, tabela nova: a memória não cresce com o número de chaves já vistas.
             self._janela = janela
             self._usos.clear()
-        self._usos[chave] += 1
+        self._usos[chave] += peso
         return self._usos[chave] <= self.maximo
 
 

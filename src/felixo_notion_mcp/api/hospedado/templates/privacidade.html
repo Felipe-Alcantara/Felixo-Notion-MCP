@@ -24,16 +24,17 @@ ele guarda sobre você, por quê e como apagar.</p>
     caracteres, quando foi usada e quais aplicativos você autorizou. A chave em si não fica: guardamos
     só um resumo, do qual não dá para voltar a ela.</li>
   <li><strong>Registro técnico:</strong> qual ferramenta foi chamada, por qual conta, quando, quanto
-    demorou e se deu certo. Sem o que foi pedido nem o que foi respondido.</li>
+    demorou e se deu certo. Sem o que foi pedido nem o que foi respondido. O endereço IP fica só
+    na memória, para limitar abuso, e não é gravado por nós.</li>
 </ul>
 
 <h2>O que não fica guardado</h2>
 <ul>
   <li><strong>O conteúdo do seu Notion.</strong> Páginas, linhas e textos passam pelo servidor só
     durante cada chamada, a caminho do aplicativo que você autorizou.</li>
-  <li><strong>A chave enviada direto no cabeçalho</strong> (<code>ntn_…</code>), quando você usa o
-    servidor sem conta. Ela serve só àquela chamada. No registro técnico aparece um resumo dela, para
-    contar o uso.</li>
+  {% if repasse %}<li><strong>A chave enviada direto no cabeçalho</strong> (<code>ntn_…</code>),
+    quando você usa o servidor sem conta. Ela serve só àquela chamada. No registro técnico aparece um
+    resumo dela, para contar o uso.</li>{% endif %}
   <li><strong>Senha.</strong> Não há.</li>
 </ul>
 

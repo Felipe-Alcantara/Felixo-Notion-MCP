@@ -33,6 +33,18 @@ tem um teste em `tests/hospedado/`.
 
 Cada defesa foi quebrada de propósito, uma por vez, e algum teste reprovou.
 
+### Segunda rodada: a revisão independente de 30/12/2026
+
+| # | Achado | Defesa | Teste |
+| --- | --- | --- | --- |
+| F1 | 200 conexões paradas de um IP deixavam tudo em 503, inclusive `/saude` | prazo para o cabeçalho e para o corpo, vagas por IP, `/mcp` só com `POST`, `/saude` fora do orçamento | `tests/hospedado/test_conexoes.py` |
+| F2 | parser de Markdown com custo ao quadrado | varredura linear ([#55](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/55)), corpo de 256 KB e texto longo contando como várias chamadas | `tests/domain/test_varredura.py`, `test_texto_hostil_nao_prende_a_cpu_em_ferramenta_nenhuma` |
+| F3 | repasse anônimo ligado | desligado por padrão, com limite por IP e no total | `test_vem_fechado_so_convidados_e_sem_repasse`, `test_repasse_tem_limite_por_ip_mesmo_trocando_de_chave`, `test_repasse_tem_limite_no_total_mesmo_trocando_de_ip` |
+| F4 | chave do Django conferida só pelo tamanho | recusa a previsível; o guia pede um projeto do Railway só para isto | `test_valor_ruim_derruba_a_subida_com_o_nome_e_sem_o_valor` |
+
+Ao corrigir, apareceram mais dois: a tabela larga e comprida, que ocupava memória ao quadrado (no #55), e a
+página do Notion sem tamanho máximo, que uma chamada carregava inteira (`test_pagina_enorme_para_no_limite_de_volume`).
+
 ## Conferido na documentação oficial em 30/12/2026
 
 - **[Claude, autenticação de conectores](https://claude.com/docs/connectors/building/authentication):**

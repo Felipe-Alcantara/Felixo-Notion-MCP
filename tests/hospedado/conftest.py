@@ -25,6 +25,7 @@ os.environ.update(
     NOTION_OAUTH_CLIENT_ID="cliente-notion",
     NOTION_OAUTH_CLIENT_SECRET="segredo-do-app-notion",
     HOSPEDADO_CONVIDADOS="ana@exemplo.com, Bia@Exemplo.com",
+    HOSPEDADO_REPASSE="1",
     DJANGO_SETTINGS_MODULE="felixo_notion_mcp.api.hospedado.settings",
     # Credenciais da máquina, como se alguém as tivesse deixado no servidor.
     NOTION_TOKEN="ntn_da_maquina",
@@ -165,7 +166,8 @@ class ApiDoNotion:
         self.pedidos.append((token, url))
         if token in self.recusados:
             corpo = {"code": "unauthorized", "message": "API token is invalid."}
-            return Mock(status_code=401, text=json.dumps(corpo), headers={})
+            texto = json.dumps(corpo)
+            return Mock(status_code=401, text=texto, content=texto.encode(), headers={})
         colunas = {"Nome": {"type": "title", "title": {}}, "x": {"type": "rich_text"}}
         rota = url.split("/v1", 1)[1]
         corpo = {
@@ -181,7 +183,10 @@ class ApiDoNotion:
             corpo = {"results": [bloco]}
         elif rota.startswith("/blocks/"):
             corpo = bloco
-        return Mock(status_code=200, json=lambda: corpo, headers={}, text=json.dumps(corpo))
+        texto = json.dumps(corpo)
+        return Mock(
+            status_code=200, json=lambda: corpo, headers={}, text=texto, content=texto.encode()
+        )
 
     def tokens(self) -> set[str]:
         return {token for token, _ in self.pedidos}

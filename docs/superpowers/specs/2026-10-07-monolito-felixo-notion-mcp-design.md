@@ -320,7 +320,7 @@ concorrentes, que é este caso; o modo local continua em SQLite. Domínio própr
 | --- | --- | --- |
 | OAuth | claude.ai web, Desktop, celular, Cowork | DCR (RFC 7591), PKCE S256 obrigatório e anunciado em `code_challenge_methods_supported`, refresh token rotativo, `invalid_grant` quando o refresh vence, `/token` aceitando `application/x-www-form-urlencoded`, `401` com `WWW-Authenticate: Bearer resource_metadata=…`, `resource` igual à URL do `/mcp`; callback `https://claude.ai/api/mcp/auth_callback` (e `https://claude.com/...`); loopback do Claude Code em `localhost`/`127.0.0.1` em qualquer porta; rotas de OAuth respondendo bem abaixo de 10 s |
 | Chave pessoal no header | Claude Code, Cursor, AI Core, scripts, claude.ai com `static_headers` (beta) | `Authorization: Bearer <chave>`; a chave é gerada em "Minhas chaves", mostrada uma vez, guardada só como hash, revogável e presa a uma conexão |
-| Repasse da chave do Notion | os mesmos acima | `Authorization: Bearer ntn_…`; usada só naquela requisição, **sem conta e sem gravar nada** |
+| Repasse da chave do Notion | os mesmos acima | `Authorization: Bearer ntn_…`; usada só naquela requisição, **sem conta e sem gravar nada** **Desligado por padrão desde 30/12/2026** (`HOSPEDADO_REPASSE`): aberto, faz do servidor um retransmissor anônimo e um conferidor de tokens |
 
 Nunca se aceita credencial na URL (`?token=`), como exigem a documentação do
 Claude e a especificação MCP.
@@ -361,7 +361,9 @@ As duas opções aparecem lado a lado na tela de consentimento do `/authorize` e
   `anexar_arquivo` por caminho, `importar_planilha`, `exportar_docx`,
   `baixar_corpos`) têm `disponibilidade = local` e não são anunciadas no
   hospedado. Destrutivas exigem `confirmar: true`, além do `destructiveHint`.
-- **Limite de requisições** por conta e por IP no OAuth e nas ferramentas.
+- **Limite de requisições** por conta e por IP no OAuth e nas ferramentas. O repasse, que
+  não tem conta, é limitado por IP e no total. Conexão parada, corpo que não chega, texto
+  longo e volume lido do Notion também têm teto (revisão de segurança de 30/12/2026).
 - **Proteções do Django** ativas (CSRF nas telas com sessão, escape de saída) e
   consentimento mostrando o host do redirect, como pede a especificação MCP.
 
