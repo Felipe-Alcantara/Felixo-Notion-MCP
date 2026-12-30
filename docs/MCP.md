@@ -47,7 +47,7 @@ ferramentas; o Felixo-AI-Core decide qual agente usa qual ferramenta.
 
 ## Ferramentas expostas
 
-São 31 ferramentas. A tabela traz as 19 de tarefas e conteúdo; as outras 12 estão no fim
+São 32 ferramentas. A tabela traz as 20 de tarefas e conteúdo; as outras 12 estão no fim
 deste documento: [biblioteca](#ferramentas-da-biblioteca-2026-10-20) (7),
 [views e Registro diário](#views-e-registro-diário-2026-10-20) (4) e
 [lote de tarefas](#lote-de-tarefas-2026-10-21) (1).
@@ -60,18 +60,19 @@ deste documento: [biblioteca](#ferramentas-da-biblioteca-2026-10-20) (7),
 | `concluir` | write | sim | Conclui uma tarefa com o status informado |
 | `atualizar_pagina_projeto` | write | sim | Atualiza metadados de uma página de projeto |
 | `buscar` | read | não | Pesquisa páginas e databases visíveis à integração |
-| `conteudo` | read | não | Lê o conteúdo (corpo) de uma página como Markdown; se o ID for um database, avisa e já traz as linhas. O texto literal que a releitura tomaria por sintaxe sai com barra: marcador de ênfase (`a\*b e c\*d`), começo de bloco (`1\. passo`, `\- item`, `\---`), crase, link (`\[x](y)`), tag (`\<b>`) e entidade (`\&amp;`). Mantenha a barra ao regravar: é ela que devolve o mesmo texto |
-| `linhas` | read | não | Lista as linhas de um database (resolve *data sources* do modelo novo do Notion) |
+| `conteudo` | read | não | Lê as propriedades e o corpo (Markdown) de uma página; se o ID for um database, avisa e já traz as linhas; se a página contiver databases, lista-os em `databases_dentro`. O texto literal que a releitura tomaria por sintaxe sai com barra: marcador de ênfase (`a\*b e c\*d`), começo de bloco (`1\. passo`, `\- item`, `\---`), crase, link (`\[x](y)`), tag (`\<b>`) e entidade (`\&amp;`). Mantenha a barra ao regravar: é ela que devolve o mesmo texto |
+| `linhas` | read | não | Lista as linhas de um database (resolve *data sources* do modelo novo do Notion); com `completo`, traz também as propriedades |
 | `clonar_database` | write | sim | Clona um database com todas as propriedades, sem vínculo com a origem (auto-relações apontam pro clone, externas são preservadas; copia linhas opcionalmente, com as ligações entre elas). Se falhar no meio, o clone incompleto vai para a lixeira |
-| `escrever` | write | sim | Anexa conteúdo (Markdown) ao final de uma página; o recuo do Markdown é conteúdo e chega intacto (uma lista recuada por igual não vira lista aninhada); a barra escapa pontuação, como no CommonMark (`\*` é um asterisco no texto, não um marcador; `\<b>` e `\&amp;` ficam como texto). Devolve `id`, `blocos_anexados` (a contagem, um número) e `blocos_criados` (`id` e `tipo` de cada bloco de topo) |
-| `editar_bloco` | write | sim | Substitui o texto de um bloco existente. Lê o bloco antes: texto sem prefixo mantém o tipo, `5. `, `- ` e `> ` de outro tipo são o começo do texto (`5. Desligar` num título grava o título `5. Desligar`), num bloco de código o texto inteiro é o código (com o recuo inicial) e a edição que perderia menção, equação, sublinhado ou cor é recusada (para ela, `trocar_trecho`) |
-| `trocar_trecho` | write | sim | Troca um trecho do texto de um bloco (`antigo` por `novo`) sem mexer no resto: menção, equação, link, cor e sublinhado ficam como estavam. O trecho é texto puro e precisa caber numa formatação só; se aparecer mais de uma vez, é recusado sem `todas`. Devolve `id`, `editado`, `ocorrencias` e `markdown` (o bloco como ficou) |
-| `apagar_bloco` | **delete** | **sim** | Apaga (arquiva) um bloco — **destrutivo**: só executa com `confirmar=true` |
+| `escrever` | write | sim | Acrescenta conteúdo (Markdown) ao fim de uma página, ao começo (`inicio`) ou depois de um bloco (`apos`); não apaga nada e recusa página que contém database; o recuo do Markdown é conteúdo e chega intacto (uma lista recuada por igual não vira lista aninhada); a barra escapa pontuação, como no CommonMark (`\*` é um asterisco no texto, não um marcador; `\<b>` e `\&amp;` ficam como texto). Devolve `id`, `blocos_anexados` (a contagem, um número), `blocos_criados` (`id` e `tipo` de cada bloco de topo) e `posicao` |
+| `substituir_conteudo` | **delete** | **sim** | Troca o corpo inteiro de uma página (o `escrever --substituir` da CLI) — **destrutivo**: só executa com `confirmar=true`. Mantém o que não se recria a partir de Markdown, salvo com `apagar_tudo` |
+| `editar_bloco` | write | sim | Substitui o texto de um bloco existente. Lê o bloco antes: texto sem prefixo mantém o tipo, `5. `, `- ` e `> ` de outro tipo são o começo do texto (`5. Desligar` num título grava o título `5. Desligar`), num bloco de código o texto inteiro é o código (com o recuo inicial) e a edição que perderia menção, equação, sublinhado ou cor é recusada (para ela, `trocar_trecho`), a não ser com `aceitar_perda_de_formatacao` |
+| `trocar_trecho` | write | sim | Troca um trecho do texto de um bloco (`antigo` por `novo`) sem mexer no resto: menção, equação, link, cor e sublinhado ficam como estavam. O trecho é texto puro e precisa caber numa formatação só; se aparecer mais de uma vez, é recusado sem `todas`. Devolve `id`, `editado`, `tipo`, `ocorrencias`, `markdown` (o bloco como ficou) e `editado_em` |
+| `apagar_bloco` | **delete** | **sim** | Apaga (arquiva) um bloco — **destrutivo**: só executa com `confirmar=true`, e subpágina ou database só com `forcar_tipos_arriscados` |
 | `atualizar_github` | write | sim | Sincroniza o inventário de repositórios do GitHub (o `atualizar-github` da CLI; veja [GITHUB-DATABASE.md](GITHUB-DATABASE.md)) |
 | `criar_database` | write | sim | Cria um database numa página, com schema tipado |
-| `importar_planilha` | write | sim | Importa `.xlsx`/`.csv` local para um database, com upsert por `Origem` (`arquivo:linha`) |
+| `importar_planilha` | write | sim | Importa `.xlsx`/`.csv` local para um database, com upsert por `Origem` (`arquivo:linha`) ou pela coluna `chave`; `dry_run` só simula |
 | `anexar_arquivo` | write | sim | Sobe um arquivo local (até 20 MB; 5 MB no plano gratuito do Notion) e o anexa numa propriedade de arquivos |
-| `mover_pagina` | write | sim | Move uma página para outra página ou database; página que contém databases não se move por aqui |
+| `mover_pagina` | write | sim | Prevê o que muda nas colunas, move a página e confere o novo pai; recusa perder valores sem `aceitar_perdas`; `dry_run` só mostra a previsão. Página que contém databases não se move por aqui |
 | `mover_database` | write | sim | Move um database inteiro para outra página |
 
 As ferramentas de tarefas/projetos cobrem as **propriedades**; as de conteúdo
@@ -89,7 +90,7 @@ upstream.
 
 ### Anotações MCP
 
-As ferramentas declaram anotações MCP. Nas 19 da tabela:
+As ferramentas declaram anotações MCP. Nas 20 da tabela:
 
 - **read** (`listar`, `buscar`, `conteudo`,
   `linhas`): `readOnlyHint=True`, `destructiveHint=False`,
@@ -103,7 +104,7 @@ As ferramentas declaram anotações MCP. Nas 19 da tabela:
   `mover_pagina`, `mover_database`):
   `readOnlyHint=False`, `destructiveHint=False`, `idempotentHint=True`,
   `openWorldHint=True`
-- **delete** (`apagar_bloco`): `readOnlyHint=False`,
+- **delete** (`apagar_bloco`, `substituir_conteudo`): `readOnlyHint=False`,
   **`destructiveHint=True`**, `idempotentHint=True`, `openWorldHint=True` — o
   host deve sempre confirmar antes de executar
 
@@ -126,8 +127,9 @@ Quem precisa mexer em algo:
   em `deny`, `ask` ou `allow`): troque pelo nome novo. Uma regra de bloqueio com o nome
   antigo **não bloqueia** o novo.
 - **Prompt ou skill que cita `notion.*`**: continua entendido, mas o nome da lista é o novo.
-- **Script que chama por MCP**: nada até a 0.7.0. `listar`, `criar`, `mover` e `concluir`
-  passaram a devolver também `duracao`, `areas` e `areas_nomes`.
+- **Script que chama por MCP**: nada até a 0.7.0. As respostas ganharam campos e não perderam
+  nenhum. `apagar_bloco` e `mover_pagina` passaram a conferir o alvo antes, também pelo nome
+  antigo: subpágina, database e valor de coluna que se perderia são recusados sem a opção.
 
 | Antes | Agora |
 |---|---|
@@ -296,11 +298,11 @@ cinco destas ferramentas, foi apagado do AI Core em 22/12/2026 porque nada o usa
    handshake `initialize` (versões de 2025, como `2025-06-18` e `2025-11-25`) e
    clientes que usam `server/discover` (`2026-07-28`). O `serverInfo` anuncia o nome
    `notion` e a versão do pacote. Falha prevista (entrada inválida, Notion
-   indisponível, configuração ausente) sai como `ToolError`, por
-   `EntradaInvalidaError` e `FalhaDaFerramentaError`: o cliente recebe
-   `isError: true` com a mensagem já sanitizada (`Error executing tool <nome>:
-   <motivo>`). Qualquer outro erro o SDK trata como queda: o traceback fica no log do
-   servidor e o modelo só fica sabendo que a ferramenta falhou, sem detalhe interno.
+   indisponível, configuração ausente) volta com `isError: true` e o texto é o
+   envelope de erro da CLI: `{"ok": false, "erro": {"codigo", "mensagem",
+   "proximo_passo", "http_status", "notion_code", "detalhes"}}`. Qualquer outro erro o SDK
+   trata como queda: o traceback fica no log do servidor e o modelo só fica sabendo que
+   a ferramenta falhou, sem detalhe interno.
 
 ---
 
@@ -341,7 +343,7 @@ ao `initialize` em `http://127.0.0.1:8000/mcp`.
 
 ## Ferramentas da biblioteca (2026-10-20)
 
-Além das 19 ferramentas de tarefas e conteúdo, o servidor expõe a biblioteca como cascas
+Além das 20 ferramentas de tarefas e conteúdo, o servidor expõe a biblioteca como cascas
 finas sobre os mesmos serviços da CLI: `aparencia` (ícone e capa; imagem
 local acima do limite sobe comprimida), `coletar_artigos`, `artigo_markdown`
 (o campo `markdown` traz só o miolo, pronto para a `artigo_pdf`),

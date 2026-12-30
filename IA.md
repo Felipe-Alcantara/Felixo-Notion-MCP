@@ -1281,3 +1281,27 @@ mantenedor liberou a troca em 30/12. As partes 8 e 9 dependiam dela.
 **Limitações.** (a) Regra de permissão do cliente escrita com o nome antigo não vale para o novo, nem para bloquear: está em
 `docs/MCP.md`. (b) Conferido em 30/12: nem `~/.claude.json`, nem `~/.codex/config.toml`, nem um processo em execução usavam este
 servidor nesta máquina. A lista de servidores do AI Core não foi aberta, porque guarda segredos.
+
+## [2026-12-30] Etapa 2, parte 8 (fim): a operação tem as opções da CLI, e o MCP devolve o envelope de erro dela
+
+**Contexto.** Em 29/12, 20 comandos ficaram fora do registro porque a operação deles tinha menos opções ou respondia diferente,
+e completá-la mudava o MCP. Com os nomes decididos, dava para completar.
+
+**Decisão.**
+
+- **Contrato antes da troca:** `tests/contrato/test_delegacao_cli.py` prende o que cada comando entrega ao serviço e o que
+  responde. Passou sobre o código antigo num commit só de testes.
+- **`escrever --substituir` é a operação `substituir_conteudo`**, destrutiva e com `confirmar`. `escrever` só acrescenta.
+- **`apagar_bloco` lê o alvo antes** e recusa subpágina e database sem `forcar_tipos_arriscados`; **`mover_pagina` prevê** as
+  colunas que se perderiam. Vale também pelos nomes antigos.
+- **`aceitar_perda_de_formatacao` entrou no MCP**, revendo a decisão de 29/12: recusar continua sendo o padrão.
+- **`Contexto` leva o GitHub e o progresso.** `criar_github` tira do ambiente a decisão de qual token usar, metade da limitação (b)
+  de 29/12; o OpenRouter ainda lê a chave dele do ambiente.
+- **Erro do MCP = envelope da CLI**, sem "notion-tasks" nos comandos citados e sem o perfil ativo no 404. `EscritaAbaixoDeDatabaseError`,
+  por exemplo, chegava ao modelo como "Error executing tool", sem motivo.
+
+**Muda na CLI.** Link sem ID em `ordenar-view`, `importar-tarefas` e nas opções `--origem` e `--relatorios` do `registro-diario` sai
+com o código `id_invalido`, como nos outros comandos (era `validacao`). A mensagem e o código de saída são os mesmos.
+
+**Limitações.** (a) Provado com duplos, não no Notion real. (b) `criar` e `editar-linha` ainda têm regra na borda (preflight de
+`Projeto`, corpo da linha nova): vai com a parte 9.

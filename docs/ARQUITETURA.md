@@ -195,9 +195,8 @@ cada módulo foram substituídos pelos da raiz. `AGENTS.md`, `CLAUDE.md`, `IA.md
 Esta etapa só reorganiza. Estas peças estão desenhadas na spec e **abertas a quem quiser
 ajudar**:
 
-- **O resto da CLI a partir do registro de operações** (`api/operations/`), como o MCP e o REST
-  já são: 11 comandos já saem dele. Faltam também as ferramentas MCP para o que hoje só a CLI
-  tem (etapa 2, no [plano](superpowers/plans/2026-12-29-etapa-2-nucleo.md)).
+- **As ferramentas MCP para o que hoje só a CLI tem** (etapa 2, no
+  [plano](superpowers/plans/2026-12-29-etapa-2-nucleo.md)).
 - **Modo hospedado**: servidor MCP acessível por URL, com contas, OAuth e isolamento por
   pessoa (etapa 3).
 - **Migração dos consumidores** (Felixo AI Core e Felixo Editor) e a **distribuição**

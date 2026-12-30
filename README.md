@@ -125,7 +125,7 @@ Felixo-Notion-MCP/
 ### 🔌 Servidor MCP (`src/felixo_notion_mcp/api/mcp/`)
 
 **`server.py`**
-- Registra **31 ferramentas MCP** para tarefas, projetos, pesquisa, leitura, databases, views, blocos, anexos, aparência de páginas, biblioteca de conteúdo e Registro diário.
+- Registra **32 ferramentas MCP** para tarefas, projetos, pesquisa, leitura, databases, views, blocos, anexos, aparência de páginas, biblioteca de conteúdo e Registro diário.
 - Lote de tarefas: `importar_tarefas` grava rascunhos (`<chave>.json` + `<chave>.md`) como tarefas, sem duplicar, com as relações nos dois sentidos e a seção "Tarefas relacionadas" nas duas pontas.
 - Usa `stdio` por padrão e oferece Streamable HTTP para depuração local.
 - Anota ferramentas de leitura, criação, atualização e exclusão. O host cliente deve pedir confirmação antes das escritas; exclusão de bloco também sinaliza `destructiveHint`.
