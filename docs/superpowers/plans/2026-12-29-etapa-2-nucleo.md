@@ -141,12 +141,13 @@ Pontos a resolver dentro das partes:
     O ID da fonte fica em cache, e criar linhas em lote não relê o database.
 - **Database com mais de uma fonte** é recusado com a lista das fontes. Antes, o Notion recusava com
   um 400 genérico.
+- **Escrita provada em 30/12**, numa subpágina de teste que depois foi para a lixeira: criar, renomear
+  e clonar database, criar e editar linha, renomear e remover coluna. A documentação não diz, mas a
+  fonte herda o título do database ao criar e ao renomear, e `buscar`, `databases` e `schema` mostram o
+  nome novo (a busca do Notion levou de 17 a 34 s para indexar).
 - **Voltar atrás** é reverter este PR: nenhum dado, configuração ou formato de saída mudou.
 
 ## Depende do mantenedor
 
 - **Se a leitura da CLI e do MCP adota as listas compactas e a numeração real** do modo artigo.
   Hoje cada item sai como `1.`, com linha em branco entre eles. Mudar altera a saída de `conteudo`.
-- **Criar um database de teste com a API nova.** A medição foi só de leitura. `criar-database` e
-  `clonar-database` mandam as colunas num campo novo (`initial_data_source`), e isso só foi provado
-  com a rede simulada. Uma página de teste e um `notion-tasks criar-database` fecham a questão.
