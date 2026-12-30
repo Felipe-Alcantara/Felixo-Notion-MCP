@@ -1094,9 +1094,8 @@ def test_baixar_corpos(monkeypatch, tmp_path):
     _dublar(monkeypatch, "services.inventario_workspace.carregar_inventario", ["r"])
     selecionadas = _dublar(monkeypatch, "services.corpos.selecionar_paginas", ["p"])
     ordenadas = _dublar(monkeypatch, "services.corpos.ordenar_por_prioridade", ["p"])
-    baixado = SimpleNamespace(
-        adiados=1, falhas=[], destino=tmp_path, para_dict=lambda: {"baixados": 1}
-    )
+    dados = {"destino": str(tmp_path), "baixados": 1, "adiados": 1, "falhas": {}}
+    baixado = SimpleNamespace(**dados, para_dict=lambda: dict(dados))
     chamadas = _dublar(monkeypatch, "services.corpos.baixar_corpos", baixado)
 
     saida = _executar(
@@ -1106,7 +1105,7 @@ def test_baixar_corpos(monkeypatch, tmp_path):
     )
 
     assert saida[1]["dados"] == {
-        "baixados": 1,
+        **dados,
         "proximo_passo": "rode o mesmo comando de novo: o que já baixou é pulado",
         "proximo_passo_busca": f'notion-tasks buscar-conteudo {tmp_path} "<expressão>"',
     }

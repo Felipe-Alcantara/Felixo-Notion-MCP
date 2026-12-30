@@ -1,14 +1,14 @@
 """Comandos da CLI para a biblioteca: coletar, traduzir, gerar PDF, capas e importar.
 
-Bordas finas: cada comando só lê argumentos e chama o serviço ou a integração
-(``services.coleta``, ``services.traducao``, ``services.blog_hugo``,
-``services.biblioteca``, ``integrations.pdf``, ``integrations.imagens``). Os que
-precisam de ``markdown``/``pyyaml``/``pillow`` pedem o extra ``[biblioteca]``.
+Bordas finas: cada comando só lê argumentos e chama a operação em
+``api.operations.biblioteca``. Os que precisam de ``markdown``/``pyyaml``/``pillow``
+pedem o extra ``[biblioteca]``.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -238,39 +238,32 @@ def executar(args: argparse.Namespace, *, client_factory: Callable[[], NotionCli
         )
 
     if comando == "ajustar-imagem":
-        from felixo_notion_mcp.integrations import imagens
-
-        if args.limite_mb:
-            saida = imagens.caber_em(
-                args.origem,
-                args.destino,
-                int(args.limite_mb * 1024 * 1024),
-                largura_inicial=args.largura,
-            )
-        else:
-            saida = imagens.reduzir(args.origem, args.destino, largura_max=args.largura)
-        return {"imagem": str(saida), "bytes": saida.stat().st_size}
+        return op_biblioteca.ajustar_imagem(
+            contexto,
+            str(args.origem),
+            str(args.destino),
+            limite_mb=args.limite_mb,
+            largura=args.largura,
+        )
 
     if comando == "blog-para-biblioteca":
-        from felixo_notion_mcp.services import blog_hugo, organizacao
-
-        opcoes = blog_hugo.OpcoesLote(
-            repo=args.repo,
-            base_url=args.base_url,
-            mapa=organizacao.carregar_mapa(args.mapa),
+        return op_biblioteca.blog_para_biblioteca(
+            contexto,
+            str(args.repo),
+            args.base_url,
+            args.mapa,
+            str(args.pdfs),
+            str(args.rascunhos),
             licenca=args.licenca,
-            pdfs=args.pdfs,
-            rascunhos=args.rascunhos,
-            paralelo=args.paralelo,
             limite=args.limite,
-            reduzir_imagens=args.reduzir_imagens,
+            so_rascunhos=args.so_rascunhos,
+            paralelo=args.paralelo,
+            pasta_cache_imagens=args.reduzir_imagens and str(args.reduzir_imagens),
             largura_imagens=args.largura_imagens,
             qualidade_imagens=args.qualidade_imagens,
             limite_upload_mb=args.limite_upload_mb,
             tempo_limite_s=args.tempo_limite_s,
-            so_rascunhos=args.so_rascunhos,
         )
-        return blog_hugo.gerar_lote(opcoes, progresso=_progresso)
 
     if comando == "importar-artigos":
         return op_biblioteca.importar_artigos(
@@ -285,58 +278,38 @@ def executar(args: argparse.Namespace, *, client_factory: Callable[[], NotionCli
         )
 
     if comando == "sinopses-pendentes":
-        from felixo_notion_mcp.services import sinopses
-
-        return sinopses.montar_pendentes(
+        return op_biblioteca.sinopses_pendentes(
+            contexto,
             args.database,
-            args.saida,
-            cliente=client_factory(),
-            repo_blog=args.repo_blog,
+            str(args.saida),
+            repo_blog=args.repo_blog and str(args.repo_blog),
             base_url=args.base_url,
             coluna_url=args.coluna_url,
             coluna_data=args.coluna_data,
             lote=args.lote,
             paralelo=args.paralelo,
-            progresso=_progresso,
         )
 
     if comando == "sinopses-validar":
-        import json
-
-        from felixo_notion_mcp.domain import sinopse
-        from felixo_notion_mcp.services import conteudo, sinopses
-
-        linhas = conteudo.listar_linhas(args.database, propriedades=True, cliente=client_factory())
-        esperados = (
-            json.loads(args.ids_esperados.read_text(encoding="utf-8"))
-            if args.ids_esperados
-            else None
-        )
-        relatorio = sinopses.validar_pasta(
-            args.pasta,
-            linhas,
-            formato=sinopse.FORMATO_B if args.complemento else sinopse.FORMATO_A,
+        esperados = args.ids_esperados
+        return op_biblioteca.sinopses_validar(
+            contexto,
+            args.database,
+            str(args.pasta),
+            complemento=args.complemento,
             coluna_data=args.coluna_data,
             coluna_autor=args.coluna_autor,
-            ids_esperados=esperados,
+            ids_esperados=json.loads(esperados.read_text(encoding="utf-8")) if esperados else None,
         )
-        if not relatorio.ok:
-            raise ValueError(
-                relatorio.descricao({linha["id"]: linha["titulo"] for linha in linhas})
-            )
-        return {"arquivos": relatorio.arquivos, "com_problema": 0, "faltando": 0}
 
     if comando == "sinopses-gravar":
-        from felixo_notion_mcp.services import sinopses
-
-        return sinopses.gravar_pasta(
-            args.pasta,
-            cliente=client_factory(),
+        return op_biblioteca.sinopses_gravar(
+            contexto,
+            str(args.pasta),
             complemento=args.complemento,
-            dry_run=args.dry_run,
-            log=args.log,
+            log=args.log and str(args.log),
             paralelo=args.paralelo,
-            progresso=_progresso,
+            dry_run=args.dry_run,
         )
 
     raise ValueError(f"comando desconhecido: {comando}")

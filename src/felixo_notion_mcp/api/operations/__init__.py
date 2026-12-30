@@ -6,7 +6,9 @@ from felixo_notion_mcp.api.operations import (  # noqa: F401 - importar o módul
     databases,
     github,
     registro_diario,
+    relatorios,
     tarefas,
+    workspace,
 )
 from felixo_notion_mcp.api.operations.registro import OPERACOES, Contexto, Efeito, Operacao
 

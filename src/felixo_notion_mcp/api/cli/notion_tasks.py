@@ -10,13 +10,11 @@ import argparse
 import csv
 import json
 import os
-import re
 import subprocess
 import sys
-import time
 import traceback
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -24,12 +22,10 @@ from felixo_notion_mcp import (
     NotionClient,
     NotionHTTPError,  # noqa: F401 - exposto como cli.NotionHTTPError
     TaskList,
-    construir_inventario,
 )
 from felixo_notion_mcp.api.cli import biblioteca as cli_biblioteca
 from felixo_notion_mcp.api.cli.erros import (
     CODIGOS_ERRO,
-    SAIDA_FALHA,
     SAIDA_USO,
     CLIError,
     ErroClassificado,
@@ -41,12 +37,14 @@ from felixo_notion_mcp.api.operations import conteudo as op_conteudo
 from felixo_notion_mcp.api.operations import databases as op_databases
 from felixo_notion_mcp.api.operations import github as op_github
 from felixo_notion_mcp.api.operations import registro_diario as op_registro_diario
+from felixo_notion_mcp.api.operations import relatorios as op_relatorios
 from felixo_notion_mcp.api.operations import tarefas as op_tarefas
+from felixo_notion_mcp.api.operations import workspace as op_workspace
 from felixo_notion_mcp.core import workspaces as perfis_workspace
 from felixo_notion_mcp.core.config import REPO_RAIZ, carregar_env_file
 from felixo_notion_mcp.core.exceptions import (
+    CriacaoIncompletaError,
     EdicaoMultiblocoError,
-    EscritaParcialError,
     ExclusaoArriscadaError,
     IdNotionInvalidoError,
     NotionSyncError,
@@ -55,29 +53,12 @@ from felixo_notion_mcp.core.exceptions import (
 )
 from felixo_notion_mcp.core.utils import chave_de_id, garantir_saida_utf8, normalizar_id
 from felixo_notion_mcp.domain import properties as starter_properties
-from felixo_notion_mcp.domain import schema as starter_schema
 from felixo_notion_mcp.integrations.github import GitHubClient
-from felixo_notion_mcp.services import busca_conteudo as svc_busca
-from felixo_notion_mcp.services import conteudo as svc_conteudo
-from felixo_notion_mcp.services import copia_corpo as svc_copia_corpo
-from felixo_notion_mcp.services import corpos as svc_corpos
-from felixo_notion_mcp.services import estrutura_projeto as svc_estrutura
-from felixo_notion_mcp.services import (
-    historico_repositorios as svc_historico,
-)
-from felixo_notion_mcp.services import inventario_workspace as svc_inventario_workspace
+from felixo_notion_mcp.services import linhas as svc_linhas
 from felixo_notion_mcp.services import modelos as svc_modelos
 from felixo_notion_mcp.services import movimentacao as svc_movimentacao
-from felixo_notion_mcp.services import normalizacao as svc_normalizacao
 from felixo_notion_mcp.services import preflight as svc_preflight
 from felixo_notion_mcp.services import propriedades as svc_propriedades
-from felixo_notion_mcp.services import relacoes as svc_relacoes
-from felixo_notion_mcp.services import (
-    relatorios_diarios as svc_relatorios,
-)
-from felixo_notion_mcp.services import relatorios_docx as svc_relatorios_docx
-from felixo_notion_mcp.services import reordenacao as svc_reordenacao
-from felixo_notion_mcp.services import schema as svc_schema
 from felixo_notion_mcp.services import tarefas as svc
 
 #: Raiz do checkout: onde mora o ``.env`` (a mesma que ``core.config`` usa para lê-lo).
@@ -240,100 +221,6 @@ def _cliente_tasklist(tasklist: Any, client_factory: ClientFactory) -> NotionCli
     if cliente is not None:
         return cliente
     return client_factory()
-
-
-def _preflight_necessario(
-    valores: Mapping[str, str], *, estrito: bool, dry_run: bool = False
-) -> bool:
-    """Decide quando vale abrir a leitura adicional do contrato de projeto."""
-
-    if estrito or dry_run:
-        return True
-    nomes = {str(chave).casefold() for chave in valores}
-    return bool(
-        nomes
-        & {
-            svc_preflight.COLUNA_PROJETO.casefold(),
-            svc_preflight.COLUNA_URL_REFERENCIA.casefold(),
-        }
-    )
-
-
-def _preflight_dict(resultado: svc_preflight.ResultadoPreflight) -> dict[str, Any]:
-    """Mantém o retorno do preflight estável e serializável."""
-
-    return resultado.para_dict()
-
-
-def _aplicar_relacao_preflight(
-    page_id: str,
-    resultado: svc_preflight.ResultadoPreflight,
-    *,
-    cliente: NotionClient,
-) -> dict[str, Any] | None:
-    """Corrige a relation planejada e confirma o estado final por releitura."""
-
-    if resultado.projeto is None or resultado.coluna_relacao is None:
-        return None
-    coluna = resultado.coluna_relacao
-    for antigo in resultado.remover_relacoes:
-        svc_relacoes.relacionar(
-            page_id,
-            antigo,
-            coluna,
-            desfazer=True,
-            cliente=cliente,
-        )
-    relacao = svc_relacoes.relacionar(
-        page_id,
-        resultado.projeto.id,
-        coluna,
-        cliente=cliente,
-    )
-    pagina = cliente.obter_pagina(page_id)
-    propriedades = pagina.get("properties") or {}
-    ids = svc_preflight.ids_relacao(propriedades.get(coluna))
-    esperado = chave_de_id(resultado.projeto.id)
-    if not any(chave_de_id(item) == esperado for item in ids):
-        raise ValueError(
-            f"A relation '{coluna}' não confirmou o projeto {resultado.projeto.id} "
-            f"na linha {page_id}; releia a linha antes de tentar outra criação."
-        )
-    return relacao
-
-
-def _gravar_edicao_linha(
-    page_id: str,
-    valores: dict[str, str],
-    acrescentos: dict[str, str],
-    preflight: svc_preflight.ResultadoPreflight | None,
-    *,
-    cliente: NotionClient,
-) -> dict[str, Any]:
-    """Grava uma edição, individual ou de lote: as colunas e a relation do preflight.
-
-    ``valores`` são os pedidos por quem chamou. O preflight tira ``Projeto`` deles;
-    quando era a única coluna, não sobra nada para ``editar_linha``, que recusa
-    chamada vazia, e só a relation é gravada.
-    """
-
-    if preflight is None:
-        return svc_propriedades.editar_linha(page_id, valores, acrescentos, cliente=cliente)
-    if valores and not preflight.valores and not acrescentos:
-        if preflight.projeto is None:
-            # Nada a gravar: responder sucesso esconderia que o projeto não foi ligado.
-            raise CLIError(" ".join(preflight.avisos))
-        dados: dict[str, Any] = {"id": page_id, "atualizadas": {}}
-    else:
-        dados = svc_propriedades.editar_linha(
-            page_id, preflight.valores, acrescentos, cliente=cliente
-        )
-    dados["preflight"] = _preflight_dict(preflight)
-    if preflight.projeto is not None:
-        dados["relacao_projeto"] = _aplicar_relacao_preflight(
-            page_id, preflight, cliente=cliente
-        )
-    return dados
 
 
 def _envelope(sucesso: bool, dados: Any = None, erro: str | None = None) -> dict[str, Any]:
@@ -714,16 +601,14 @@ def cmd_listar(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -
 
 def cmd_ler(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -> Any:
     task_id = _id_notion(args.task_id, "task_id")
-    procurado = chave_de_id(task_id)
-    for tarefa in op_tarefas.listar(Contexto(_criar_client, tasklist_factory)):
-        if chave_de_id(tarefa["id"]) == procurado:
-            return tarefa
-    raise CLIError(
-        "Tarefa não encontrada no database padrão (NOTION_DATABASE_ID). Se o ID é de "
-        "uma linha de outro database ou de uma página solta, leia com 'conteudo <id>'.",
-        codigo="nao_encontrado",
-        proximo_passo=f"notion-tasks conteudo {task_id}",
-    )
+    try:
+        return op_tarefas.ler(Contexto(_criar_client, tasklist_factory), task_id)
+    except ValueError as erro:
+        raise CLIError(
+            str(erro),
+            codigo="nao_encontrado",
+            proximo_passo=f"notion-tasks conteudo {task_id}",
+        ) from erro
 
 
 def _tasklist_do_database(database_id: str, client_factory: ClientFactory) -> TaskListFactory:
@@ -823,7 +708,7 @@ def cmd_criar(
     )
     cliente: NotionClient | None = None
     preflight: svc_preflight.ResultadoPreflight | None = None
-    if _preflight_necessario(extras, estrito=estrito, dry_run=dry_run):
+    if svc_linhas.precisa_de_preflight(extras, estrito=estrito, dry_run=dry_run):
         cliente = _cliente_tasklist(tasklist, client_factory)
         preflight = svc_preflight.preflight_criar(
             nome,
@@ -844,7 +729,7 @@ def cmd_criar(
             "conteudo_planejado": bool(conteudo),
         }
         if preflight is not None:
-            dados_dry_run["preflight"] = _preflight_dict(preflight)
+            dados_dry_run["preflight"] = preflight.para_dict()
         return dados_dry_run
 
     dados = op_tarefas.criar(
@@ -860,80 +745,18 @@ def cmd_criar(
     if pular_existentes:
         dados["ja_existia"] = False
 
-    # A partir daqui a linha JÁ EXISTE. Qualquer falha abaixo é reportada com o
-    # id junto, para quem chamou poder completar a linha em vez de criar outra —
-    # um script que estoura aqui sem saber o id deixa órfã no database.
-    page_id = dados.get("id", "")
-    if not extras and not conteudo and preflight is None:
-        return dados
-
-    try:
-        if extras:
-            cliente = cliente or client_factory()
-            dados["propriedades"] = svc_propriedades.editar_linha(
-                page_id, extras, cliente=cliente
-            )["atualizadas"]
-        if preflight is not None:
-            dados["preflight"] = _preflight_dict(preflight)
-            if preflight.projeto is not None:
-                cliente = cliente or client_factory()
-                dados["relacao_projeto"] = _aplicar_relacao_preflight(
-                    page_id, preflight, cliente=cliente
-                )
-        if conteudo:
-            cliente = cliente or client_factory()
-            dados.update(_escrever_corpo_novo(page_id, conteudo, cliente=cliente))
-    except Exception as erro:  # noqa: BLE001 - o id precisa sobreviver ao erro
-        raise _erro_ao_completar_criacao(page_id, erro) from erro
+    # A partir daqui a linha JÁ EXISTE: a falha que vier traz o id dela.
+    if extras or conteudo or preflight is not None:
+        dados.update(
+            svc_linhas.completar_linha_nova(
+                dados.get("id", ""),
+                extras,
+                conteudo,
+                preflight,
+                cliente=cliente or client_factory(),
+            )
+        )
     return dados
-
-
-def _escrever_corpo_novo(
-    page_id: str, conteudo: str, *, cliente: NotionClient
-) -> dict[str, Any]:
-    """Escreve o corpo de uma linha recém-criada, individual ou de lote."""
-
-    escrita = svc_conteudo.escrever_conteudo(
-        page_id,
-        conteudo,
-        # A linha acabou de nascer vazia: não há database dentro dela.
-        mesmo_com_database=True,
-        cliente=cliente,
-    )
-    return {"blocos_anexados": escrita.anexados, "blocos_criados": _blocos_criados(escrita)}
-
-
-def _erro_ao_completar_criacao(page_id: str, erro: Exception) -> CLIError:
-    """A linha JÁ existe: o erro leva o id e o conselho certo para completá-la.
-
-    Depois de uma escrita parcial, "use 'escrever'" só é seguro quando nada do
-    corpo ficou na página; se algo pode ter ficado, é preciso conferir antes.
-    """
-
-    classificado = classificar_erro(erro)
-    motivo = str(erro) if classificado.codigo == "erro_interno" else classificado.mensagem
-    proximo = f"notion-tasks editar-linha {page_id} --set \"Coluna=valor\""
-    if isinstance(erro, EscritaParcialError):
-        if erro.criados or erro.lote_incerto:
-            conselho = (
-                f"Parte do corpo pode ter ficado na página: confira com 'blocos {page_id}' "
-                "antes de escrever de novo — não crie a linha de novo."
-            )
-            proximo = f"notion-tasks blocos {page_id}"
-        else:
-            conselho = (
-                f"O corpo não ficou na página (os blocos novos foram desfeitos): escreva-o "
-                f"com 'escrever {page_id}' — não crie a linha de novo."
-            )
-            proximo = f'notion-tasks escrever {page_id} "<markdown>"'
-    else:
-        conselho = f"Use 'editar-linha {page_id}' / 'escrever {page_id}' — não crie de novo."
-    return CLIError(
-        f"Tarefa criada (id {page_id}), mas falhou ao completá-la: {motivo} {conselho}",
-        codigo="criacao_incompleta",
-        proximo_passo=proximo,
-        detalhes={"id": page_id, "causa": classificado.codigo, **classificado.detalhes},
-    )
 
 
 def cmd_editar(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -> Any:
@@ -1033,50 +856,28 @@ def cmd_escolher_database(args: argparse.Namespace) -> Any:
     return {"database_id": database_id, "salvo_em": str(RAIZ / ".env"), "perfil": ""}
 
 
+def _contexto_do_database_atual(client_factory: ClientFactory) -> Contexto:
+    """``Contexto`` com o database do perfil ou do ambiente."""
+
+    database_id = os.environ.get("NOTION_DATABASE_ID", "").strip() or None
+    return Contexto(client_factory, _criar_tasklist, database_id)
+
+
 def cmd_normalizar_nomes(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    database_id = os.environ.get("NOTION_DATABASE_ID", "").strip()
-    if not database_id:
-        raise CLIError("NOTION_DATABASE_ID não configurado.")
-    return svc_normalizacao.normalizar_nomes(
-        database_id,
-        aplicar=not args.dry_run,
-        cliente=client_factory(),
+    return op_databases.normalizar_nomes(
+        _contexto_do_database_atual(client_factory), dry_run=args.dry_run
     )
 
 
 def cmd_mapear(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    from felixo_notion_mcp.services import mapa_workspace as svc_mapa
-
-    cliente = client_factory()
-    itens = cliente.buscar(
-        query=_normalizar_texto(args.query),
+    return op_workspace.mapear(
+        Contexto(client_factory, _criar_tasklist),
+        args.query,
+        limite_duplicatas=args.limite_duplicatas,
         page_size=args.page_size,
-        buscar_todos=True,
+        saida=getattr(args, "saida", None),
+        html=getattr(args, "html", None),
     )
-    inventario = construir_inventario(itens)
-    duplicatas = [
-        {"titulo": titulo, "ids": [item.id for item in grupo]}
-        for titulo, grupo in inventario.duplicatas.items()
-    ]
-    saida = _normalizar_texto(getattr(args, "saida", None))
-    html = _normalizar_texto(getattr(args, "html", None))
-    arquivos: dict[str, str] = {}
-    if saida or html:
-        arquivos = svc_mapa.gravar_mapa(
-            svc_mapa.montar_mapa(inventario, cliente=cliente),
-            json_saida=Path(saida) if saida else None,
-            html=Path(html) if html else None,
-        )
-    return {
-        **({"arquivos": arquivos} if arquivos else {}),
-        "total_itens": len(inventario.itens),
-        "total_paginas": inventario.total_paginas,
-        "total_databases": inventario.total_databases,
-        "total_raizes": len(inventario.raizes),
-        "total_duplicatas": len(inventario.duplicatas),
-        "total_orfaos": len(inventario.orfaos),
-        "duplicatas": duplicatas[: args.limite_duplicatas],
-    }
 
 
 def cmd_conteudo(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -1086,37 +887,7 @@ def cmd_conteudo(args: argparse.Namespace, *, client_factory: ClientFactory) -> 
 
 
 def cmd_exemplo(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    """Devolve uma amostra de linhas do database atual com leitura completa.
-
-    A listagem mantém a ordem devolvida pelo Notion, que funciona como uma
-    amostra determinística. Cada linha é relida como página para incluir as
-    propriedades preenchidas e o corpo em Markdown numa única execução da CLI.
-    """
-
-    quantidade = args.n
-    if not 2 <= quantidade <= 4:
-        raise CLIError("'--n' deve estar entre 2 e 4.")
-
-    database_id = _texto_obrigatorio(
-        os.environ.get("NOTION_DATABASE_ID"), "NOTION_DATABASE_ID"
-    )
-    cliente = client_factory()
-    linhas = svc_conteudo.listar_linhas(database_id, cliente=cliente)
-    exemplos = []
-    for linha in linhas[:quantidade]:
-        page_id = _texto_obrigatorio(linha.get("id"), "id da linha")
-        conteudo = svc_conteudo.ler_pagina_ou_database(page_id, cliente=cliente)
-        conteudo["titulo"] = linha.get("titulo", "")
-        conteudo["url"] = linha.get("url", "")
-        exemplos.append(conteudo)
-
-    return {
-        "database_id": database_id,
-        "quantidade_solicitada": quantidade,
-        "quantidade_retornada": len(exemplos),
-        "total_linhas": len(linhas),
-        "exemplos": exemplos,
-    }
+    return op_databases.exemplo(_contexto_do_database_atual(client_factory), args.n)
 
 
 def cmd_linhas(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -1570,11 +1341,11 @@ def _cmd_editar_linha_lote(
                             "escrever": False,
                             "propriedades_planejadas": dict(valores),
                             "acrescimos_planejados": dict(entrada["acrescentos"]),
-                            "preflight": _preflight_dict(preflight),
+                            "preflight": preflight.para_dict(),
                         }
                         estado = "planejado"
                     else:
-                        dados = {"preflight": _preflight_dict(preflight)}
+                        dados = {"preflight": preflight.para_dict()}
                         erro_bloqueio = CLIError(
                             "Lote não escrito: --strict encontrou uma entrada inválida "
                             "e bloqueou todas as alterações para evitar escrita parcial."
@@ -1613,7 +1384,7 @@ def _cmd_editar_linha_lote(
                 valores = entrada["valores"]
             if cliente is None:
                 cliente = client_factory()
-            if preflight is None and _preflight_necessario(
+            if preflight is None and svc_linhas.precisa_de_preflight(
                 valores, estrito=estrito, dry_run=dry_run
             ):
                 preflight = svc_preflight.preflight_editar(
@@ -1633,10 +1404,10 @@ def _cmd_editar_linha_lote(
                     "acrescimos_planejados": dict(entrada["acrescentos"]),
                 }
                 if preflight is not None:
-                    dados["preflight"] = _preflight_dict(preflight)
+                    dados["preflight"] = preflight.para_dict()
                 estado = "planejado"
             else:
-                dados = _gravar_edicao_linha(
+                dados = svc_linhas.gravar_edicao(
                     entrada["page_id"],
                     entrada["valores"],
                     entrada["acrescentos"],
@@ -1777,11 +1548,11 @@ def _cmd_criar_lote(
                             "escrever": False,
                             "propriedades_planejadas": dict(valores),
                             "conteudo_planejado": bool(entrada["conteudo"]),
-                            "preflight": _preflight_dict(preflight),
+                            "preflight": preflight.para_dict(),
                         }
                         estado = "planejado"
                     else:
-                        dados = {"preflight": _preflight_dict(preflight)}
+                        dados = {"preflight": preflight.para_dict()}
                         erro_bloqueio = CLIError(
                             "Lote não escrito: --strict encontrou uma entrada inválida "
                             "e bloqueou todas as criações para evitar escrita parcial."
@@ -1828,7 +1599,7 @@ def _cmd_criar_lote(
                 continue
             if tasklist is None:
                 tasklist = tasklist_factory()
-            if preflight is None and _preflight_necessario(
+            if preflight is None and svc_linhas.precisa_de_preflight(
                 valores, estrito=estrito, dry_run=dry_run
             ):
                 if cliente is None:
@@ -1849,7 +1620,7 @@ def _cmd_criar_lote(
                     "propriedades_planejadas": dict(valores),
                 }
                 if preflight is not None:
-                    dados_planejados["preflight"] = _preflight_dict(preflight)
+                    dados_planejados["preflight"] = preflight.para_dict()
                 resultado = _resultado_lote(
                     indice,
                     "planejado",
@@ -1875,16 +1646,16 @@ def _cmd_criar_lote(
                     cliente=cliente,
                 )["atualizadas"]
             if preflight is not None:
-                dados_criados["preflight"] = _preflight_dict(preflight)
+                dados_criados["preflight"] = preflight.para_dict()
                 if preflight.projeto is not None:
-                    dados_criados["relacao_projeto"] = _aplicar_relacao_preflight(
+                    dados_criados["relacao_projeto"] = svc_linhas.aplicar_relacao(
                         page_id, preflight, cliente=cliente or client_factory()
                     )
             if entrada["conteudo"]:
                 if cliente is None:
                     cliente = _cliente_tasklist(tasklist, client_factory)
                 dados_criados.update(
-                    _escrever_corpo_novo(page_id, entrada["conteudo"], cliente=cliente)
+                    svc_linhas.escrever_corpo_novo(page_id, entrada["conteudo"], cliente=cliente)
                 )
             resultado = _resultado_lote(
                 indice,
@@ -1897,7 +1668,7 @@ def _cmd_criar_lote(
             if dados_criados is not None and dados_criados.get("id"):
                 if entrada["conteudo"]:
                     # O erro cru manda repetir o comando, e repetir o lote duplicaria as linhas.
-                    erro = _erro_ao_completar_criacao(str(dados_criados["id"]), erro)
+                    erro = CriacaoIncompletaError(str(dados_criados["id"]), erro)
                 resultado = _resultado_lote(
                     indice,
                     "pendente",
@@ -1944,57 +1715,32 @@ def cmd_editar_linha(args: argparse.Namespace, *, client_factory: ClientFactory)
     vazios = [nome for nome, texto in acrescentos.items() if not texto]
     if vazios:
         raise CLIError(f"--append sem texto para acrescentar em: {', '.join(vazios)}.")
-    cliente = client_factory()
-    preflight: svc_preflight.ResultadoPreflight | None = None
-    if _preflight_necessario(valores, estrito=estrito, dry_run=dry_run):
-        preflight = svc_preflight.preflight_editar(
-            page_id,
-            valores,
-            acrescentos,
-            cliente=cliente,
-            estrito=estrito,
-        )
-
-    if dry_run:
-        dados_dry_run: dict[str, Any] = {
-            "id": page_id,
-            "dry_run": True,
-            "escrever": False,
-            "propriedades_planejadas": dict(preflight.valores if preflight else valores),
-            "acrescimos_planejados": dict(acrescentos),
-        }
-        if preflight is not None:
-            dados_dry_run["preflight"] = _preflight_dict(preflight)
-        return dados_dry_run
-
-    return _gravar_edicao_linha(page_id, valores, acrescentos, preflight, cliente=cliente)
+    return op_databases.editar_linha(
+        Contexto(client_factory, _criar_tasklist),
+        page_id,
+        valores,
+        acrescentos,
+        estrito=estrito,
+        dry_run=dry_run,
+    )
 
 
 def cmd_blocos(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    page_id = _id_notion(args.page_id, "page_id")
-    blocos = svc_conteudo.listar_blocos(
-        page_id,
-        metadados=getattr(args, "metadados", False) is True,
+    return op_conteudo.blocos(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.page_id, "page_id"),
+        contendo=getattr(args, "contendo", None),
         completo=getattr(args, "completo", False) is True,
         recursivo=getattr(args, "recursivo", False) is True,
-        contendo=_normalizar_texto(getattr(args, "contendo", None)),
-        cliente=client_factory(),
+        metadados=getattr(args, "metadados", False) is True,
     )
-    return {"id": page_id, "blocos": blocos}
 
 
 def cmd_ler_bloco(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    """Lê UM bloco pelo ID: Markdown inteiro, tipo, pai e carimbos."""
-
-    block_id = _id_notion(args.block_id, "block_id", bloco=True)
-    lido: dict[str, Any] = dict(svc_conteudo.ler_bloco(block_id, cliente=client_factory()))
-    # Subpágina e database não descem (o conteúdo deles é outra página/linhas):
-    # a borda aponta o comando que lê o que está dentro.
-    if lido["tipo"] == "child_page":
-        lido["aviso"] = f"É uma subpágina: leia o conteúdo com 'conteudo {lido['id']}'."
-    elif lido["tipo"] == "child_database":
-        lido["aviso"] = f"É um database: liste as linhas com 'linhas {lido['id']}'."
-    return lido
+    return op_conteudo.ler_bloco(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.block_id, "block_id", bloco=True),
+    )
 
 
 def cmd_escrever(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -2050,12 +1796,6 @@ def cmd_escrever(args: argparse.Namespace, *, client_factory: ClientFactory) -> 
     return saida
 
 
-def _blocos_criados(resultado: svc_conteudo.ResultadoEscrita) -> list[dict[str, str]]:
-    """IDs dos blocos de topo criados, na ordem (filhos exigem 'blocos --recursivo')."""
-
-    return [{"id": bloco.id, "tipo": bloco.tipo} for bloco in resultado.criados]
-
-
 def _desfazer_limpeza(dados: Mapping[str, Any]) -> dict[str, Any]:
     """O comando que restaura o que ``limpar`` ou ``escrever --substituir`` apagou."""
 
@@ -2076,50 +1816,30 @@ def cmd_limpar(args: argparse.Namespace, *, client_factory: ClientFactory) -> An
             "Limpar apaga TODO o corpo da página (destrutivo). "
             "Repita com --sim para confirmar."
         )
-    resultado = svc_conteudo.limpar_conteudo(
+    saida = op_conteudo.limpar(
+        Contexto(client_factory, _criar_tasklist),
         page_id,
-        incluir_nao_recriaveis=getattr(args, "apagar_tudo", False),
-        cliente=client_factory(),
+        apagar_tudo=getattr(args, "apagar_tudo", False),
+        confirmar=True,
     )
-    saida: dict[str, Any] = {"id": page_id, **op_conteudo.limpeza_dict(resultado)}
     saida.update(_desfazer_limpeza(saida))
-    if resultado.preservados:
+    preservados = _tipos_preservados(saida)
+    if preservados:
         saida["aviso"] = (
             "Preservados blocos que não se recriam a partir de Markdown "
-            f"({', '.join(resultado.tipos_preservados)}); o motivo de cada um está em "
+            f"({preservados}); o motivo de cada um está em "
             "blocos_preservados. Use --apagar-tudo para apagá-los também."
         )
     return saida
 
 
 def cmd_restaurar_bloco(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    """Tira blocos da lixeira pelo ID — o desfazer de ``limpar``/``apagar-bloco``.
+    """Tira blocos da lixeira pelo ID — o desfazer de ``limpar``/``apagar-bloco``."""
 
-    Aceita vários IDs (o normal é desfazer um ``limpar`` inteiro, cujo
-    ``desfazer`` já traz o comando). Um ID que falhar não interrompe os demais;
-    se nenhum voltar, é erro.
-    """
-
-    ids = [_id_notion(valor, "block_id", bloco=True) for valor in args.block_ids]
-    resultado = svc_conteudo.restaurar_blocos(ids, cliente=client_factory())
-    falhas = [{"id": bloco_id, "motivo": motivo} for bloco_id, motivo in resultado.falhas]
-    if falhas and not resultado.restaurados:
-        raise CLIError(
-            "Nenhum bloco foi restaurado: "
-            + "; ".join(f"{item['id']}: {item['motivo']}" for item in falhas),
-            codigo="restauracao_falhou",
-            saida=SAIDA_FALHA,
-            detalhes={"falhas": falhas},
-        )
-    return {
-        "restaurados": resultado.restaurados,
-        "falhas": falhas,
-        "aviso": (
-            "Os blocos restaurados voltam no FIM da página, com o mesmo ID e os "
-            "filhos (a API não os devolve à posição original); use 'reordenar-bloco' "
-            "para reposicioná-los."
-        ),
-    }
+    return op_conteudo.restaurar_bloco(
+        Contexto(client_factory, _criar_tasklist),
+        [_id_notion(valor, "block_id", bloco=True) for valor in args.block_ids],
+    )
 
 
 def cmd_editar_bloco(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -2573,26 +2293,11 @@ def _obter_pares_relacao(args: argparse.Namespace) -> tuple[list[tuple[str, str]
 
 
 def cmd_schema(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    """Descreve o schema real de um database: colunas, tipos, opções e relações.
-
-    É o comando que responde à pergunta que antecede **toda** escrita num
-    database que você não conhece — qual o nome exato da coluna, quais valores
-    o select aceita, o que é calculado pelo Notion e não aceita PATCH, e quais
-    relações são de mão única (precisam ser gravadas nos dois lados).
-
-    Sem ele o caminho era chamar a API do Notion na mão, que é justamente o
-    passo que se pula com pressa — e o erro aparece depois, já gravado.
-    """
-
-    database_id = _id_notion(args.database_id, "database_id")
-    descricao = starter_schema.descrever_database(
-        client_factory().get_database(database_id)
+    return op_databases.schema(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.database_id, "database_id"),
+        so_editaveis=args.editaveis,
     )
-    dados = descricao.para_dict()
-    if args.editaveis:
-        editaveis = {coluna.nome for coluna in descricao.editaveis}
-        dados["colunas"] = [c for c in dados["colunas"] if c["nome"] in editaveis]
-    return dados
 
 
 def cmd_relacionar(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -2610,19 +2315,10 @@ def cmd_relacionar(args: argparse.Namespace, *, client_factory: ClientFactory) -
 
     coluna = _texto_obrigatorio(args.coluna, "coluna")
     pares, lote = _obter_pares_relacao(args)
-    cliente = client_factory()
+    contexto = Contexto(client_factory, _criar_tasklist)
 
     if not lote:
-        origem, destino = pares[0]
-        if chave_de_id(origem) == chave_de_id(destino):
-            raise CLIError("page_a e page_b são a mesma página — nada a relacionar.")
-        return svc_relacoes.relacionar(
-            origem,
-            destino,
-            coluna,
-            desfazer=args.desfazer,
-            cliente=cliente,
-        )
+        return op_databases.relacionar(contexto, *pares[0], coluna, desfazer=args.desfazer)
 
     resultados: list[dict[str, Any]] = []
     for indice, (origem, destino) in enumerate(pares, start=1):
@@ -2642,12 +2338,8 @@ def cmd_relacionar(args: argparse.Namespace, *, client_factory: ClientFactory) -
             resultados.append(item)
             continue
         try:
-            resultado = svc_relacoes.relacionar(
-                origem,
-                destino,
-                coluna,
-                desfazer=args.desfazer,
-                cliente=cliente,
+            resultado = op_databases.relacionar(
+                contexto, origem, destino, coluna, desfazer=args.desfazer
             )
         except (ValueError, NotionSyncError) as exc:
             item.update(ok=False, erro=_erro_lote(exc))
@@ -2667,187 +2359,35 @@ def cmd_relacionar(args: argparse.Namespace, *, client_factory: ClientFactory) -
 
 
 def cmd_relatorios_do_git(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    """Reconstrói relatórios diários a partir do histórico de vários repositórios.
-
-    Um dia de trabalho quase nunca cabe num repositório só: mexe-se na
-    biblioteca, no CLI que a consome e no app que a expõe. Este comando lê todos
-    de uma vez, agrupa por data e escreve **um relatório por dia**, com hora e
-    duração por projeto — nunca só a data.
-
-    É idempotente pela data: dia que já tem relatório é **complementado** (o
-    corpo novo entra abaixo do que já estava), nunca sobrescrito. As
-    propriedades de um relatório existente ficam intactas, porque costumam
-    descrever, em prosa, o mesmo dia com mais contexto do que qualquer log.
-    """
-
-    database_id = _id_notion(args.database, "--database")
-    repositorios = [
-        svc_historico.Repositorio.de_par(nome, caminho)
-        for nome, caminho in _pares_chave_valor(args.repo, "--repo").items()
-    ]
-    # Varredura: listar repositório à mão só acha o que já se lembra, e o dia de
-    # trabalho esquecido, por definição, não está nessa lista.
-    #
-    # A deduplicação é pelo CAMINHO RESOLVIDO, nunca pelo nome: o objetivo de
-    # `--repo` é justamente dar um nome de produto diferente do nome da pasta,
-    # então comparar nomes deixa o mesmo repositório entrar duas vezes e o dia
-    # sai com a mesma lista de commits repetida sob dois títulos.
-    ja_incluidos = {Path(r.caminho).resolve() for r in repositorios}
-    for raiz in args.descobrir or []:
-        for encontrado in svc_historico.descobrir_repositorios(raiz):
-            caminho = Path(encontrado.caminho).resolve()
-            if caminho not in ja_incluidos:
-                ja_incluidos.add(caminho)
-                repositorios.append(encontrado)
-    if not repositorios:
-        raise CLIError(
-            "Informe ao menos um repositório: "
-            '--repo "Nome do projeto=/caminho/do/repo" ou --descobrir /pasta/raiz.'
-        )
-
-    dias = svc_historico.consolidar_dias(
-        repositorios,
-        desde=_normalizar_texto(args.desde) or "",
-        ate=_normalizar_texto(args.ate) or "",
-        autor=_normalizar_texto(args.autor) or "",
-        com_estatisticas=not args.sem_estatisticas,
+    return op_relatorios.relatorios_do_git(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.database, "--database"),
+        repositorios=_pares_chave_valor(args.repo, "--repo"),
+        descobrir=args.descobrir,
+        desde=args.desde,
+        ate=args.ate,
+        autor=args.autor,
+        area=args.area,
+        status=args.status,
+        sem_estatisticas=args.sem_estatisticas,
+        dry_run=args.dry_run,
     )
-
-    previa = [
-        {
-            "data": dia.data,
-            "commits": dia.total_commits,
-            "projetos": list(dia.repositorios),
-            "resumo": dia.resumo(),
-        }
-        for dia in dias
-    ]
-
-    if args.dry_run:
-        return {
-            "dry_run": True,
-            "dias": len(dias),
-            "commits": sum(dia.total_commits for dia in dias),
-            "previa": previa,
-        }
-
-    area = _normalizar_texto(args.area)
-    relatorios = []
-    for dia in dias:
-        propriedades: dict[str, Any] = {
-            "Resumo": starter_properties.rich_text(dia.resumo()),
-            "O que fiz": starter_properties.rich_text(dia.o_que_fiz()),
-        }
-        if area:
-            propriedades["Área"] = starter_properties.select(area)
-        if args.status:
-            propriedades["Status"] = starter_properties.status(args.status)
-        relatorios.append(
-            svc_relatorios.RelatorioDiario(
-                data=dia.data,
-                corpo_markdown=svc_historico.corpo_markdown(dia),
-                propriedades=propriedades,
-            )
-        )
-
-    resultado = svc_relatorios.publicar_relatorios(
-        database_id, relatorios, cliente=client_factory()
-    )
-    return {
-        "dias": len(resultado.relatorios),
-        "criadas": resultado.criadas,
-        "complementadas": resultado.complementadas,
-        "paginas": [
-            {"data": r.data, "acao": r.acao, "id": r.page_id, "blocos": r.blocos_escritos}
-            for r in resultado.relatorios
-        ],
-    }
-
-
-#: Acima disto, uma coluna de resumo parou de ser resumo. Não é um limite
-#: rígido do Notion — é o ponto em que vale avisar em vez de deixar passar
-#: quieto. Medido em 09/09/2026: mais de um agente (este incluído) despejou o
-#: relato do dia inteiro na coluna "O que fiz" (até 7 mil caracteres numa
-#: linha só) e deixou o corpo da página vazio — exatamente o que este comando
-#: existe para não deixar acontecer de novo.
-_LIMIAR_PROPRIEDADE_CURTA = 400
-
-#: (nome da flag exibido no aviso, nome da coluna no Notion, atributo em ``args``)
-_COLUNAS_RESUMO_RELATORIO = (
-    ("--resumo", "Resumo", "resumo"),
-    ("--o-que-fiz", "O que fiz", "o_que_fiz"),
-    ("--bloqueios", "Bloqueios", "bloqueios"),
-    ("--proximos-passos", "Próximos passos", "proximos_passos"),
-)
 
 
 def cmd_relatorio_do_dia(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    """Cria ou complementa a linha do dia em uma database de Relatórios diários.
-
-    Existe para fechar, em código, o que a instrução em prosa ("preencha as
-    colunas E o corpo") deixava ambíguo na prática: ``--corpo`` é o único
-    lugar para o relato completo, em Markdown; as colunas (``--resumo``,
-    ``--o-que-fiz``, ``--bloqueios``, ``--proximos-passos``) são sempre um
-    resumo curto. O comando não impede um resumo comprido — algumas colunas
-    legitimamente precisam de mais espaço —, mas avisa quando uma passa de
-    ``_LIMIAR_PROPRIEDADE_CURTA`` caracteres, porque essa é a marca de que o
-    relato foi parar no lugar errado.
-
-    Idempotente pela data, via
-    :func:`felixo_notion_mcp.services.relatorios_diarios.publicar_relatorios`: dia
-    que já existe é complementado (o corpo novo entra depois do que já
-    estava), nunca sobrescrito; as propriedades de um dia existente ficam como
-    estão, porque costumam descrever o trabalho de outro projeto no mesmo dia.
-    """
-
-    database_id = _id_notion(args.database, "--database")
-    data = _normalizar_texto(args.data) or date.today().isoformat()
-    corpo = (
-        _markdown_da_entrada(args.corpo, _argumento_arquivo_md(args), campo="--corpo") or ""
+    return op_relatorios.relatorio_do_dia(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.database, "--database"),
+        _markdown_da_entrada(args.corpo, _argumento_arquivo_md(args), campo="--corpo"),
+        data=args.data,
+        resumo=args.resumo,
+        o_que_fiz=args.o_que_fiz,
+        bloqueios=args.bloqueios,
+        proximos_passos=args.proximos_passos,
+        status=args.status,
+        area=args.area,
+        permitir_corpo_vazio=args.permitir_corpo_vazio,
     )
-
-    if not corpo and not args.permitir_corpo_vazio:
-        raise CLIError(
-            "--corpo está vazio. O relato completo do dia vai no corpo da página, "
-            "nunca numa propriedade — se não há mesmo nada a registrar hoje além "
-            "das colunas, use --permitir-corpo-vazio."
-        )
-
-    avisos: list[str] = []
-    propriedades: dict[str, Any] = {}
-    for flag, coluna, atributo in _COLUNAS_RESUMO_RELATORIO:
-        texto = _normalizar_texto(getattr(args, atributo))
-        if texto is None:
-            continue
-        if len(texto) > _LIMIAR_PROPRIEDADE_CURTA:
-            avisos.append(
-                f"{flag} tem {len(texto)} caracteres — isso parece relato, não "
-                f"resumo. Considere mover o texto para --corpo e deixar {flag} "
-                "só com o essencial escaneável."
-            )
-        propriedades[coluna] = starter_properties.rich_text(texto)
-    if args.status:
-        propriedades["Status"] = starter_properties.status(args.status)
-    if args.area:
-        propriedades["Área"] = starter_properties.select(args.area)
-
-    relatorio = svc_relatorios.RelatorioDiario(
-        data=data, corpo_markdown=corpo, propriedades=propriedades
-    )
-    resultado = svc_relatorios.publicar_relatorios(
-        database_id, [relatorio], cliente=client_factory()
-    )
-    r = resultado.relatorios[0]
-    saida: dict[str, Any] = {
-        "data": r.data,
-        "id": r.page_id,
-        "acao": r.acao,
-        "blocos_escritos": r.blocos_escritos,
-        "url": r.url,
-    }
-    if avisos:
-        saida["avisos"] = avisos
-    return saida
 
 
 def cmd_buscar(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -2866,42 +2406,28 @@ def cmd_clonar_database(args: argparse.Namespace, *, client_factory: ClientFacto
 
 
 def cmd_criar_subpagina(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    pagina_pai_id = _id_notion(args.pagina_pai_id, "pagina_pai_id")
-    titulo = _texto_obrigatorio(args.titulo, "titulo")
-    criada = svc_estrutura.criar_subpagina(
-        pagina_pai_id,
-        titulo,
-        markdown=_markdown_da_entrada(
-            args.conteudo, _argumento_arquivo_md(args), campo="--conteudo"
-        ),
-        cliente=client_factory(),
+    return op_conteudo.criar_subpagina(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.pagina_pai_id, "pagina_pai_id"),
+        _texto_obrigatorio(args.titulo, "titulo"),
+        _markdown_da_entrada(args.conteudo, _argumento_arquivo_md(args), campo="--conteudo"),
     )
-    return {"id": criada.get("id"), "url": criada.get("url"), "titulo": titulo}
 
 
 def cmd_inspecionar_estrutura(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    pagina_id = _id_notion(args.pagina_id, "pagina_id")
-    arvore = svc_estrutura.inspecionar_estrutura(
-        pagina_id,
-        profundidade=args.profundidade,
-        cliente=client_factory(),
+    return op_workspace.inspecionar_estrutura(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.pagina_id, "pagina_id"),
+        args.profundidade,
     )
-    return arvore.para_dict()
 
 
 def cmd_clonar_estrutura(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    referencia_id = _id_notion(args.pagina_referencia_id, "pagina_referencia_id")
-    destino_id = _id_notion(args.pagina_destino_id, "pagina_destino_id")
-    resumo = svc_estrutura.clonar_estrutura_projeto(
-        referencia_id,
-        destino_id,
-        cliente=client_factory(),
+    return op_workspace.clonar_estrutura(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.pagina_referencia_id, "pagina_referencia_id"),
+        _id_notion(args.pagina_destino_id, "pagina_destino_id"),
     )
-    return {
-        "subpaginas_criadas": resumo.subpaginas_criadas,
-        "databases_clonados": resumo.databases_clonados,
-        "ignorados": resumo.ignorados,
-    }
 
 
 def cmd_copiar_corpo(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -2911,25 +2437,29 @@ def cmd_copiar_corpo(args: argparse.Namespace, *, client_factory: ClientFactory)
     desfazer em falha) vive em ``felixo_notion_mcp.services.copia_corpo``.
     """
 
-    origem = _id_notion(args.origem_id, "origem_id")
-    destino = _id_notion(args.destino_id, "destino_id")
-    resultado = svc_copia_corpo.copiar_corpo(
-        origem,
-        destino,
+    return op_conteudo.copiar_corpo(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.origem_id, "origem_id"),
+        _id_notion(args.destino_id, "destino_id"),
         so_se_vazio=getattr(args, "so_se_vazio", False) is True,
         mesmo_com_database=getattr(args, "mesmo_com_database", False) is True,
         dry_run=getattr(args, "dry_run", False) is True,
         conferir=getattr(args, "conferir", False) is True,
-        cliente=client_factory(),
     )
-    return resultado.para_dict()
 
 
-AVISO_MODELOS = (
-    "A API do Notion lista e preenche modelos, mas não cria modelo nem escolhe o padrão: "
-    "crie modelos em branco pela interface (Novo modelo, sem digitar nada) e defina o "
-    "padrão por lá."
-)
+def cmd_importar_artigo(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
+    return op_conteudo.importar_artigo(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.page_id, "page_id"),
+        args.pasta_imagens,
+    )
+
+
+def cmd_registrar_publicacao(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
+    return op_conteudo.registrar_publicacao(
+        Contexto(client_factory, _criar_tasklist), _id_notion(args.page_id, "page_id"), args.url
+    )
 
 
 def _fonte_indefinida(erro: Any, comando: str) -> CLIError:
@@ -2959,26 +2489,16 @@ def cmd_modelos(args: argparse.Namespace, *, client_factory: ClientFactory) -> A
     database_id = _id_notion(args.database_id, "database_id")
     fonte = _id_opcional(getattr(args, "fonte", None), "--fonte")
     comando = f"notion-tasks modelos {args.acao_modelos} {database_id}"
+    contexto = Contexto(client_factory, _criar_tasklist)
     try:
         if args.acao_modelos == "listar":
-            modelos = svc_modelos.listar_modelos(
-                database_id, data_source_id=fonte, cliente=client_factory()
-            )
-            return {
-                "database_id": database_id,
-                "total": len(modelos),
-                "modelos": [m.para_dict() for m in modelos],
-                "aviso": AVISO_MODELOS,
-            }
-        itens = svc_modelos.carregar_manifesto(
-            Path(_texto_obrigatorio(args.manifesto, "--manifesto"))
-        )
-        resultado = svc_modelos.preencher_modelos(
+            return op_databases.modelos_listar(contexto, database_id, fonte)
+        return op_databases.modelos_preencher(
+            contexto,
             database_id,
-            itens,
-            data_source_id=fonte,
+            _texto_obrigatorio(args.manifesto, "--manifesto"),
+            fonte,
             dry_run=getattr(args, "dry_run", False) is True,
-            cliente=client_factory(),
         )
     except svc_modelos.ManifestoInvalidoError as erro:
         raise CLIError(
@@ -2986,25 +2506,18 @@ def cmd_modelos(args: argparse.Namespace, *, client_factory: ClientFactory) -> A
         ) from erro
     except FonteDeDadosIndefinidaError as erro:
         raise _fonte_indefinida(erro, comando) from erro
-    dados = {"database_id": database_id, **resultado.para_dict(), "aviso": AVISO_MODELOS}
-    return dados
 
 
 def cmd_inventario(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
     """Grava o inventário plano do workspace (datas, caminho, colunas) em JSON."""
 
-    saida = Path(_texto_obrigatorio(args.saida, "--saida"))
-    inicio = time.monotonic()
-    registros = svc_inventario_workspace.varrer_workspace(
-        filtro=getattr(args, "filtro", None), cliente=client_factory()
+    dados = op_workspace.inventario(
+        Contexto(client_factory, _criar_tasklist),
+        _texto_obrigatorio(args.saida, "--saida"),
+        getattr(args, "filtro", None),
     )
-    svc_inventario_workspace.salvar_inventario(registros, saida)
-    return {
-        "saida": str(saida.resolve()),
-        **svc_inventario_workspace.resumir(registros),
-        "segundos": round(time.monotonic() - inicio, 1),
-        "proximo_passo": f"notion-tasks baixar-corpos {saida} --destino <pasta>",
-    }
+    passo = f"notion-tasks baixar-corpos {Path(args.saida.strip())} --destino <pasta>"
+    return {**dados, "proximo_passo": passo}
 
 
 def _progresso_stderr(rotulo: str, a_cada: int) -> Callable[[int, int], None]:
@@ -3020,38 +2533,27 @@ def _progresso_stderr(rotulo: str, a_cada: int) -> Callable[[int, int], None]:
 def cmd_baixar_corpos(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
     """Baixa o Markdown das páginas do inventário, retomável e priorizado."""
 
-    registros = svc_inventario_workspace.carregar_inventario(
-        Path(_texto_obrigatorio(args.inventario, "inventario"))
-    )
-    priorizar = None
-    if _normalizar_texto(getattr(args, "priorizar", None)):
-        try:
-            priorizar = re.compile(args.priorizar, re.IGNORECASE)
-        except re.error as exc:
-            raise CLIError(f"--priorizar não é uma expressão regular válida: {exc}") from exc
-    somente = [_id_notion(d, "--somente-database") for d in args.somente_database or []]
-    ignorar = [_id_notion(d, "--ignorar-database") for d in args.ignorar_database or []]
-    paginas = svc_corpos.selecionar_paginas(
-        registros,
-        ignorar_caminhos=args.ignorar_caminho or [],
-        ignorar_databases=ignorar,
-        somente_databases=somente or None,
+    progresso = _progresso_stderr("baixar-corpos", args.progresso_a_cada)
+    dados = op_workspace.baixar_corpos(
+        Contexto(client_factory, _criar_tasklist, progresso=progresso),
+        _texto_obrigatorio(args.inventario, "inventario"),
+        _texto_obrigatorio(args.destino, "--destino"),
+        ignorar_caminhos=args.ignorar_caminho,
+        ignorar_databases=[
+            _id_notion(d, "--ignorar-database") for d in args.ignorar_database or []
+        ],
+        somente_databases=[
+            _id_notion(d, "--somente-database") for d in args.somente_database or []
+        ],
+        priorizar=getattr(args, "priorizar", None),
+        limite=args.limite,
+        trabalhadores=args.trabalhadores,
         incluir_arquivados=getattr(args, "incluir_arquivados", False) is True,
     )
-    paginas = svc_corpos.ordenar_por_prioridade(paginas, priorizar=priorizar)
-    resultado = svc_corpos.baixar_corpos(
-        paginas,
-        Path(_texto_obrigatorio(args.destino, "--destino")),
-        trabalhadores=args.trabalhadores,
-        limite=args.limite,
-        ao_progredir=_progresso_stderr("baixar-corpos", args.progresso_a_cada),
-        cliente=client_factory(),
-    )
-    dados = resultado.para_dict()
-    if resultado.adiados or resultado.falhas:
+    if dados.get("adiados") or dados.get("falhas"):
         dados["proximo_passo"] = "rode o mesmo comando de novo: o que já baixou é pulado"
     dados["proximo_passo_busca"] = (
-        f'notion-tasks buscar-conteudo {resultado.destino} "<expressão>"'
+        f'notion-tasks buscar-conteudo {dados["destino"]} "<expressão>"'
     )
     return dados
 
@@ -3059,32 +2561,24 @@ def cmd_baixar_corpos(args: argparse.Namespace, *, client_factory: ClientFactory
 def cmd_buscar_conteudo(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
     """Procura uma expressão regular no texto completo baixado por ``baixar-corpos``."""
 
-    ocorrencias = svc_busca.buscar_no_conteudo(
-        Path(_texto_obrigatorio(args.pasta, "pasta")),
+    return op_workspace.buscar_conteudo(
+        Contexto(client_factory, _criar_tasklist),
+        _texto_obrigatorio(args.pasta, "pasta"),
         args.expressao,
-        ignorar_acentos=not getattr(args, "com_acentos", False),
-        ignorar_caixa=not getattr(args, "diferenciar_caixa", False),
-        contexto=args.contexto,
+        margem=args.contexto,
         max_trechos=args.max_trechos,
         limite=args.limite,
+        com_acentos=getattr(args, "com_acentos", False),
+        diferenciar_caixa=getattr(args, "diferenciar_caixa", False),
     )
-    return {
-        "pasta": args.pasta,
-        "expressao": args.expressao,
-        "total_paginas": len(ocorrencias),
-        "ocorrencias": [o.para_dict() for o in ocorrencias],
-    }
 
 
 def cmd_montar_estrutura_projeto(
     args: argparse.Namespace, *, client_factory: ClientFactory
 ) -> Any:
-    pagina_id = _id_notion(args.pagina_id, "pagina_id")
-    resumo = svc_estrutura.montar_estrutura_projeto(pagina_id, cliente=client_factory())
-    return {
-        "subpaginas_criadas": resumo.subpaginas_criadas,
-        "databases_criados": resumo.databases_criados,
-    }
+    return op_workspace.montar_estrutura_projeto(
+        Contexto(client_factory, _criar_tasklist), _id_notion(args.pagina_id, "pagina_id")
+    )
 
 
 def cmd_reordenar_bloco(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -3095,52 +2589,38 @@ def cmd_reordenar_bloco(args: argparse.Namespace, *, client_factory: ClientFacto
     if bool(apos) == bool(args.inicio):
         raise CLIError("Informe exatamente um entre --apos <bloco_id> e --inicio.")
 
-    resultado = svc_reordenacao.reordenar_bloco(
+    return op_conteudo.reordenar_bloco(
+        Contexto(client_factory, _criar_tasklist),
         pagina_id,
         bloco_id,
-        apos_bloco_id=apos,
+        apos=apos,
         inicio=args.inicio,
-        # Sem --dir-backup a biblioteca usa a pasta de estado do usuário (nunca
-        # o diretório corrente, que pode ser um repositório git).
-        diretorio_backup=_normalizar_texto(getattr(args, "dir_backup", None)),
-        cliente=client_factory(),
+        dir_backup=getattr(args, "dir_backup", None),
     )
-
-    return {
-        "bloco_id_antigo": resultado.bloco_id_antigo,
-        "bloco_id_novo": resultado.bloco_id_novo,
-        "tipo": resultado.tipo,
-        "backup_path": resultado.backup_path,
-        "id_mudou": resultado.id_mudou,
-    }
 
 
 def cmd_garantir_coluna(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    database_id = _id_notion(args.database_id, "database_id")
-    nome_coluna = _texto_obrigatorio(args.nome_coluna, "nome_coluna")
     opcoes = _lista_csv(getattr(args, "opcoes", None)) or []
     tipo_base = args.tipo.partition(":")[0].strip().lower()
     if opcoes and tipo_base not in starter_properties.TIPOS_COM_OPCOES:
         raise CLIError("--opcoes só vale para colunas select e multi_select.")
-    definicao = starter_properties.schema_propriedade(
+    return op_databases.garantir_coluna(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.database_id, "database_id"),
+        _texto_obrigatorio(args.nome_coluna, "nome_coluna"),
         args.tipo,
-        relacionar_com=_id_opcional(getattr(args, "relacionar_com", None), "--relacionar-com"),
         opcoes=opcoes,
+        relacionar_com=_id_opcional(getattr(args, "relacionar_com", None), "--relacionar-com"),
     )
-
-    criada = svc_schema.garantir_coluna(
-        database_id, nome_coluna, definicao, cliente=client_factory()
-    )
-    return {"database_id": database_id, "coluna": nome_coluna, "tipo": args.tipo, "criada": criada}
 
 
 def cmd_renomear_coluna(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    database_id = _id_notion(args.database_id, "database_id")
-    nome_atual = _texto_obrigatorio(args.nome_atual, "nome_atual")
-    novo_nome = _texto_obrigatorio(args.novo_nome, "novo_nome")
-
-    svc_schema.renomear_coluna(database_id, nome_atual, novo_nome, cliente=client_factory())
-    return {"database_id": database_id, "coluna_antiga": nome_atual, "coluna_nova": novo_nome}
+    return op_databases.renomear_coluna(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.database_id, "database_id"),
+        _texto_obrigatorio(args.nome_atual, "nome_atual"),
+        _texto_obrigatorio(args.novo_nome, "novo_nome"),
+    )
 
 
 def cmd_remover_coluna(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -3154,7 +2634,9 @@ def cmd_remover_coluna(args: argparse.Namespace, *, client_factory: ClientFactor
             "do database. Confira com 'schema' e repita com --sim.",
             proximo_passo=f'notion-tasks remover-coluna {database_id} "{coluna}" --sim',
         )
-    return svc_schema.remover_coluna(database_id, coluna, cliente=client_factory())
+    return op_databases.remover_coluna(
+        Contexto(client_factory, _criar_tasklist), database_id, coluna, confirmar=True
+    )
 
 
 def cmd_atualizar_github(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -3194,13 +2676,13 @@ def cmd_exportar_docx(args: argparse.Namespace, *, client_factory: ClientFactory
         raise CLIError(
             "Informe --database ou configure NOTION_REPORTS_DATABASE_ID/NOTION_DATABASE_ID."
         )
-    return svc_relatorios_docx.exportar_relatorios_docx(
-        database_id=database_id,
-        data_inicio=_texto_obrigatorio(args.de, "de"),
-        data_fim=_texto_obrigatorio(args.ate, "ate"),
-        saida=_texto_obrigatorio(args.saida, "saida"),
+    return op_relatorios.exportar_docx(
+        Contexto(client_factory, _criar_tasklist),
+        database_id,
+        _texto_obrigatorio(args.de, "de"),
+        _texto_obrigatorio(args.ate, "ate"),
+        _texto_obrigatorio(args.saida, "saida"),
         campo_data=_texto_obrigatorio(args.campo_data, "campo_data"),
-        cliente=client_factory(),
     )
 
 
@@ -3303,10 +2785,11 @@ def cmd_mover_database(args: argparse.Namespace, *, client_factory: ClientFactor
 
 
 def cmd_renomear_database(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
-    database_id = _id_notion(args.database_id, "database_id")
-    novo_titulo = _texto_obrigatorio(args.novo_titulo, "novo_titulo")
-    client_factory().renomear_database(database_id, novo_titulo)
-    return {"id": database_id, "titulo": novo_titulo}
+    return op_databases.renomear_database(
+        Contexto(client_factory, _criar_tasklist),
+        _id_notion(args.database_id, "database_id"),
+        _texto_obrigatorio(args.novo_titulo, "novo_titulo"),
+    )
 
 
 def cmd_ordenar_view(args: argparse.Namespace, *, client_factory: ClientFactory) -> Any:
@@ -4588,6 +4071,28 @@ def construir_parser() -> argparse.ArgumentParser:
         help="aceita escrever num destino que contém database",
     )
 
+    importar_artigo = sub.add_parser(
+        "importar-artigo",
+        help="lê uma página como artigo para publicar: título, Markdown de blog e a lista de "
+        "imagens com legenda. Não altera o Notion (para levar rascunhos ao Notion, "
+        "'importar-artigos')",
+    )
+    importar_artigo.add_argument("page_id")
+    importar_artigo.add_argument(
+        "--pasta-imagens",
+        dest="pasta_imagens",
+        metavar="PASTA",
+        help="baixa as imagens para esta pasta; sem ela, vêm as URLs, que expiram em ~1 h",
+    )
+
+    registrar_publicacao = sub.add_parser(
+        "registrar-publicacao",
+        help="grava na linha do artigo a URL do post e o status de publicado; sem certeza da "
+        "coluna ou da opção, não grava e diz por quê em 'avisos'",
+    )
+    registrar_publicacao.add_argument("page_id")
+    registrar_publicacao.add_argument("url", help="URL do post publicado")
+
     montar_estrutura_projeto = sub.add_parser(
         "montar-estrutura-projeto",
         help="aplica o padrão fixo de projeto do workspace (## Acompanhamento com 4 "
@@ -5190,6 +4695,10 @@ def _despachar(
         dados = cmd_modelos(args, client_factory=client_factory)
     elif comando == "copiar-corpo":
         dados = cmd_copiar_corpo(args, client_factory=client_factory)
+    elif comando == "importar-artigo":
+        dados = cmd_importar_artigo(args, client_factory=client_factory)
+    elif comando == "registrar-publicacao":
+        dados = cmd_registrar_publicacao(args, client_factory=client_factory)
     elif comando == "clonar-estrutura":
         dados = cmd_clonar_estrutura(args, client_factory=client_factory)
     elif comando == "montar-estrutura-projeto":

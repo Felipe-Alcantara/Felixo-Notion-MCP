@@ -53,8 +53,17 @@ def _assert_compativel(nome: str, antes: dict, atual: dict) -> None:
             )
 
 
-def test_fachada_aceita_exatamente_as_mesmas_linhas_de_comando():
-    assert retratar_parser(unificada.construir_parser()) == RETRATO["unificada"]
+def test_fachada_aceita_as_mesmas_linhas_de_comando():
+    atual = retratar_parser(unificada.construir_parser())
+    # Única opção acrescentada desde o retrato: `mcp start --conjunto`, opcional.
+    inicio = atual["subcomandos"]["mcp"]["subcomandos"]["start"]
+    _assert_compativel(
+        "mcp start",
+        RETRATO["unificada"]["subcomandos"]["mcp"]["subcomandos"]["start"],
+        inicio,
+    )
+    inicio["argumentos"] = [a for a in inicio["argumentos"] if a["destino"] != "conjunto"]
+    assert atual == RETRATO["unificada"]
 
 
 def test_perfis_continuam_no_mesmo_caminho(tmp_path, monkeypatch):

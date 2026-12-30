@@ -511,5 +511,8 @@ def test_mcp_start_roda_o_servidor_neste_processo_com_o_perfil_ja_aplicado(monke
     monkeypatch.setattr(server, "main", passos.append)
 
     argumentos = ["--perfil", "casa", "mcp", "start", "--transport", "streamable-http"]
-    assert unificada.main(argumentos) == 0
-    assert passos == ["casa", ["--transport", "streamable-http"]]
+    assert unificada.main([*argumentos, "--conjunto", "essencial"]) == 0
+    assert passos == [
+        "casa",
+        ["--transport", "streamable-http", "--conjunto", "essencial"],
+    ]

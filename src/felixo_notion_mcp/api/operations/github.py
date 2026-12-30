@@ -48,10 +48,7 @@ def atualizar_pagina_projeto(
     privado: bool = False,
     atualizado_em: str | None = None,
 ) -> dict[str, Any]:
-    """Atualiza uma página de projeto com metadados normalizados do GitHub.
-
-    Ferramenta de escrita idempotente — requer confirmacao do usuario.
-    """
+    """Atualiza uma página de projeto com os metadados do GitHub informados."""
 
     from felixo_notion_mcp.integrations.github import RepoInfo
     from felixo_notion_mcp.services import projetos as svc
@@ -93,17 +90,15 @@ def atualizar_github(
     apenas_mudancas: bool = False,
     contas_sem_readme: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Re-sincroniza o database GITHUB com propriedades e README.
-
-    Ferramenta de escrita idempotente — requer confirmacao do usuario.
+    """Sincroniza o database GITHUB com os repositórios das contas: propriedades e README.
 
     Args:
-        contas: Contas GitHub, handles ou URLs de perfil.
-        database_id: Database de destino. Se omitido, usa NOTION_DATABASE_ID.
-        sem_readme: Quando verdadeiro, atualiza so propriedades.
-        sem_arquivados: Quando verdadeiro, ignora repositorios arquivados.
-        apenas_mudancas: Quando verdadeiro, pula paginas existentes sem mudanca.
-        contas_sem_readme: Contas em que o README nao e copiado.
+        contas: Contas do GitHub, handles ou URLs de perfil.
+        database_id: Database de destino (padrão: o de tarefas configurado).
+        sem_readme: Atualiza só as propriedades.
+        sem_arquivados: Ignora repositórios arquivados.
+        apenas_mudancas: Pula repositório sem mudança desde a última vez.
+        contas_sem_readme: Contas em que o README não é copiado.
     """
 
     from felixo_notion_mcp.services import inventario_github as svc

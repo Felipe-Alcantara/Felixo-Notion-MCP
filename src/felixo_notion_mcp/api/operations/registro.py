@@ -67,7 +67,8 @@ class Operacao:
 
     ``cli`` é o comando equivalente da CLI, ou ``None`` quando não há. ``antigo`` é o nome
     ``notion.*`` que a ferramenta tinha: o servidor MCP ainda o aceita, sem o listar. Com
-    ``mcp=False`` a operação serve outra borda e ainda não tem ferramenta.
+    ``mcp=False`` a operação serve outra borda e não tem ferramenta. ``essencial`` a põe no
+    conjunto pequeno de ferramentas, para o cliente que carrega todas no contexto do modelo.
     """
 
     efeito: Efeito
@@ -75,6 +76,7 @@ class Operacao:
     executar: Callable[..., Any]
     antigo: str | None = None
     mcp: bool = True
+    essencial: bool = False
 
     @property
     def nome(self) -> str:
@@ -94,12 +96,17 @@ OPERACOES: list[Operacao] = []
 
 
 def operacao(
-    efeito: Efeito, *, cli: str | None, antigo: str | None = None, mcp: bool = True
+    efeito: Efeito,
+    *,
+    cli: str | None,
+    antigo: str | None = None,
+    mcp: bool = True,
+    essencial: bool = False,
 ) -> Callable[[_F], _F]:
     """Registra a função decorada, que recebe o ``Contexto`` como primeiro argumento."""
 
     def registrar(executar: _F) -> _F:
-        OPERACOES.append(Operacao(efeito, cli, executar, antigo, mcp))
+        OPERACOES.append(Operacao(efeito, cli, executar, antigo, mcp, essencial))
         return executar
 
     return registrar

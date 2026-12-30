@@ -24,12 +24,14 @@ Uso::
 
     notion-automacoes-mcp                   # stdio (padrao)
     notion-automacoes-mcp --transport streamable-http  # debug HTTP local
+    notion-automacoes-mcp --conjunto essencial         # so as ferramentas do dia a dia
     python3 -m felixo_notion_mcp.api.mcp.server        # o mesmo, sem o executavel
 """
 
 from __future__ import annotations
 
 import argparse
+import inspect
 import json
 import logging
 import os
@@ -39,7 +41,7 @@ from typing import Any, Literal, TypeVar
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
-from mcp.types import CallToolResult, TextContent, ToolAnnotations
+from mcp.types import CallToolResult, TextContent, Tool, ToolAnnotations
 
 from felixo_notion_mcp import NotionClient, NotionConfigurationError, TaskList, __version__
 from felixo_notion_mcp.api.cli.erros import SAIDA_USO, ErroClassificado, classificar_erro
@@ -80,6 +82,14 @@ _ANOTACOES = {
     ),
 }
 
+#: Fim da descricao de quem grava: nem todo cliente mostra as anotacoes ao modelo.
+_AVISOS = {
+    Efeito.LEITURA: "",
+    Efeito.CRIACAO: "\n\nGrava: confirme com o usuário antes.",
+    Efeito.ALTERACAO: "\n\nGrava: confirme com o usuário antes.",
+    Efeito.DESTRUTIVA: "\n\nDESTRUTIVA: confirme com o usuário e mande confirmar=true.",
+}
+
 _T = TypeVar("_T")
 _log = logging.getLogger(__name__)
 Transport = Literal["stdio", "streamable-http"]
@@ -94,6 +104,14 @@ _NOMES_ANTIGOS = {op.antigo: op for op in OPERACOES if op.antigo}
 
 class _Servidor(MCPServer):
     """``MCPServer`` que atende pelos nomes ``notion.*`` e devolve erro no envelope da CLI."""
+
+    async def list_tools(self) -> list[Tool]:
+        ferramentas = await super().list_tools()
+        for ferramenta in ferramentas:
+            # O pydantic repete o nome de cada campo em ``title``: so gasta contexto.
+            for campo in ferramenta.input_schema.get("properties", {}).values():
+                campo.pop("title", None)
+        return ferramentas
 
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Any = None
@@ -194,6 +212,10 @@ def _executar(acao: Callable[[], _T]) -> _T:
 
     try:
         return acao()
+    except (FileNotFoundError, NotADirectoryError, IsADirectoryError, PermissionError) as exc:
+        # So as ferramentas de arquivo local chegam aqui, com um caminho que veio na chamada.
+        erro = ErroClassificado("validacao", f"Arquivo local: {exc}", SAIDA_USO)
+        raise EntradaInvalidaError(_envelope(erro)) from exc
     except Exception as exc:
         erro = classificar_erro(exc)
         if erro.codigo == "erro_interno":
@@ -237,7 +259,8 @@ def _ferramenta(operacao: Operacao) -> Callable[..., Any]:
 
     # O SDK monta o schema a partir da assinatura e o titulo dele a partir do nome.
     chamar.__name__ = operacao.nome
-    chamar.__doc__ = operacao.executar.__doc__
+    descricao = inspect.cleandoc(operacao.executar.__doc__ or "")
+    chamar.__doc__ = descricao + _AVISOS[operacao.efeito]
     chamar.__signature__ = operacao.assinatura
     return chamar
 
@@ -252,24 +275,35 @@ for _operacao in OPERACOES:
 # ---------------------------------------------------------------------------
 
 
-def _resolver_transporte(argv: Sequence[str] | None = None) -> Transport:
-    """Resolve o transporte solicitado pela CLI."""
+def _ler_argumentos(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    """Le o transporte e o conjunto de ferramentas pedidos na linha de comando."""
 
-    parser = argparse.ArgumentParser(description="Servidor MCP de tarefas do Notion.")
+    parser = argparse.ArgumentParser(description="Servidor MCP do Notion.")
     parser.add_argument(
         "--transport",
         choices=("stdio", "streamable-http"),
         default="stdio",
         help="Transporte MCP (padrao: stdio).",
     )
-    args = parser.parse_args(argv)
-    return args.transport
+    parser.add_argument(
+        "--conjunto",
+        choices=("completo", "essencial"),
+        default="completo",
+        help="Ferramentas anunciadas (padrao: completo).",
+    )
+    return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    """Inicia o servidor no transporte escolhido."""
+    """Inicia o servidor no transporte e com o conjunto escolhidos."""
 
-    mcp.run(transport=_resolver_transporte(argv))
+    args = _ler_argumentos(argv)
+    if args.conjunto == "essencial":
+        for operacao in OPERACOES:
+            if operacao.mcp and not operacao.essencial:
+                mcp.remove_tool(operacao.nome)
+    transporte: Transport = args.transport
+    mcp.run(transport=transporte)
 
 
 if __name__ == "__main__":
