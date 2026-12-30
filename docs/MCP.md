@@ -34,7 +34,7 @@ ferramentas; o Felixo-AI-Core decide qual agente usa qual ferramenta.
            │ MCP (stdio)
 ┌──────────▼──────────────────────┐
 │  api/mcp/server.py (este repo)  │
-│  Ferramentas notion.*           │
+│  Uma ferramenta por operação    │
 │  Invólucros sobre services/     │
 └──────────┬──────────────────────┘
            │ integrations/notion_client.py
@@ -54,28 +54,28 @@ deste documento: [biblioteca](#ferramentas-da-biblioteca-2026-10-20) (7),
 
 | Ferramenta | Acesso | Confirmação | O que faz |
 |---|---|---|---|
-| `notion.list_tasks` | read | não | Lista tarefas, com filtro opcional por status |
-| `notion.create_task` | write | sim | Cria uma nova tarefa |
-| `notion.move_status` | write | sim | Move uma tarefa para outro status |
-| `notion.conclude_task` | write | sim | Conclui uma tarefa com o status informado |
-| `notion.update_project_page` | write | sim | Atualiza metadados de uma página de projeto |
-| `notion.search` | read | não | Pesquisa páginas e databases visíveis à integração |
-| `notion.read_page_content` | read | não | Lê o conteúdo (corpo) de uma página como Markdown; se o ID for um database, avisa e já traz as linhas. O texto literal que a releitura tomaria por sintaxe sai com barra: marcador de ênfase (`a\*b e c\*d`), começo de bloco (`1\. passo`, `\- item`, `\---`), crase, link (`\[x](y)`), tag (`\<b>`) e entidade (`\&amp;`). Mantenha a barra ao regravar: é ela que devolve o mesmo texto |
-| `notion.list_database_rows` | read | não | Lista as linhas de um database (resolve *data sources* do modelo novo do Notion) |
-| `notion.clone_database` | write | sim | Clona um database com todas as propriedades, sem vínculo com a origem (auto-relações apontam pro clone, externas são preservadas; copia linhas opcionalmente, com as ligações entre elas). Se falhar no meio, o clone incompleto vai para a lixeira |
-| `notion.append_content` | write | sim | Anexa conteúdo (Markdown) ao final de uma página; o recuo do Markdown é conteúdo e chega intacto (uma lista recuada por igual não vira lista aninhada); a barra escapa pontuação, como no CommonMark (`\*` é um asterisco no texto, não um marcador; `\<b>` e `\&amp;` ficam como texto). Devolve `id`, `blocos_anexados` (a contagem, um número) e `blocos_criados` (`id` e `tipo` de cada bloco de topo) |
-| `notion.edit_block` | write | sim | Substitui o texto de um bloco existente. Lê o bloco antes: texto sem prefixo mantém o tipo, `5. `, `- ` e `> ` de outro tipo são o começo do texto (`5. Desligar` num título grava o título `5. Desligar`), num bloco de código o texto inteiro é o código (com o recuo inicial) e a edição que perderia menção, equação, sublinhado ou cor é recusada (para ela, `notion.replace_text`) |
-| `notion.replace_text` | write | sim | Troca um trecho do texto de um bloco (`antigo` por `novo`) sem mexer no resto: menção, equação, link, cor e sublinhado ficam como estavam. O trecho é texto puro e precisa caber numa formatação só; se aparecer mais de uma vez, é recusado sem `todas`. Devolve `id`, `editado`, `ocorrencias` e `markdown` (o bloco como ficou) |
-| `notion.delete_block` | **delete** | **sim** | Apaga (arquiva) um bloco — **destrutivo** |
-| `notion.update_github_inventory` | write | sim | Sincroniza o inventário de repositórios do GitHub (o `atualizar-github` da CLI; veja [GITHUB-DATABASE.md](GITHUB-DATABASE.md)) |
-| `notion.create_database` | write | sim | Cria um database numa página, com schema tipado |
-| `notion.import_spreadsheet` | write | sim | Importa `.xlsx`/`.csv` local para um database, com upsert por `Origem` (`arquivo:linha`) |
-| `notion.upload_file` | write | sim | Sobe um arquivo local (até 20 MB; 5 MB no plano gratuito do Notion) e o anexa numa propriedade de arquivos |
-| `notion.move_page` | write | sim | Move uma página para outra página ou database; página que contém databases não se move por aqui |
-| `notion.move_database` | write | sim | Move um database inteiro para outra página |
+| `listar` | read | não | Lista tarefas, com filtro opcional por status, duração e áreas |
+| `criar` | write | sim | Cria uma nova tarefa |
+| `mover` | write | sim | Move uma tarefa para outro status |
+| `concluir` | write | sim | Conclui uma tarefa com o status informado |
+| `atualizar_pagina_projeto` | write | sim | Atualiza metadados de uma página de projeto |
+| `buscar` | read | não | Pesquisa páginas e databases visíveis à integração |
+| `conteudo` | read | não | Lê o conteúdo (corpo) de uma página como Markdown; se o ID for um database, avisa e já traz as linhas. O texto literal que a releitura tomaria por sintaxe sai com barra: marcador de ênfase (`a\*b e c\*d`), começo de bloco (`1\. passo`, `\- item`, `\---`), crase, link (`\[x](y)`), tag (`\<b>`) e entidade (`\&amp;`). Mantenha a barra ao regravar: é ela que devolve o mesmo texto |
+| `linhas` | read | não | Lista as linhas de um database (resolve *data sources* do modelo novo do Notion) |
+| `clonar_database` | write | sim | Clona um database com todas as propriedades, sem vínculo com a origem (auto-relações apontam pro clone, externas são preservadas; copia linhas opcionalmente, com as ligações entre elas). Se falhar no meio, o clone incompleto vai para a lixeira |
+| `escrever` | write | sim | Anexa conteúdo (Markdown) ao final de uma página; o recuo do Markdown é conteúdo e chega intacto (uma lista recuada por igual não vira lista aninhada); a barra escapa pontuação, como no CommonMark (`\*` é um asterisco no texto, não um marcador; `\<b>` e `\&amp;` ficam como texto). Devolve `id`, `blocos_anexados` (a contagem, um número) e `blocos_criados` (`id` e `tipo` de cada bloco de topo) |
+| `editar_bloco` | write | sim | Substitui o texto de um bloco existente. Lê o bloco antes: texto sem prefixo mantém o tipo, `5. `, `- ` e `> ` de outro tipo são o começo do texto (`5. Desligar` num título grava o título `5. Desligar`), num bloco de código o texto inteiro é o código (com o recuo inicial) e a edição que perderia menção, equação, sublinhado ou cor é recusada (para ela, `trocar_trecho`) |
+| `trocar_trecho` | write | sim | Troca um trecho do texto de um bloco (`antigo` por `novo`) sem mexer no resto: menção, equação, link, cor e sublinhado ficam como estavam. O trecho é texto puro e precisa caber numa formatação só; se aparecer mais de uma vez, é recusado sem `todas`. Devolve `id`, `editado`, `ocorrencias` e `markdown` (o bloco como ficou) |
+| `apagar_bloco` | **delete** | **sim** | Apaga (arquiva) um bloco — **destrutivo**: só executa com `confirmar=true` |
+| `atualizar_github` | write | sim | Sincroniza o inventário de repositórios do GitHub (o `atualizar-github` da CLI; veja [GITHUB-DATABASE.md](GITHUB-DATABASE.md)) |
+| `criar_database` | write | sim | Cria um database numa página, com schema tipado |
+| `importar_planilha` | write | sim | Importa `.xlsx`/`.csv` local para um database, com upsert por `Origem` (`arquivo:linha`) |
+| `anexar_arquivo` | write | sim | Sobe um arquivo local (até 20 MB; 5 MB no plano gratuito do Notion) e o anexa numa propriedade de arquivos |
+| `mover_pagina` | write | sim | Move uma página para outra página ou database; página que contém databases não se move por aqui |
+| `mover_database` | write | sim | Move um database inteiro para outra página |
 
 As ferramentas de tarefas/projetos cobrem as **propriedades**; as de conteúdo
-(`search`, `read_page_content`, `append_content`, `edit_block`, `replace_text`, `delete_block`)
+(`buscar`, `conteudo`, `escrever`, `editar_bloco`, `trocar_trecho`, `apagar_bloco`)
 dão acesso ao **corpo** das páginas — qualquer página visível à integração, não
 só os databases configurados. Assim a IA pesquisa, lê notas, escreve e edita
 conteúdo, e — com confirmação — apaga blocos.
@@ -91,25 +91,77 @@ upstream.
 
 As ferramentas declaram anotações MCP. Nas 19 da tabela:
 
-- **read** (`notion.list_tasks`, `notion.search`, `notion.read_page_content`,
-  `notion.list_database_rows`): `readOnlyHint=True`, `destructiveHint=False`,
+- **read** (`listar`, `buscar`, `conteudo`,
+  `linhas`): `readOnlyHint=True`, `destructiveHint=False`,
   `openWorldHint=True`
-- **create** (`notion.create_task`, `notion.append_content`, `notion.replace_text`, `notion.clone_database`,
-  `notion.create_database`, `notion.import_spreadsheet`, `notion.upload_file`):
+- **create** (`criar`, `escrever`, `trocar_trecho`, `clonar_database`,
+  `criar_database`, `importar_planilha`, `anexar_arquivo`):
   `readOnlyHint=False`, `destructiveHint=False`, `idempotentHint=False`,
   `openWorldHint=True`
-- **update** (`notion.move_status`, `notion.conclude_task`,
-  `notion.update_project_page`, `notion.update_github_inventory`, `notion.edit_block`,
-  `notion.move_page`, `notion.move_database`):
+- **update** (`mover`, `concluir`,
+  `atualizar_pagina_projeto`, `atualizar_github`, `editar_bloco`,
+  `mover_pagina`, `mover_database`):
   `readOnlyHint=False`, `destructiveHint=False`, `idempotentHint=True`,
   `openWorldHint=True`
-- **delete** (`notion.delete_block`): `readOnlyHint=False`,
+- **delete** (`apagar_bloco`): `readOnlyHint=False`,
   **`destructiveHint=True`**, `idempotentHint=True`, `openWorldHint=True` — o
   host deve sempre confirmar antes de executar
 
 Essas anotações são apenas **hints do protocolo**. A confirmação obrigatória é
-responsabilidade do host: o catálogo do Felixo-AI-Core deve registrar toda ferramenta
-`write` com `requiresConfirmation: true`.
+responsabilidade do host ([quem pede a confirmação](#quem-pede-a-confirmação)). A
+ferramenta destrutiva tem uma trava a mais: sem `confirmar=true` ela não faz nada e diz o
+que aconteceria.
+
+### Nomes antigos (`notion.*`)
+
+Em 30/12/2026 as ferramentas trocaram de nome: sem ponto, em português e igual ao comando
+da CLI (`editar-bloco` → `editar_bloco`), porque a API do Claude só aceita letras, números,
+`_` e `-` em nome de ferramenta. `tools/list` traz só os nomes novos. `tools/call` **ainda
+aceita os antigos**, com os mesmos argumentos, e registra um aviso no log do servidor. Eles
+saem na versão 0.7.0.
+
+Quem precisa mexer em algo:
+
+- **Regra de permissão do cliente** (no Claude Code, `mcp__<servidor>__notion_delete_block`
+  em `deny`, `ask` ou `allow`): troque pelo nome novo. Uma regra de bloqueio com o nome
+  antigo **não bloqueia** o novo.
+- **Prompt ou skill que cita `notion.*`**: continua entendido, mas o nome da lista é o novo.
+- **Script que chama por MCP**: nada até a 0.7.0. `listar`, `criar`, `mover` e `concluir`
+  passaram a devolver também `duracao`, `areas` e `areas_nomes`.
+
+| Antes | Agora |
+|---|---|
+| `notion.append_content` | `escrever` |
+| `notion.article_to_pdf` | `artigo_pdf` |
+| `notion.carry_over_daily_log` | `registro_diario_pendencias` |
+| `notion.clone_database` | `clonar_database` |
+| `notion.conclude_task` | `concluir` |
+| `notion.create_database` | `criar_database` |
+| `notion.create_task` | `criar` |
+| `notion.delete_block` | `apagar_bloco` |
+| `notion.discover_articles` | `coletar_artigos` |
+| `notion.edit_block` | `editar_bloco` |
+| `notion.ensure_daily_log_day` | `registro_diario_garantir` |
+| `notion.estimate_daily_log` | `registro_diario_estimar` |
+| `notion.extract_article` | `artigo_markdown` |
+| `notion.generate_cover` | `gerar_capa` |
+| `notion.import_articles` | `importar_artigos` |
+| `notion.import_spreadsheet` | `importar_planilha` |
+| `notion.import_tasks` | `importar_tarefas` |
+| `notion.list_database_rows` | `linhas` |
+| `notion.list_tasks` | `listar` |
+| `notion.move_database` | `mover_database` |
+| `notion.move_page` | `mover_pagina` |
+| `notion.move_status` | `mover` |
+| `notion.read_page_content` | `conteudo` |
+| `notion.replace_text` | `trocar_trecho` |
+| `notion.search` | `buscar` |
+| `notion.set_page_appearance` | `aparencia` |
+| `notion.sort_view` | `ordenar_view` |
+| `notion.translate_markdown` | `traduzir` |
+| `notion.update_github_inventory` | `atualizar_github` |
+| `notion.update_project_page` | `atualizar_pagina_projeto` |
+| `notion.upload_file` | `anexar_arquivo` |
 
 ---
 
@@ -204,58 +256,15 @@ abaixo é o contrato esperado para o cliente de servidores MCP externos:
 }
 ```
 
-### Contrato do catálogo
+### Quem pede a confirmação
 
-Em 25 de junho de 2026, o catálogo real em
-`app/electron/services/mcp/felixo-tool-catalog.cjs` incorporou a camada `notion`
-no commit `75c8a12`. As entradas registradas são:
-
-```javascript
-{
-  name: 'notion.list_tasks',
-  layer: 'notion',
-  access: 'read',
-  status: 'planned',
-  description: 'List Notion tasks, optionally filtered by status.',
-},
-{
-  name: 'notion.create_task',
-  layer: 'notion',
-  access: 'write',
-  status: 'planned',
-  requiresConfirmation: true,
-  description: 'Create a task in Notion after confirmation.',
-},
-{
-  name: 'notion.move_status',
-  layer: 'notion',
-  access: 'write',
-  status: 'planned',
-  requiresConfirmation: true,
-  description: 'Move a Notion task to another status after confirmation.',
-},
-{
-  name: 'notion.conclude_task',
-  layer: 'notion',
-  access: 'write',
-  status: 'planned',
-  requiresConfirmation: true,
-  description: 'Conclude a Notion task after confirmation.',
-},
-{
-  name: 'notion.update_project_page',
-  layer: 'notion',
-  access: 'write',
-  status: 'planned',
-  requiresConfirmation: true,
-  description: 'Update a Notion project page after confirmation.',
-},
-```
-
-O catálogo fixa a política de confirmação do host. O status `planned` exibido no
-snapshot acima descreve o catálogo do Felixo-AI-Core em 25/06/2026, não a
-publicação do pacote nem a disponibilidade do servidor neste repositório. O
-servidor pode ser validado diretamente por `stdio` ou Streamable HTTP.
+As anotações são só avisos: quem pergunta à pessoa é o cliente. No Felixo-AI-Core (conferido
+em 30/12/2026), um servidor cadastrado pela pessoa cai nas regras de
+`app/electron/services/claude-ask-risky-rules.cjs`, que olham pedaços do **nome** da
+ferramenta, em inglês (`delete`, `remove`, `trash`...). `apagar_bloco` casava com
+`delete`; `apagar_bloco` só casa quando a lista ganhar `apagar`. Até lá, o que segura um
+apagar acidental é o `confirmar=true`. O catálogo `felixo-tool-catalog.cjs`, que listava
+cinco destas ferramentas, foi apagado do AI Core em 22/12/2026 porque nada o usava.
 
 ---
 
@@ -269,15 +278,15 @@ servidor pode ser validado diretamente por `stdio` ou Streamable HTTP.
    `tasklist` injetável. O MCP server cria a `TaskList` e injeta, seguindo o
    mesmo padrão que os testes usam.
 
-3. **Delete protegido**: `notion.delete_block` arquiva blocos e é destrutiva. A
-   ferramenta declara `destructiveHint=True`; o host deve exigir confirmação antes
-   de executar. Mudanças de tarefa, conteúdo e páginas de projeto também requerem
+3. **Delete protegido**: `apagar_bloco` arquiva blocos e é destrutiva. A
+   ferramenta declara `destructiveHint=True` e só executa com `confirmar=true`; o host
+   deve exigir confirmação antes de executar. Mudanças de tarefa, conteúdo e páginas de projeto também requerem
    confirmação no host.
 
 4. **Transportes**: `stdio` é o padrão local para o Felixo-AI-Core. Streamable HTTP
    existe apenas para depuração local. SSE legado não é exposto.
 
-5. **Página de projeto por caso de uso**: `notion.update_project_page` constrói um
+5. **Página de projeto por caso de uso**: `atualizar_pagina_projeto` constrói um
    `RepoInfo` normalizado e delega a `services.projetos.atualizar_pagina_projeto`.
    O serviço reutiliza `CamposProjeto` e o mapeamento da sincronização GitHub; o MCP
    não monta payload cru do Notion.
@@ -303,7 +312,8 @@ uv run python -m pytest tests/api/mcp/ tests/services/test_services_projetos.py 
 
 Os testes cobrem:
 
-- superfície pública com namespace `notion.*`;
+- superfície pública (`tests/contrato/retrato_mcp.json`) e os nomes antigos, que ainda respondem
+  (`tests/contrato/test_nomes_mcp.py`);
 - anotações MCP de leitura, criação e atualização;
 - serialização de `Tarefa` sem expor `bruto`;
 - validação de entradas e variáveis de ambiente;
@@ -332,11 +342,11 @@ ao `initialize` em `http://127.0.0.1:8000/mcp`.
 ## Ferramentas da biblioteca (2026-10-20)
 
 Além das 19 ferramentas de tarefas e conteúdo, o servidor expõe a biblioteca como cascas
-finas sobre os mesmos serviços da CLI: `notion.set_page_appearance` (ícone e capa; imagem
-local acima do limite sobe comprimida), `notion.discover_articles`, `notion.extract_article`
-(o campo `markdown` traz só o miolo, pronto para a `notion.article_to_pdf`),
-`notion.translate_markdown` (OpenRouter, código e recuo inicial intactos), `notion.article_to_pdf`,
-`notion.generate_cover` e `notion.import_articles` (rascunhos para um database, sem duplicar;
+finas sobre os mesmos serviços da CLI: `aparencia` (ícone e capa; imagem
+local acima do limite sobe comprimida), `coletar_artigos`, `artigo_markdown`
+(o campo `markdown` traz só o miolo, pronto para a `artigo_pdf`),
+`traduzir` (OpenRouter, código e recuo inicial intactos), `artigo_pdf`,
+`gerar_capa` e `importar_artigos` (rascunhos para um database, sem duplicar;
 `dry_run` por padrão). Geração de PDF, capas e redução de imagens pedem o extra
 `[biblioteca]` (markdown, pyyaml, pillow) e, no caso do PDF, Edge ou Chrome instalado.
 
@@ -345,16 +355,16 @@ local acima do limite sobe comprimida), `notion.discover_articles`, `notion.extr
 Quatro ferramentas sobre os serviços `views` e `registro_diario`, as mesmas dos comandos
 `ordenar-view` e `registro-diario` da CLI:
 
-- `notion.sort_view` — ordena uma view pela Views API oficial (`/views`, versão `2026-03-11`)
+- `ordenar_view` — ordena uma view pela Views API oficial (`/views`, versão `2026-03-11`)
   e confere por releitura. A API devolve a propriedade pelo ID, não pelo nome.
-- `notion.ensure_daily_log_day` — cria a linha de um dia (`DD-MM-AAAA`) só se ela não
+- `registro_diario_garantir` — cria a linha de um dia (`DD-MM-AAAA`) só se ela não
   existir, com propriedades antes do corpo; sem corpo, usa o do modelo "Dia padrão".
-- `notion.carry_over_daily_log` (2026-10-21) — cria o dia levando as tarefas não concluídas
+- `registro_diario_pendencias` (2026-10-21) — cria o dia levando as tarefas não concluídas
   do dia anterior (ou de `origem_id`), bloco a bloco: tarefa pendente vai inteira, com passos
   e notas, e a concluída fica na origem (sem check mas com todos os passos marcados também
   conta como concluída). `fecho` é o Markdown das anotações e do resumo;
   `dry_run` devolve a prévia sem criar nada. Nunca duplica o dia.
-- `notion.estimate_daily_log` — estima horas por área, hora de acordar, sono e produtividade
+- `registro_diario_estimar` — estima horas por área, hora de acordar, sono e produtividade
   pelos commits do GitHub (`GITHUB_TOKEN` para repositórios privados) e pelos blocos
   `HH:MM–HH:MM` dos relatórios diários. Sem `aplicar` só mostra; com `aplicar` grava nos
   campos vazios. Banho nunca é estimado, e dia sem rastro fica vazio.
@@ -364,7 +374,7 @@ MCP oficial do Notion (medido em 2026-10-20): isso só pela interface.
 
 ## Lote de tarefas (2026-10-21)
 
-`notion.import_tasks` é o mesmo `importar-tarefas` da CLI (serviço `importacao_tarefas`):
+`importar_tarefas` é o mesmo `importar-tarefas` da CLI (serviço `importacao_tarefas`):
 uma pasta de rascunhos vira tarefas num database.
 
 - `<chave>.json`: `chave` (igual ao nome do arquivo), `titulo`, `propriedades`

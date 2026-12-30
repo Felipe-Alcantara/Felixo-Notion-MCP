@@ -1260,3 +1260,24 @@ tarefa e a montagem das colunas de `criar-database`.
 **Limitações.** (a) A suíte rodou só na CI, e nada foi conferido no Notion real. (b) Achado e não corrigido: em
 `notion.ensure_daily_log_day` e `notion.carry_over_daily_log`, o Markdown do corpo perde o recuo da primeira linha, o defeito que
 `append_content` e `edit_block` tinham até 2026-10-26.
+
+## [2026-12-30] Etapa 2, parte 10: ferramentas MCP sem ponto e em português, com os nomes antigos ainda aceitos
+
+**Contexto.** A API do Claude só aceita `[a-zA-Z0-9_-]` em nome de ferramenta, e as 31 se chamavam `notion.<inglês>`. O
+mantenedor liberou a troca em 30/12. As partes 8 e 9 dependiam dela.
+
+**Decisão.**
+
+- **O nome da ferramenta é o da função da operação**, igual ao comando da CLI com `_`. A única exceção é `trocar_trecho`, que na
+  CLI é `editar-bloco --trocar`.
+- **`tools/list` mostra só os novos; `tools/call` aceita os dois** até a 0.7.0. Listar os dois dobraria o contexto do modelo.
+  `tests/contrato/nomes_antigos_mcp.json` guarda os argumentos de cada antigo, e o teste falha se uma chamada que valia deixar
+  de valer.
+- **`apagar_bloco` só executa com `confirmar=true`.** O AI Core pergunta antes de ferramentas com `delete` no nome, e o nome
+  novo não casa com essa regra. Pelo nome antigo, nada muda.
+- **`listar`, `criar`, `mover` e `concluir` devolvem os oito campos** no MCP, na CLI e no REST. As versões de cinco campos saíram.
+- **O corpo do Registro diário guarda o recuo da primeira linha** (`markdown_opcional`), o achado da parte 8.
+
+**Limitações.** (a) Regra de permissão do cliente escrita com o nome antigo não vale para o novo, nem para bloquear: está em
+`docs/MCP.md`. (b) Conferido em 30/12: nem `~/.claude.json`, nem `~/.codex/config.toml`, nem um processo em execução usavam este
+servidor nesta máquina. A lista de servidores do AI Core não foi aberta, porque guarda segredos.

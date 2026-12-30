@@ -1,9 +1,4 @@
-"""Operações sobre o database de tarefas.
-
-``notion.list_tasks`` e ``notion.create_task`` são um recorte de ``listar_completo`` e
-``criar_completo``: menos argumentos e cinco dos oito campos. Ampliá-las muda o contrato da
-ferramenta MCP, o que fica para a troca de nomes (parte 10 do plano da etapa 2).
-"""
+"""Operações sobre o database de tarefas."""
 
 from __future__ import annotations
 
@@ -14,18 +9,6 @@ from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
 
 
 def tarefa_dict(tarefa: Any) -> dict[str, Any]:
-    """Serializa uma ``Tarefa`` com os cinco campos das ferramentas MCP."""
-
-    return {
-        "id": tarefa.id,
-        "nome": tarefa.nome,
-        "status": tarefa.status,
-        "prazo": tarefa.prazo,
-        "url": tarefa.url,
-    }
-
-
-def tarefa_completa_dict(tarefa: Any) -> dict[str, Any]:
     """Serializa todos os campos públicos de uma ``Tarefa`` (``bruto`` fica de fora)."""
 
     return {
@@ -40,25 +23,37 @@ def tarefa_completa_dict(tarefa: Any) -> dict[str, Any]:
     }
 
 
-@operacao(None, Efeito.LEITURA, cli="listar")
-def listar_completo(
+@operacao(Efeito.LEITURA, cli="listar", antigo="notion.list_tasks")
+def listar(
     contexto: Contexto,
     status: str | None = None,
     duracao: str | None = None,
     areas: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Lista as tarefas com todos os campos, filtrando por status, duração e áreas (IDs)."""
+    """Lista as tarefas do database de tarefas, todas ou só as que passam nos filtros.
+
+    Args:
+        status: Nome da etapa (ex.: "Entrada").
+        duracao: Nome do esforço (ex.: "Dias").
+        areas: IDs das áreas da vida.
+
+    Returns:
+        Tarefas com id, nome, status, prazo, duracao, areas (IDs), areas_nomes e url.
+    """
 
     from felixo_notion_mcp.services import tarefas as svc
 
     tarefas = svc.listar_tarefas(
-        status=status, duracao=duracao, areas=areas, tasklist=contexto.tasklist
+        status=texto_opcional(status),
+        duracao=texto_opcional(duracao),
+        areas=areas,
+        tasklist=contexto.tasklist,
     )
-    return [tarefa_completa_dict(t) for t in tarefas]
+    return [tarefa_dict(t) for t in tarefas]
 
 
-@operacao(None, Efeito.CRIACAO, cli="criar")
-def criar_completo(
+@operacao(Efeito.CRIACAO, cli="criar", antigo="notion.create_task")
+def criar(
     contexto: Contexto,
     nome: str,
     status: str | None = None,
@@ -66,7 +61,20 @@ def criar_completo(
     duracao: str | None = None,
     areas: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Cria uma tarefa; todos os campos exceto ``nome`` são opcionais."""
+    """Cria uma tarefa no database de tarefas.
+
+    Ferramenta de escrita — requer confirmação do usuário.
+
+    Args:
+        nome: Título da tarefa.
+        status: Etapa inicial (ex.: "Entrada").
+        prazo: Data no formato AAAA-MM-DD.
+        duracao: Esforço (ex.: "Dias").
+        areas: IDs das áreas da vida.
+
+    Returns:
+        A tarefa criada, com os mesmos campos de ``listar``.
+    """
 
     from felixo_notion_mcp.services import tarefas as svc
 
@@ -78,10 +86,10 @@ def criar_completo(
         areas=areas,
         tasklist=contexto.tasklist,
     )
-    return tarefa_completa_dict(tarefa)
+    return tarefa_dict(tarefa)
 
 
-@operacao(None, Efeito.ALTERACAO, cli="editar")
+@operacao(Efeito.ALTERACAO, cli="editar", mcp=False)
 def editar(
     contexto: Contexto,
     task_id: str,
@@ -104,10 +112,10 @@ def editar(
         areas=areas,
         tasklist=contexto.tasklist,
     )
-    return tarefa_completa_dict(tarefa)
+    return tarefa_dict(tarefa)
 
 
-@operacao(None, Efeito.LEITURA, cli="opcoes")
+@operacao(Efeito.LEITURA, cli="opcoes", mcp=False)
 def opcoes(contexto: Contexto) -> dict[str, Any]:
     """Valores aceitos em status, duração e áreas do database de tarefas."""
 
@@ -116,7 +124,7 @@ def opcoes(contexto: Contexto) -> dict[str, Any]:
     return svc.listar_opcoes(tasklist=contexto.tasklist)
 
 
-@operacao(None, Efeito.LEITURA, cli="database-atual")
+@operacao(Efeito.LEITURA, cli="database-atual", mcp=False)
 def database_atual(contexto: Contexto) -> dict[str, Any]:
     """Database de tarefas em uso: id, título, URL e fontes de dados."""
 
@@ -127,56 +135,7 @@ def database_atual(contexto: Contexto) -> dict[str, Any]:
     return svc.obter_database_atual(contexto.database_id, cliente=contexto.cliente)
 
 
-@operacao("notion.list_tasks", Efeito.LEITURA, cli="listar")
-def listar(contexto: Contexto, status: str | None = None) -> list[dict[str, Any]]:
-    """Lista tarefas do Notion, opcionalmente filtrando por status.
-
-    Ferramenta de leitura (read) — nao modifica dados.
-
-    Args:
-        status: Nome da etapa para filtrar (ex.: "Entrada").
-                Se omitido, lista todas.
-
-    Returns:
-        Lista de tarefas com id, nome, status, prazo e url.
-    """
-
-    from felixo_notion_mcp.services import tarefas as svc
-
-    tarefas = svc.listar_tarefas(status=texto_opcional(status), tasklist=contexto.tasklist)
-    return [tarefa_dict(t) for t in tarefas]
-
-
-@operacao("notion.create_task", Efeito.CRIACAO, cli="criar")
-def criar(
-    contexto: Contexto, nome: str, status: str | None = None, prazo: str | None = None
-) -> dict[str, Any]:
-    """Cria uma nova tarefa no Notion.
-
-    Ferramenta de escrita (write) — requer confirmacao do usuario.
-
-    Args:
-        nome: Titulo da tarefa (obrigatorio).
-        status: Etapa inicial (ex.: "Entrada"). Opcional.
-        prazo: Data no formato AAAA-MM-DD. Opcional.
-
-    Returns:
-        A tarefa criada com id, nome, status, prazo e url.
-    """
-
-    from felixo_notion_mcp.services import tarefas as svc
-
-    nome_normalizado = texto_obrigatorio(nome, "nome")
-    tarefa = svc.criar_tarefa(
-        nome_normalizado,
-        status=texto_opcional(status),
-        prazo=texto_opcional(prazo),
-        tasklist=contexto.tasklist,
-    )
-    return tarefa_dict(tarefa)
-
-
-@operacao("notion.move_status", Efeito.ALTERACAO, cli="mover")
+@operacao(Efeito.ALTERACAO, cli="mover", antigo="notion.move_status")
 def mover(contexto: Contexto, task_id: str, status: str) -> dict[str, Any]:
     """Move uma tarefa para outro status no Notion.
 
@@ -187,7 +146,7 @@ def mover(contexto: Contexto, task_id: str, status: str) -> dict[str, Any]:
         status: Nova etapa (ex.: "Assim que possível").
 
     Returns:
-        A tarefa atualizada com id, nome, status, prazo e url.
+        A tarefa como ficou, com os mesmos campos de ``listar``.
     """
 
     from felixo_notion_mcp.services import tarefas as svc
@@ -202,7 +161,7 @@ def mover(contexto: Contexto, task_id: str, status: str) -> dict[str, Any]:
     return tarefa_dict(tarefa)
 
 
-@operacao("notion.conclude_task", Efeito.ALTERACAO, cli="concluir")
+@operacao(Efeito.ALTERACAO, cli="concluir", antigo="notion.conclude_task")
 def concluir(contexto: Contexto, task_id: str, status_concluido: str) -> dict[str, Any]:
     """Conclui uma tarefa no Notion com o status de conclusao informado.
 
@@ -214,7 +173,7 @@ def concluir(contexto: Contexto, task_id: str, status_concluido: str) -> dict[st
                           (ex.: "Concluída").
 
     Returns:
-        A tarefa concluida com id, nome, status, prazo e url.
+        A tarefa como ficou, com os mesmos campos de ``listar``.
     """
 
     from felixo_notion_mcp.services import tarefas as svc
@@ -229,7 +188,7 @@ def concluir(contexto: Contexto, task_id: str, status_concluido: str) -> dict[st
     return tarefa_dict(tarefa)
 
 
-@operacao("notion.import_tasks", Efeito.CRIACAO, cli="importar-tarefas")
+@operacao(Efeito.CRIACAO, cli="importar-tarefas", antigo="notion.import_tasks")
 def importar_tarefas(
     contexto: Contexto,
     pasta: str,

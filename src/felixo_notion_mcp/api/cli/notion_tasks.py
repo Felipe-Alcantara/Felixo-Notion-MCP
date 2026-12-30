@@ -724,7 +724,7 @@ def _salvar_database_env(database_id: str, env_file: Path = RAIZ / ".env") -> No
 
 
 def cmd_listar(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -> Any:
-    return op_tarefas.listar_completo(
+    return op_tarefas.listar(
         Contexto(_criar_client, tasklist_factory),
         status=_normalizar_texto(args.status),
         duracao=_normalizar_texto(args.duracao),
@@ -735,7 +735,7 @@ def cmd_listar(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -
 def cmd_ler(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -> Any:
     task_id = _id_notion(args.task_id, "task_id")
     procurado = chave_de_id(task_id)
-    for tarefa in op_tarefas.listar_completo(Contexto(_criar_client, tasklist_factory)):
+    for tarefa in op_tarefas.listar(Contexto(_criar_client, tasklist_factory)):
         if chave_de_id(tarefa["id"]) == procurado:
             return tarefa
     raise CLIError(
@@ -865,7 +865,7 @@ def cmd_criar(
             dados_dry_run["preflight"] = _preflight_dict(preflight)
         return dados_dry_run
 
-    dados = op_tarefas.criar_completo(
+    dados = op_tarefas.criar(
         _contexto_da(tasklist, client_factory),
         nome,
         status=status,
@@ -1012,7 +1012,7 @@ def cmd_mover(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) ->
         status,
         tasklist=tasklist_factory(),
     )
-    return op_tarefas.tarefa_completa_dict(tarefa)
+    return op_tarefas.tarefa_dict(tarefa)
 
 
 def cmd_concluir(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -> Any:
@@ -1039,7 +1039,7 @@ def cmd_concluir(args: argparse.Namespace, *, tasklist_factory: TaskListFactory)
         status,
         tasklist=tasklist_factory(),
     )
-    return op_tarefas.tarefa_completa_dict(tarefa)
+    return op_tarefas.tarefa_dict(tarefa)
 
 
 def cmd_opcoes(args: argparse.Namespace, *, tasklist_factory: TaskListFactory) -> Any:
@@ -1947,7 +1947,7 @@ def _cmd_criar_lote(
                 resultados.append(resultado)
                 _emitir_progresso_lote(indice, len(entradas), resultados, intervalo)
                 continue
-            dados_criados = op_tarefas.criar_completo(
+            dados_criados = op_tarefas.criar(
                 _contexto_da(tasklist, client_factory), entrada["nome"]
             )
             page_id = _texto_obrigatorio(dados_criados.get("id"), f"id criado na linha {indice}")

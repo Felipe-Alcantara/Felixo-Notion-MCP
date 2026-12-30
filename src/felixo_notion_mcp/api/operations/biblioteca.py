@@ -12,7 +12,7 @@ from felixo_notion_mcp.api.operations.entrada import (
 from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
 
 
-@operacao("notion.discover_articles", Efeito.LEITURA, cli="coletar-artigos")
+@operacao(Efeito.LEITURA, cli="coletar-artigos", antigo="notion.discover_articles")
 def coletar_artigos(
     contexto: Contexto, site: str, usar_pagina_inicial: bool = True
 ) -> dict[str, Any]:
@@ -30,12 +30,12 @@ def coletar_artigos(
     }
 
 
-@operacao("notion.extract_article", Efeito.LEITURA, cli="artigo-markdown")
-def extrair_artigo(contexto: Contexto, url: str) -> dict[str, Any]:
+@operacao(Efeito.LEITURA, cli="artigo-markdown", antigo="notion.extract_article")
+def artigo_markdown(contexto: Contexto, url: str) -> dict[str, Any]:
     """Baixa uma página e extrai título, data, texto, links, imagens e markdown. Leitura.
 
     ``markdown`` traz só o miolo, com as imagens no lugar e o bloco de metadados que a
-    ``notion.article_to_pdf`` lê.
+    ``artigo_pdf`` lê.
     """
 
     from felixo_notion_mcp.services import coleta
@@ -43,7 +43,7 @@ def extrair_artigo(contexto: Contexto, url: str) -> dict[str, Any]:
     return vars(coleta.coletar_artigo(texto_obrigatorio(url, "url")))
 
 
-@operacao("notion.translate_markdown", Efeito.LEITURA, cli="traduzir")
+@operacao(Efeito.LEITURA, cli="traduzir", antigo="notion.translate_markdown")
 def traduzir(
     contexto: Contexto, texto: str, idioma: str = "português do Brasil", modelo: str | None = None
 ) -> dict[str, str]:
@@ -62,7 +62,7 @@ def traduzir(
     }
 
 
-@operacao("notion.article_to_pdf", Efeito.CRIACAO, cli="artigo-pdf")
+@operacao(Efeito.CRIACAO, cli="artigo-pdf", antigo="notion.article_to_pdf")
 def artigo_pdf(
     contexto: Contexto,
     caminho_markdown: str,
@@ -91,7 +91,7 @@ def artigo_pdf(
     return {"pdf": str(saida), "bytes": saida.stat().st_size}
 
 
-@operacao("notion.generate_cover", Efeito.CRIACAO, cli="gerar-capa")
+@operacao(Efeito.CRIACAO, cli="gerar-capa", antigo="notion.generate_cover")
 def gerar_capa(
     contexto: Contexto, titulo: str, subtitulo: str, saida_png: str, estilo: str = "claro"
 ) -> dict[str, Any]:
@@ -105,7 +105,7 @@ def gerar_capa(
     return {"capa": str(saida), "bytes": saida.stat().st_size}
 
 
-@operacao("notion.import_articles", Efeito.CRIACAO, cli="importar-artigos")
+@operacao(Efeito.CRIACAO, cli="importar-artigos", antigo="notion.import_articles")
 def importar_artigos(
     contexto: Contexto,
     pasta_rascunhos: str,

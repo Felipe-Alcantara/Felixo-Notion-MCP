@@ -35,6 +35,20 @@ seções 3, 7 e 8.
 4. **Campos do registro entram quando alguém os lê.** `disponibilidade` e o logger por conta são
    da etapa 3; `conjunto` entra com o orçamento de contexto (parte 9).
 
+## Decisões de 30/12/2026
+
+O mantenedor liberou as partes que dependiam dele ("pode ir fazendo tudo, de ponta a ponta"). Valeu
+a recomendação da spec, com estas escolhas:
+
+- **Nomes (parte 10):** a ferramenta tem o nome da função, igual ao comando da CLI com `_`. Só os
+  nomes novos aparecem em `tools/list`, porque listar os dois dobraria o contexto. Os `notion.*`
+  seguem aceitos em `tools/call`, com os argumentos de antes, e saem na 0.7.0. O contrato deles é
+  `tests/contrato/nomes_antigos_mcp.json`.
+- **Destrutiva pede `confirmar=true`**, como o `--sim` da CLI. O nome antigo não pede, porque não
+  pedia.
+- **`listar`, `criar`, `mover` e `concluir` devolvem os oito campos** da tarefa em toda borda. As
+  cópias de cinco campos saíram.
+
 ## Partes
 
 Feitas em 29/12/2026: 1 ([#32](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/32)), 2 ([#33](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/33)), 3 ([#34](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/34)), 4
@@ -43,8 +57,9 @@ Feitas em 29/12/2026: 1 ([#32](https://github.com/Felipe-Alcantara/Felixo-Notion
 ([#37](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/37)) e 7
 ([#38](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/38)), esta sem ferramenta nem comando ainda.
 A 8 está feita em parte: tarefas ([#39](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/39)),
-databases ([#40](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/40)) e páginas (no PR
-que trouxe esta linha). As demais estão abertas.
+databases ([#40](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/40)) e páginas
+([#41](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/41)). A 10 veio antes do resto da 8 e
+da 9, que dependiam dos nomes.
 
 | # | Parte | Pronta quando |
 | --- | --- | --- |
@@ -57,7 +72,7 @@ que trouxe esta linha). As demais estão abertas.
 | 7 | **`importar_artigo` e `registrar_publicacao`** (do Felixo Editor) e o **conversor único de Markdown**, por testes de caracterização com os casos dos dois | casos do blog e do starter passam no mesmo conversor |
 | 8 | **CLI a partir do registro**, um grupo de comandos por PR | retrato da CLI e testes de saída idênticos |
 | 9 | **As operações que só a CLI tem entram no MCP**, com `essencial`/`completo` e orçamento de contexto | teste de paridade sem lista de faltas |
-| 10 | **Nomes sem ponto** no MCP (`editar_linha`) | ver "Depende do mantenedor" |
+| 10 | **Nomes sem ponto** no MCP (`editar_linha`) | nomes novos na lista, antigos aceitos na chamada |
 | 11 | **API `2025-09-03` como padrão** | ver "Depende do mantenedor" |
 
 As partes 5 a 9 não dependem umas das outras, só da 4.
@@ -65,9 +80,7 @@ As partes 5 a 9 não dependem umas das outras, só da 4.
 Pontos a resolver dentro das partes:
 
 - **5 (resolvido):** o REST filtra por `duracao` e `area` e devolve oito campos por tarefa;
-  `notion.list_tasks` aceita só `status` e devolve cinco. As operações completas entraram sem
-  ferramenta (`mcp=None`), e as duas ferramentas seguem como recorte delas. Juntar os pares
-  muda o contrato do MCP: fica para a parte 10.
+  `notion.list_tasks` aceitava só `status` e devolvia cinco. A parte 10 juntou os pares.
 - **6 (resolvido):** `listar` com filtro e `editar` não leem o schema. Eles tentam com as colunas
   padrão e só o leem se o Notion recusar (400, que não grava nada). Quem usa as colunas padrão
   continua com uma requisição.
@@ -112,9 +125,6 @@ não têm operação: ela nasce com a ferramenta, na parte 9.
 
 ## Depende do mantenedor
 
-- **Quando trocar os nomes das ferramentas (parte 10).** A spec manda tirar os nomes `notion.*`.
-  Isso quebra quem já configurou permissões ou prompts com eles, e o AI Core depende dos nomes
-  finais. É mudança de versão publicada, então a data é do mantenedor.
 - **Se a leitura da CLI e do MCP adota as listas compactas e a numeração real** do modo artigo.
   Hoje cada item sai como `1.`, com linha em branco entre eles. Mudar altera a saída de `conteudo`.
 - **Medir a API nova no workspace real (parte 11).** O critério de aceite da spec exige a medição

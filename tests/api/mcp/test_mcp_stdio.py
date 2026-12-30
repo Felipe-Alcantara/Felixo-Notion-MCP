@@ -37,39 +37,8 @@ PROTOCOLO_DO_CLIENTE = "2025-06-18"
 # Subir o interpretador e importar o pacote passa de 10 s em máquina lenta.
 TEMPO_MAXIMO_POR_RESPOSTA = 90
 
-FERRAMENTAS_ESPERADAS = {
-    "notion.list_tasks",
-    "notion.create_task",
-    "notion.move_status",
-    "notion.conclude_task",
-    "notion.update_project_page",
-    "notion.update_github_inventory",
-    "notion.search",
-    "notion.read_page_content",
-    "notion.list_database_rows",
-    "notion.clone_database",
-    "notion.append_content",
-    "notion.edit_block",
-    "notion.replace_text",
-    "notion.delete_block",
-    "notion.create_database",
-    "notion.import_spreadsheet",
-    "notion.upload_file",
-    "notion.move_page",
-    "notion.move_database",
-    "notion.set_page_appearance",
-    "notion.discover_articles",
-    "notion.extract_article",
-    "notion.translate_markdown",
-    "notion.article_to_pdf",
-    "notion.generate_cover",
-    "notion.import_articles",
-    "notion.sort_view",
-    "notion.ensure_daily_log_day",
-    "notion.carry_over_daily_log",
-    "notion.estimate_daily_log",
-    "notion.import_tasks",
-}
+RETRATO = Path(__file__).parents[2] / "contrato" / "retrato_mcp.json"
+FERRAMENTAS_ESPERADAS = set(json.loads(RETRATO.read_text(encoding="utf-8")))
 
 
 class _ServidorStdio:
@@ -172,7 +141,7 @@ def conversa(request) -> dict[str, Any]:
                 "jsonrpc": "2.0",
                 "id": 3,
                 "method": "tools/call",
-                "params": {"name": "notion.read_page_content", "arguments": {"page_id": " "}},
+                "params": {"name": "conteudo", "arguments": {"page_id": " "}},
             }
         )
         chamada_invalida = servidor.resposta(3)
@@ -213,12 +182,12 @@ def test_lista_todas_as_ferramentas(conversa):
 
 def test_anotacoes_seguem_o_formato_do_protocolo(conversa):
     ferramentas = _ferramentas(conversa)
-    assert ferramentas["notion.list_tasks"]["annotations"] == {
+    assert ferramentas["listar"]["annotations"] == {
         "readOnlyHint": True,
         "destructiveHint": False,
         "openWorldHint": True,
     }
-    assert ferramentas["notion.delete_block"]["annotations"] == {
+    assert ferramentas["apagar_bloco"]["annotations"] == {
         "readOnlyHint": False,
         "destructiveHint": True,
         "idempotentHint": True,

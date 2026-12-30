@@ -33,7 +33,7 @@ def resumo_inventario_dict(resumo: Any) -> dict[str, Any]:
     }
 
 
-@operacao("notion.update_project_page", Efeito.ALTERACAO, cli=None)
+@operacao(Efeito.ALTERACAO, cli=None, antigo="notion.update_project_page")
 def atualizar_pagina_projeto(
     contexto: Contexto,
     page_id: str,
@@ -83,7 +83,7 @@ def atualizar_pagina_projeto(
     return projeto_dict(projeto)
 
 
-@operacao("notion.update_github_inventory", Efeito.ALTERACAO, cli="atualizar-github")
+@operacao(Efeito.ALTERACAO, cli="atualizar-github", antigo="notion.update_github_inventory")
 def atualizar_github(
     contexto: Contexto,
     contas: list[str],

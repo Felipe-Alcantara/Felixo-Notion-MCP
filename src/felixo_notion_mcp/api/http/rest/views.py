@@ -194,7 +194,7 @@ def tarefas(request: HttpRequest) -> JsonResponse:
     if request.method == "GET":
 
         def _listar() -> JsonResponse:
-            itens = op_tarefas.listar_completo(
+            itens = op_tarefas.listar(
                 _contexto(),
                 status=request.GET.get("status") or None,
                 duracao=request.GET.get("duracao") or None,
@@ -205,8 +205,8 @@ def tarefas(request: HttpRequest) -> JsonResponse:
         return _responder(_listar)
 
     def _criar() -> JsonResponse:
-        argumentos = _argumentos(op_tarefas.criar_completo, _corpo_json(request))
-        return JsonResponse(op_tarefas.criar_completo(_contexto(), **argumentos), status=201)
+        argumentos = _argumentos(op_tarefas.criar, _corpo_json(request))
+        return JsonResponse(op_tarefas.criar(_contexto(), **argumentos), status=201)
 
     return _responder(_criar)
 

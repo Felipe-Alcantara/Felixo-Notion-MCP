@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from felixo_notion_mcp.api.operations.entrada import (
+    exigir_confirmacao,
     markdown_obrigatorio,
     texto_obrigatorio,
     texto_opcional,
@@ -12,7 +13,7 @@ from felixo_notion_mcp.api.operations.entrada import (
 from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
 
 
-@operacao("notion.search", Efeito.LEITURA, cli="buscar")
+@operacao(Efeito.LEITURA, cli="buscar", antigo="notion.search")
 def buscar(contexto: Contexto, query: str | None = None) -> list[dict[str, str]]:
     """Pesquisa paginas e databases visiveis a integracao no Notion.
 
@@ -31,7 +32,7 @@ def buscar(contexto: Contexto, query: str | None = None) -> list[dict[str, str]]
     return svc.buscar(texto_opcional(query), cliente=contexto.cliente)
 
 
-@operacao("notion.read_page_content", Efeito.LEITURA, cli="conteudo")
+@operacao(Efeito.LEITURA, cli="conteudo", antigo="notion.read_page_content")
 def conteudo(contexto: Contexto, page_id: str) -> dict[str, str]:
     """Le uma pagina completa do Notion: propriedades PRIMEIRO, depois o corpo.
 
@@ -57,11 +58,11 @@ def conteudo(contexto: Contexto, page_id: str) -> dict[str, str]:
     resultado = svc.ler_pagina_ou_database(page_id_normalizado, cliente=contexto.cliente)
     if resultado["tipo"] == "database":
         # Borda acrescenta o aviso voltado a quem consome o MCP.
-        resultado["aviso"] = "Isto e um database: use notion.list_database_rows."
+        resultado["aviso"] = "Isto e um database: use linhas."
     return resultado
 
 
-@operacao("notion.append_content", Efeito.CRIACAO, cli="escrever")
+@operacao(Efeito.CRIACAO, cli="escrever", antigo="notion.append_content")
 def escrever(contexto: Contexto, page_id: str, markdown: str) -> dict[str, Any]:
     """Anexa conteudo (em Markdown) ao final de uma pagina do Notion.
 
@@ -90,7 +91,7 @@ def escrever(contexto: Contexto, page_id: str, markdown: str) -> dict[str, Any]:
     }
 
 
-@operacao("notion.edit_block", Efeito.ALTERACAO, cli="editar-bloco")
+@operacao(Efeito.ALTERACAO, cli="editar-bloco", antigo="notion.edit_block")
 def editar_bloco(contexto: Contexto, block_id: str, markdown: str) -> dict[str, Any]:
     """Substitui o texto de um bloco existente por uma linha de Markdown.
 
@@ -101,7 +102,7 @@ def editar_bloco(contexto: Contexto, block_id: str, markdown: str) -> dict[str, 
     de outro tipo sao o comeco do texto ("5. Desligar" num titulo grava o titulo
     "5. Desligar"). Os demais prefixos de outro tipo, varias linhas (fora de
     codigo) e texto que perderia mencao, equacao, sublinhado ou cor sao
-    recusados antes de gravar; num bloco desses, use ``notion.replace_text``.
+    recusados antes de gravar; num bloco desses, use ``trocar_trecho``.
 
     Args:
         block_id: ID do bloco a editar.
@@ -125,7 +126,7 @@ def editar_bloco(contexto: Contexto, block_id: str, markdown: str) -> dict[str, 
 
 
 # Repetir pode trocar de novo ("a" por "aa"): por isso nao leva a anotacao de idempotente.
-@operacao("notion.replace_text", Efeito.CRIACAO, cli="editar-bloco")
+@operacao(Efeito.CRIACAO, cli="editar-bloco", antigo="notion.replace_text")
 def trocar_trecho(
     contexto: Contexto, block_id: str, antigo: str, novo: str, todas: bool = False
 ) -> dict[str, Any]:
@@ -134,7 +135,7 @@ def trocar_trecho(
     Ferramenta de escrita (write) — requer confirmacao do usuario.
 
     Mencoes, equacoes, links, cores e sublinhado ficam como estavam: e o caminho
-    para os blocos que ``notion.edit_block`` recusa. O trecho e texto puro, nao
+    para os blocos que ``editar_bloco`` recusa. O trecho e texto puro, nao
     Markdown, e precisa caber dentro de uma formatacao so.
 
     Args:
@@ -165,8 +166,10 @@ def trocar_trecho(
     }
 
 
-@operacao("notion.delete_block", Efeito.DESTRUTIVA, cli="apagar-bloco")
-def apagar_bloco(contexto: Contexto, block_id: str) -> dict[str, Any]:
+@operacao(Efeito.DESTRUTIVA, cli="apagar-bloco", antigo="notion.delete_block")
+def apagar_bloco(
+    contexto: Contexto, block_id: str, confirmar: bool = False
+) -> dict[str, Any]:
     """Apaga (arquiva) um bloco do Notion. DESTRUTIVO — requer confirmacao.
 
     A anotacao ``destructiveHint`` sinaliza ao cliente que esta operacao remove
@@ -174,6 +177,7 @@ def apagar_bloco(contexto: Contexto, block_id: str) -> dict[str, Any]:
 
     Args:
         block_id: ID do bloco a apagar.
+        confirmar: Tem de ser verdadeiro; sem ele nada e apagado.
 
     Returns:
         Um dict com ``id`` e ``apagado`` (True).
@@ -182,11 +186,12 @@ def apagar_bloco(contexto: Contexto, block_id: str) -> dict[str, Any]:
     from felixo_notion_mcp.services import conteudo as svc
 
     block_id_normalizado = texto_obrigatorio(block_id, "block_id")
+    exigir_confirmacao(confirmar, f"Isto manda o bloco {block_id_normalizado} para a lixeira.")
     svc.excluir_bloco(block_id_normalizado, cliente=contexto.cliente)
     return {"id": block_id_normalizado, "apagado": True}
 
 
-@operacao("notion.move_page", Efeito.ALTERACAO, cli="mover-pagina")
+@operacao(Efeito.ALTERACAO, cli="mover-pagina", antigo="notion.move_page")
 def mover_pagina(
     contexto: Contexto, page_id: str, novo_pai_id: str, tipo_pai: str = "page_id"
 ) -> dict[str, Any]:
@@ -194,7 +199,7 @@ def mover_pagina(
 
     Ferramenta de escrita idempotente — requer confirmacao do usuario.
     ATENCAO: mover uma pagina que CONTEM databases e aceito pela API mas
-    silenciosamente ignorado; nesse caso use notion.move_database em cada
+    silenciosamente ignorado; nesse caso use mover_database em cada
     database e descarte a pagina vazia.
 
     Args:
@@ -212,7 +217,7 @@ def mover_pagina(
     return {"id": pagina, "novo_pai": destino, "tipo_pai": tipo_pai}
 
 
-@operacao("notion.upload_file", Efeito.CRIACAO, cli="anexar-arquivo")
+@operacao(Efeito.CRIACAO, cli="anexar-arquivo", antigo="notion.upload_file")
 def anexar_arquivo(
     contexto: Contexto,
     page_id: str,
@@ -248,7 +253,7 @@ def anexar_arquivo(
     )
 
 
-@operacao("notion.set_page_appearance", Efeito.ALTERACAO, cli="aparencia")
+@operacao(Efeito.ALTERACAO, cli="aparencia", antigo="notion.set_page_appearance")
 def aparencia(
     contexto: Contexto,
     page_id: str,
