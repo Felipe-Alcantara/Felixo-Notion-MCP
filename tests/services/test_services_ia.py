@@ -17,6 +17,7 @@ import json
 
 import pytest
 import responses
+from tests.notion_falso import simular_database, url_das_linhas
 
 from felixo_notion_mcp import NotionClient, TaskList
 from felixo_notion_mcp.core.constants import NOTION_BASE_URL
@@ -185,9 +186,10 @@ def test_interpretar_com_modelo_especifico():
 
 @responses.activate
 def test_executar_listar_tarefas():
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json={"results": [_pagina("t1", "A", "Entrada")], "has_more": False},
         status=200,
     )
@@ -199,12 +201,7 @@ def test_executar_listar_tarefas():
 
 @responses.activate
 def test_executar_criar_tarefa():
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json=_schema_tarefas(),
-        status=200,
-    )
+    simular_database(DB, _schema_tarefas())
     responses.add(
         responses.POST,
         f"{NOTION_BASE_URL}/pages",

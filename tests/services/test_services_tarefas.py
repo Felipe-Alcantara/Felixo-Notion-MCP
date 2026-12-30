@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 
 import responses
+from tests.notion_falso import simular_database, url_das_linhas
 
 from felixo_notion_mcp import NotionClient, TaskList
 from felixo_notion_mcp.core.constants import NOTION_BASE_URL
@@ -58,9 +59,10 @@ def _schema_tarefas_com_area():
 
 @responses.activate
 def test_listar_tarefas_delega_para_tasklist():
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json={"results": [_pagina("t1", "A", "Entrada")], "has_more": False},
         status=200,
     )
@@ -70,22 +72,24 @@ def test_listar_tarefas_delega_para_tasklist():
 
 @responses.activate
 def test_listar_tarefas_filtra_por_status():
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json={"results": [], "has_more": False},
         status=200,
     )
     svc.listar_tarefas(status="Entrada", tasklist=_tasklist())
-    corpo = json.loads(responses.calls[0].request.body)
+    corpo = json.loads(responses.calls[1].request.body)
     assert corpo["filter"] == {"property": "Etapa", "status": {"equals": "Entrada"}}
 
 
 @responses.activate
 def test_listar_tarefas_repassa_filtros_amplos():
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json={"results": [], "has_more": False},
         status=200,
     )
@@ -95,7 +99,7 @@ def test_listar_tarefas_repassa_filtros_amplos():
         areas=["a1"],
         tasklist=_tasklist(),
     )
-    corpo = json.loads(responses.calls[0].request.body)
+    corpo = json.loads(responses.calls[1].request.body)
     assert corpo["filter"] == {
         "and": [
             {"property": "Etapa", "status": {"equals": "Entrada"}},
@@ -113,15 +117,11 @@ def test_criar_tarefa_devolve_tarefa_criada():
         json=_pagina("novo", "Nova", "Entrada", duracao="Dias", areas=["a1"]),
         status=200,
     )
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json=_schema_tarefas_com_area(),
-        status=200,
-    )
+    simular_database(DB, _schema_tarefas_com_area())
+    simular_database("db_areas")
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/db_areas/query",
+        url_das_linhas("db_areas"),
         json={
             "results": [
                 {
@@ -196,10 +196,9 @@ def test_concluir_tarefa_usa_status_informado():
 
 @responses.activate
 def test_listar_opcoes_delega_para_tasklist():
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json={
+    simular_database(
+        DB,
+        {
             "properties": {
                 "Etapa": {
                     "type": "status",
@@ -215,11 +214,11 @@ def test_listar_opcoes_delega_para_tasklist():
                 },
             },
         },
-        status=200,
     )
+    simular_database("db_areas")
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/db_areas/query",
+        url_das_linhas("db_areas"),
         json={
             "results": [
                 {

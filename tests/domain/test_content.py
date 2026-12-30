@@ -496,18 +496,6 @@ def test_criar_pagina_em_fonte_usa_parent_data_source():
     assert responses.calls[0].request.headers["Notion-Version"] == "2025-09-03"
 
 
-@responses.activate
-def test_versao_padrao_nao_muda_nas_rotas_antigas():
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1", "properties": {}},
-        status=200,
-    )
-    criar_client().get_database("db1")
-    assert responses.calls[0].request.headers["Notion-Version"] == "2022-06-28"
-
-
 # -- Leitura recursiva (colunas, toggles, child_database) ------------------
 
 

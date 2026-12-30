@@ -14,6 +14,7 @@ from unittest.mock import patch
 import pytest
 import requests
 import responses
+from tests.notion_falso import simular_database
 
 from felixo_notion_mcp import NotionClient
 from felixo_notion_mcp.core.constants import NOTION_BASE_URL
@@ -51,19 +52,19 @@ def test_retry_429_sucesso_na_segunda_tentativa():
 
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
+        f"{NOTION_BASE_URL}/pages/p1",
         json={"message": "rate limited"},
         status=429,
     )
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1", "properties": {}},
+        f"{NOTION_BASE_URL}/pages/p1",
+        json={"id": "p1"},
         status=200,
     )
     client = criar_client()
-    data = client.get_database("db1")
-    assert data["id"] == "db1"
+    data = client.obter_pagina("p1")
+    assert data["id"] == "p1"
     assert len(responses.calls) == 2
 
 
@@ -73,20 +74,20 @@ def test_retry_429_respeita_retry_after():
 
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
+        f"{NOTION_BASE_URL}/pages/p1",
         json={"message": "rate limited"},
         status=429,
         headers={"Retry-After": "2.5"},
     )
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1"},
+        f"{NOTION_BASE_URL}/pages/p1",
+        json={"id": "p1"},
         status=200,
     )
     client = criar_client(backoff_base=0.01)
     with patch("felixo_notion_mcp.integrations.notion_client.time.sleep") as mock_sleep:
-        client.get_database("db1")
+        client.obter_pagina("p1")
         mock_sleep.assert_called_once_with(2.5)
 
 
@@ -97,13 +98,13 @@ def test_retry_429_esgota_retries():
     for _ in range(3):
         responses.add(
             responses.GET,
-            f"{NOTION_BASE_URL}/databases/db1",
+            f"{NOTION_BASE_URL}/pages/p1",
             json={"message": "rate limited"},
             status=429,
         )
     client = criar_client(max_retries=2)
     with pytest.raises(NotionHTTPError) as exc_info:
-        client.get_database("db1")
+        client.obter_pagina("p1")
     assert exc_info.value.status_code == 429
     assert len(responses.calls) == 3
 
@@ -141,13 +142,13 @@ def test_retry_502_esgota_retries():
     for _ in range(3):
         responses.add(
             responses.GET,
-            f"{NOTION_BASE_URL}/databases/db1",
+            f"{NOTION_BASE_URL}/pages/p1",
             json={"message": "bad gateway"},
             status=502,
         )
     client = criar_client(max_retries=2)
     with pytest.raises(NotionHTTPError) as exc_info:
-        client.get_database("db1")
+        client.obter_pagina("p1")
     assert exc_info.value.status_code == 502
 
 
@@ -157,18 +158,18 @@ def test_retry_503_sucesso():
 
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
+        f"{NOTION_BASE_URL}/pages/p1",
         json={"message": "unavailable"},
         status=503,
     )
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1"},
+        f"{NOTION_BASE_URL}/pages/p1",
+        json={"id": "p1"},
         status=200,
     )
     client = criar_client()
-    assert client.get_database("db1")["id"] == "db1"
+    assert client.obter_pagina("p1")["id"] == "p1"
 
 
 @responses.activate
@@ -177,20 +178,20 @@ def test_retry_529_respeita_retry_after():
 
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
+        f"{NOTION_BASE_URL}/pages/p1",
         json={"message": "service overload"},
         status=529,
         headers={"Retry-After": "1"},
     )
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1"},
+        f"{NOTION_BASE_URL}/pages/p1",
+        json={"id": "p1"},
         status=200,
     )
     client = criar_client()
     with patch("felixo_notion_mcp.integrations.notion_client.time.sleep") as mock_sleep:
-        assert client.get_database("db1")["id"] == "db1"
+        assert client.obter_pagina("p1")["id"] == "p1"
         mock_sleep.assert_called_once_with(1.0)
 
 
@@ -230,7 +231,7 @@ def test_criar_pagina_nao_retenta_erro_500():
     )
     client = criar_client()
     with pytest.raises(NotionHTTPError) as exc_info:
-        client.criar_pagina("db1", {"Nome": {"title": []}})
+        client.criar_pagina_em_fonte("ds1", {"Nome": {"title": []}})
     assert exc_info.value.status_code == 500
     assert len(responses.calls) == 1
 
@@ -253,7 +254,7 @@ def test_criar_pagina_retenta_rate_limit_429():
         status=200,
     )
     client = criar_client()
-    assert client.criar_pagina("db1", {"Nome": {"title": []}})["id"] == "page1"
+    assert client.criar_pagina_em_fonte("ds1", {"Nome": {"title": []}})["id"] == "page1"
     assert len(responses.calls) == 2
 
 
@@ -278,18 +279,18 @@ def test_consulta_post_idempotente_continua_com_retry():
 
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/db1/query",
+        f"{NOTION_BASE_URL}/data_sources/ds1/query",
         json={"message": "bad gateway"},
         status=502,
     )
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/db1/query",
+        f"{NOTION_BASE_URL}/data_sources/ds1/query",
         json={"results": [{"id": "page1"}], "has_more": False},
         status=200,
     )
     client = criar_client()
-    assert client.consultar_database("db1") == [{"id": "page1"}]
+    assert client.consultar_data_source("ds1") == [{"id": "page1"}]
     assert len(responses.calls) == 2
 
 
@@ -302,13 +303,13 @@ def test_404_nao_retenta():
 
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
+        f"{NOTION_BASE_URL}/pages/p1",
         json={"message": "not found"},
         status=404,
     )
     client = criar_client()
     with pytest.raises(NotionHTTPError) as exc_info:
-        client.get_database("db1")
+        client.obter_pagina("p1")
     assert exc_info.value.status_code == 404
     assert len(responses.calls) == 1
 
@@ -325,7 +326,7 @@ def test_400_nao_retenta():
     )
     client = criar_client()
     with pytest.raises(NotionHTTPError) as exc_info:
-        client.criar_pagina("db1", {})
+        client.criar_pagina_em_fonte("ds1", {})
     assert exc_info.value.status_code == 400
     assert len(responses.calls) == 1
 
@@ -339,18 +340,18 @@ def test_retry_conexao_sucesso_na_segunda():
 
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
+        f"{NOTION_BASE_URL}/pages/p1",
         body=requests.exceptions.ConnectionError("rede caiu"),
     )
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1"},
+        f"{NOTION_BASE_URL}/pages/p1",
+        json={"id": "p1"},
         status=200,
     )
     client = criar_client()
-    data = client.get_database("db1")
-    assert data["id"] == "db1"
+    data = client.obter_pagina("p1")
+    assert data["id"] == "p1"
     assert len(responses.calls) == 2
 
 
@@ -361,12 +362,12 @@ def test_retry_conexao_esgota_retries():
     for _ in range(3):
         responses.add(
             responses.GET,
-            f"{NOTION_BASE_URL}/databases/db1",
+            f"{NOTION_BASE_URL}/pages/p1",
             body=requests.exceptions.ConnectionError("rede caiu"),
         )
     client = criar_client(max_retries=2)
     with pytest.raises(NotionConnectionError):
-        client.get_database("db1")
+        client.obter_pagina("p1")
     assert len(responses.calls) == 3
 
 
@@ -380,14 +381,14 @@ def test_backoff_exponencial_sem_retry_after():
     for _ in range(3):
         responses.add(
             responses.GET,
-            f"{NOTION_BASE_URL}/databases/db1",
+            f"{NOTION_BASE_URL}/pages/p1",
             json={"message": "error"},
             status=500,
         )
     client = criar_client(max_retries=2, backoff_base=1.0)
     with patch("felixo_notion_mcp.integrations.notion_client.time.sleep") as mock_sleep:
         try:
-            client.get_database("db1")
+            client.obter_pagina("p1")
         except NotionHTTPError:
             pass
         assert mock_sleep.call_count == 2
@@ -403,20 +404,20 @@ def test_retry_after_header_invalido_usa_backoff():
 
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
+        f"{NOTION_BASE_URL}/pages/p1",
         json={"message": "rate limited"},
         status=429,
         headers={"Retry-After": "invalid"},
     )
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1"},
+        f"{NOTION_BASE_URL}/pages/p1",
+        json={"id": "p1"},
         status=200,
     )
     client = criar_client(backoff_base=0.5)
     with patch("felixo_notion_mcp.integrations.notion_client.time.sleep") as mock_sleep:
-        client.get_database("db1")
+        client.obter_pagina("p1")
         # Retry-After inválido → backoff: 0.5 * 2^0 = 0.5
         mock_sleep.assert_called_once_with(0.5)
 
@@ -430,13 +431,13 @@ def test_sem_retry_quando_max_retries_zero():
 
     responses.add(
         responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
+        f"{NOTION_BASE_URL}/pages/p1",
         json={"message": "rate limited"},
         status=429,
     )
     client = criar_client(max_retries=0)
     with pytest.raises(NotionHTTPError) as exc_info:
-        client.get_database("db1")
+        client.obter_pagina("p1")
     assert exc_info.value.status_code == 429
     assert len(responses.calls) == 1
 
@@ -457,126 +458,86 @@ def test_configuracao_negativa_e_rejeitada(parametro, valor):
 
 
 # -- Cache de schema (get_database) ----------------------------------------
+#
+# Cada leitura sem cache são duas requisições: o database e a fonte dele.
 
 
 @responses.activate
 def test_cache_retorna_sem_chamada_extra():
     """Segunda chamada ao mesmo database usa cache, sem ir à rede."""
 
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1", "properties": {"Nome": {}}},
-        status=200,
-    )
+    simular_database("db1", {"properties": {"Nome": {}}})
     client = criar_client(cache_ttl=300)
     primeiro = client.get_database("db1")
     segundo = client.get_database("db1")
     assert primeiro == segundo
-    assert len(responses.calls) == 1
+    assert len(responses.calls) == 2
 
 
 @responses.activate
 def test_cache_expira_apos_ttl():
     """Após TTL expirar, get_database vai à rede de novo."""
 
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1", "v": 1},
-        status=200,
-    )
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1", "v": 2},
-        status=200,
-    )
+    simular_database("db1", {"v": 1})
+    simular_database("db1", {"v": 2})
     client = criar_client(cache_ttl=10)
-    with patch(
-        "felixo_notion_mcp.integrations.notion_client.time.monotonic",
-        side_effect=[100.0, 111.0, 111.0],
-    ):
+    relogio = "felixo_notion_mcp.integrations.notion_client.time.monotonic"
+    with patch(relogio, return_value=100.0):
         client.get_database("db1")
+    with patch(relogio, return_value=111.0):
         segundo = client.get_database("db1")
     assert segundo["v"] == 2
-    assert len(responses.calls) == 2
+    assert len(responses.calls) == 4
 
 
 @responses.activate
 def test_cache_desabilitado_com_ttl_zero():
     """cache_ttl=0 desabilita o cache — cada chamada vai à rede."""
 
-    for _ in range(2):
-        responses.add(
-            responses.GET,
-            f"{NOTION_BASE_URL}/databases/db1",
-            json={"id": "db1"},
-            status=200,
-        )
+    simular_database("db1")
     client = criar_client(cache_ttl=0)
     client.get_database("db1")
     client.get_database("db1")
-    assert len(responses.calls) == 2
+    client.resolver_data_source("db1")
+    client.resolver_data_source("db1")
+    assert len(responses.calls) == 6
 
 
 @responses.activate
 def test_invalidar_cache_especifico():
     """invalidar_cache(id) remove só aquele database do cache."""
 
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1"},
-        status=200,
-    )
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1", "atualizado": True},
-        status=200,
-    )
+    simular_database("db1")
+    simular_database("db1", {"atualizado": True})
+    simular_database("db2")
     client = criar_client()
     client.get_database("db1")
+    client.get_database("db2")
     client.invalidar_cache("db1")
-    segundo = client.get_database("db1")
-    assert segundo.get("atualizado") is True
-    assert len(responses.calls) == 2
+    assert client.get_database("db1").get("atualizado") is True
+    client.get_database("db2")
+    assert len(responses.calls) == 6
 
 
 @responses.activate
 def test_invalidar_cache_total():
     """invalidar_cache() sem argumento limpa todo o cache."""
 
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1"},
-        status=200,
-    )
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1"},
-        status=200,
-    )
+    simular_database("db1")
     client = criar_client()
     client.get_database("db1")
     client.invalidar_cache()
     client.get_database("db1")
-    assert len(responses.calls) == 2
+    client.invalidar_cache()
+    client.resolver_data_source("db1")
+    assert len(responses.calls) == 5
 
 
 @responses.activate
 def test_cache_nao_e_corrompido_por_mutacao_do_retorno():
     """Quem recebe o dict pode alterá-lo sem contaminar o valor em cache."""
 
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1", "properties": {"Nome": {"type": "title"}}},
-        status=200,
-    )
+    simular_database("db1", {"properties": {"Nome": {"type": "title"}}})
     client = criar_client()
     primeiro = client.get_database("db1")
     primeiro["properties"]["Nome"]["type"] = "mutado"
@@ -585,7 +546,7 @@ def test_cache_nao_e_corrompido_por_mutacao_do_retorno():
     segundo["properties"]["Nome"]["type"] = "mutado-novamente"
     terceiro = client.get_database("db1")
     assert terceiro["properties"]["Nome"]["type"] == "title"
-    assert len(responses.calls) == 1
+    assert len(responses.calls) == 2
 
 
 def test_invalidar_cache_rejeita_id_vazio():
@@ -606,24 +567,24 @@ def test_invalidar_cache_rejeita_id_vazio():
 def test_cache_por_database_id():
     """Cada database tem sua entrada no cache."""
 
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"id": "db1"},
-        status=200,
-    )
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db2",
-        json={"id": "db2"},
-        status=200,
-    )
+    simular_database("db1")
+    simular_database("db2")
     client = criar_client()
-    d1 = client.get_database("db1")
-    d2 = client.get_database("db2")
-    assert d1["id"] == "db1"
-    assert d2["id"] == "db2"
+    assert client.get_database("db1")["id"] == "db1"
+    assert client.get_database("db2")["id"] == "db2"
     # Cache hit — sem chamadas extras
     client.get_database("db1")
     client.get_database("db2")
-    assert len(responses.calls) == 2
+    assert len(responses.calls) == 4
+
+
+@responses.activate
+def test_lote_no_mesmo_database_acha_a_fonte_uma_vez_so():
+    """Criar várias linhas não relê o database a cada uma."""
+
+    simular_database("db1")
+    responses.add(responses.POST, f"{NOTION_BASE_URL}/pages", json={"id": "p1"})
+    client = criar_client()
+    for _ in range(3):
+        client.criar_pagina("db1", {"Nome": {"title": []}})
+    assert [c.request.method for c in responses.calls] == ["GET", "POST", "POST", "POST"]

@@ -17,7 +17,7 @@ import pytest
 import responses
 
 from felixo_notion_mcp import NotionClient
-from felixo_notion_mcp.core.constants import NOTION_BASE_URL, NOTION_DATA_SOURCE_VERSION
+from felixo_notion_mcp.core.constants import NOTION_BASE_URL, NOTION_VERSION
 from felixo_notion_mcp.domain import properties as prop
 from felixo_notion_mcp.services.modelos import (
     ManifestoInvalidoError,
@@ -55,7 +55,7 @@ def test_listar_modelos_percorre_a_paginacao_na_versao_de_data_source():
     modelos = NotionClient(token="ntn_teste", max_retries=0).listar_modelos(FONTE)
 
     assert [m["id"] for m in modelos] == ["m1", "m2"]
-    assert responses.calls[0].request.headers["Notion-Version"] == NOTION_DATA_SOURCE_VERSION
+    assert responses.calls[0].request.headers["Notion-Version"] == NOTION_VERSION
     assert "start_cursor=c2" in responses.calls[1].request.url
 
 
