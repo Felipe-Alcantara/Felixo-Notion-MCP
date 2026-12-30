@@ -12,8 +12,10 @@ import argparse
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
+from felixo_notion_mcp.api.operations import Contexto
+from felixo_notion_mcp.api.operations import biblioteca as op_biblioteca
 from felixo_notion_mcp.integrations.notion_client import NotionClient
 
 COMANDOS = (
@@ -34,6 +36,10 @@ COMANDOS = (
 def _progresso(feitos: int, total: int) -> None:
     if feitos % 25 == 0 or feitos == total:
         print(f"  {feitos}/{total}", file=sys.stderr, flush=True)
+
+
+def _sem_database_de_tarefas() -> NoReturn:
+    raise ValueError("Os comandos da biblioteca não usam o database de tarefas.")
 
 
 def registrar(sub: argparse._SubParsersAction) -> None:
@@ -174,65 +180,49 @@ def executar(args: argparse.Namespace, *, client_factory: Callable[[], NotionCli
     """Despacha um dos :data:`COMANDOS`."""
 
     comando = args.comando
+    contexto = Contexto(client_factory, _sem_database_de_tarefas, progresso=_progresso)
     if comando == "coletar-artigos":
-        from felixo_notion_mcp.services import coleta
-
-        achado = coleta.descobrir_artigos(
-            args.site, usar_pagina_inicial=not args.sem_pagina_inicial
+        return op_biblioteca.coletar_artigos(
+            contexto,
+            args.site,
+            usar_pagina_inicial=not args.sem_pagina_inicial,
+            extrair=args.extrair,
         )
-        artigos = [vars(item) for item in achado.artigos]
-        if args.extrair:
-            artigos = [vars(coleta.coletar_artigo(a["url"])) | {"palavras": 0} for a in artigos]
-            for artigo in artigos:
-                artigo["palavras"] = len(artigo["texto"].split())
-        return {
-            "site": achado.site,
-            "fontes": achado.fontes,
-            "total": len(artigos),
-            "artigos": artigos,
-        }
 
     if comando == "artigo-markdown":
-        from felixo_notion_mcp.services import coleta
-
-        artigo = coleta.coletar_artigo(args.url)
-        args.saida.write_text(artigo.markdown, encoding="utf-8")
+        artigo = op_biblioteca.artigo_markdown(contexto, args.url)
+        args.saida.write_text(artigo["markdown"], encoding="utf-8")
         return {
             "saida": str(args.saida),
-            "titulo": artigo.titulo,
-            "data": artigo.data,
-            "caracteres": len(artigo.markdown),
+            "titulo": artigo["titulo"],
+            "data": artigo["data"],
+            "caracteres": len(artigo["markdown"]),
         }
 
     if comando == "artigo-pdf":
-        from felixo_notion_mcp.integrations import pdf
-
-        saida = pdf.gerar_pdf(
-            args.artigo.read_text(encoding="utf-8"),
-            args.saida,
-            url_original=args.url_original,
-            autor=args.autor,
+        return op_biblioteca.artigo_pdf(
+            contexto,
+            str(args.artigo),
+            str(args.saida),
+            args.url_original,
+            args.autor,
             licenca=args.licenca,
             titular=args.titular,
-            cache_imagens=args.reduzir_imagens,
+            pasta_cache_imagens=args.reduzir_imagens and str(args.reduzir_imagens),
             largura_imagens=args.largura_imagens,
             qualidade_imagens=args.qualidade_imagens,
             tempo_limite_s=args.tempo_limite_s,
         )
-        return {"pdf": str(saida), "bytes": saida.stat().st_size}
 
     if comando == "traduzir":
-        from felixo_notion_mcp.integrations.codex_cli import ProvedorCodexCLI
-        from felixo_notion_mcp.integrations.openrouter import ProvedorOpenRouter
-        from felixo_notion_mcp.services import traducao
-
-        texto = traducao.traduzir_artigo(
+        texto = op_biblioteca.traduzir(
+            contexto,
             args.entrada.read_text(encoding="utf-8"),
-            provedor=ProvedorCodexCLI() if args.provedor == "codex" else ProvedorOpenRouter(),
-            titulo=args.titulo,
             idioma=args.idioma,
             modelo=args.modelo,
-        )
+            provedor=args.provedor,
+            titulo=args.titulo,
+        )["texto"]
         args.saida.write_text(texto, encoding="utf-8")
         resultado = {"saida": str(args.saida), "caracteres": len(texto)}
         if not args.titulo and texto.startswith("---\n") and "\ntitulo:" in texto:
@@ -243,10 +233,9 @@ def executar(args: argparse.Namespace, *, client_factory: Callable[[], NotionCli
         return resultado
 
     if comando == "gerar-capa":
-        from felixo_notion_mcp.integrations import imagens
-
-        saida = imagens.gerar_capa(args.titulo, args.subtitulo, args.saida, estilo=args.estilo)
-        return {"capa": str(saida), "bytes": saida.stat().st_size}
+        return op_biblioteca.gerar_capa(
+            contexto, args.titulo, args.subtitulo, str(args.saida), estilo=args.estilo
+        )
 
     if comando == "ajustar-imagem":
         from felixo_notion_mcp.integrations import imagens
@@ -284,18 +273,15 @@ def executar(args: argparse.Namespace, *, client_factory: Callable[[], NotionCli
         return blog_hugo.gerar_lote(opcoes, progresso=_progresso)
 
     if comando == "importar-artigos":
-        from felixo_notion_mcp.services import biblioteca
-
-        return biblioteca.importar_artigos(
-            biblioteca.carregar_rascunhos(args.pasta),
+        return op_biblioteca.importar_artigos(
+            contexto,
+            str(args.pasta),
             args.database,
-            cliente=client_factory(),
-            opcoes_novas=biblioteca.ler_opcoes_novas(args.opcao_nova),
+            opcoes_novas=args.opcao_nova,
             opcoes_livres=args.opcoes_livres,
-            nao_completar=biblioteca.ler_pares(args.nao_completar, "--nao-completar"),
+            nao_completar=args.nao_completar,
             paralelo=args.paralelo,
             dry_run=args.dry_run,
-            progresso=_progresso,
         )
 
     if comando == "sinopses-pendentes":

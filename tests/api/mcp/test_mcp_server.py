@@ -42,6 +42,16 @@ DB = "db_mcp_test"
 tool = SimpleNamespace(**{op.nome: _ferramenta(op) for op in OPERACOES if op.mcp})
 
 
+def _erro(ferramenta: str, argumentos: dict) -> dict:
+    """O ``erro`` do envelope que o modelo recebe quando a chamada é recusada."""
+
+    resposta = asyncio.run(mcp.call_tool(ferramenta, argumentos))
+    assert resposta.is_error
+    envelope = json.loads(resposta.content[0].text)
+    assert envelope["ok"] is False
+    return envelope["erro"]
+
+
 def _tasklist() -> TaskList:
     return TaskList(NotionClient(token=TOKEN), DB)
 
@@ -280,7 +290,7 @@ class TestValidacao:
         erro = NotionConfigurationError("token-interno-nao-deve-vazar")
         with (
             mock.patch("felixo_notion_mcp.api.mcp.server._criar_tasklist", side_effect=erro),
-            pytest.raises(RuntimeError, match="nao configurado") as exc_info,
+            pytest.raises(RuntimeError, match="não configurado") as exc_info,
         ):
             tool.listar()
         assert "token-interno" not in str(exc_info.value)
@@ -534,22 +544,43 @@ class TestMetadataServidor:
 
 
 class TestErrosPeloSDK:
-    """O SDK so entrega ao modelo a mensagem de ``ToolError``; queda vira texto generico."""
+    """A falha prevista chega no envelope da CLI; queda vira texto generico."""
 
     def test_falha_prevista_chega_com_a_mensagem_sanitizada(self):
         erro = NotionConfigurationError("token-interno-nao-deve-vazar")
-        with (
-            mock.patch("felixo_notion_mcp.api.mcp.server._criar_tasklist", side_effect=erro),
-            pytest.raises(ToolError, match="nao configurado") as exc_info,
-        ):
-            asyncio.run(mcp.call_tool("listar", {}))
-        assert not isinstance(exc_info.value, UnexpectedToolError)
-        assert "token-interno" not in str(exc_info.value)
+        with mock.patch("felixo_notion_mcp.api.mcp.server._criar_tasklist", side_effect=erro):
+            recebido = _erro("listar", {})
+        assert recebido["codigo"] == "configuracao"
+        assert "não configurado" in recebido["mensagem"]
+        assert "token-interno" not in json.dumps(recebido)
 
     def test_entrada_invalida_chega_com_o_motivo(self):
-        with pytest.raises(ToolError, match="'page_id' e obrigatorio") as exc_info:
-            asyncio.run(mcp.call_tool("conteudo", {"page_id": " "}))
-        assert not isinstance(exc_info.value, UnexpectedToolError)
+        recebido = _erro("conteudo", {"page_id": " "})
+        assert recebido["codigo"] == "validacao"
+        assert recebido["mensagem"] == "'page_id' e obrigatorio"
+
+    def test_argumento_fora_do_schema_usa_o_mesmo_envelope(self):
+        assert _erro("conteudo", {})["codigo"] == "uso_invalido"
+        assert _erro("nao_existe", {})["codigo"] == "uso_invalido"
+
+    @responses.activate
+    @pytest.mark.parametrize(
+        ("status", "corpo", "codigo", "mensagem"),
+        [
+            (404, {"message": "Could not find"}, "nao_encontrado", "Recurso não encontrado"),
+            (400, {"message": "Nota is not a property"}, "validacao_notion", "Nota is not a"),
+        ],
+    )
+    def test_recusa_do_notion_diz_o_motivo(self, status, corpo, codigo, mensagem):
+        responses.add(responses.GET, f"{NOTION_BASE_URL}/databases/d1", json=corpo, status=status)
+        with mock.patch(
+            "felixo_notion_mcp.api.mcp.server._criar_notion_client",
+            return_value=NotionClient(token=TOKEN),
+        ):
+            recebido = _erro("linhas", {"database_id": "d1"})
+        assert (recebido["codigo"], recebido["http_status"]) == (codigo, status)
+        assert mensagem in recebido["mensagem"]
+        assert "erfil" not in recebido["mensagem"]
 
     def test_erro_inesperado_nao_vaza_detalhe_interno(self):
         with (
@@ -650,6 +681,7 @@ class TestConteudo:
                 {"id": "n1", "tipo": "paragraph"},
                 {"id": "n2", "tipo": "paragraph"},
             ],
+            "posicao": {"tipo": "fim"},
         }
 
     @responses.activate
@@ -669,7 +701,7 @@ class TestConteudo:
         )
         with self._patch_cliente():
             resultado = tool.editar_bloco(block_id="b1", markdown="## Novo")
-        assert resultado == {"id": "b1", "editado": True}
+        assert resultado.items() >= {"id": "b1", "editado": True}.items()
         assert "heading_2" in json.loads(responses.calls[-1].request.body)
 
     @responses.activate
@@ -686,7 +718,7 @@ class TestConteudo:
         )
         with self._patch_cliente():
             resultado = tool.editar_bloco(block_id="b1", markdown="5. Desligar a atualização")
-        assert resultado == {"id": "b1", "editado": True}
+        assert resultado.items() >= {"id": "b1", "editado": True}.items()
         corpo = json.loads(responses.calls[-1].request.body)
         assert list(corpo) == ["heading_3"]
         assert corpo["heading_3"]["rich_text"][0]["text"]["content"] == "5. Desligar a atualização"
@@ -775,7 +807,7 @@ class TestConteudo:
         self._mockar_bloco_de_codigo()
         with self._patch_cliente():
             resultado = tool.editar_bloco(block_id="b1", markdown="    return valor\n\nfim")
-        assert resultado == {"id": "b1", "editado": True}
+        assert resultado.items() >= {"id": "b1", "editado": True}.items()
         assert self._codigo_enviado() == "    return valor\n\nfim"
 
     @responses.activate
@@ -829,6 +861,11 @@ class TestConteudo:
     @responses.activate
     def test_delete_block_arquiva(self):
         responses.add(
+            responses.GET,
+            f"{NOTION_BASE_URL}/blocks/b1",
+            json={"id": "b1", "type": "divider", "divider": {}, "has_children": False},
+        )
+        responses.add(
             responses.DELETE,
             f"{NOTION_BASE_URL}/blocks/b1",
             json={"id": "b1", "archived": True},
@@ -839,8 +876,38 @@ class TestConteudo:
                 tool.apagar_bloco(block_id="b1")
             assert len(responses.calls) == 0
             resultado = tool.apagar_bloco(block_id="b1", confirmar=True)
-        assert resultado == {"id": "b1", "apagado": True}
-        assert responses.calls[0].request.method == "DELETE"
+        assert resultado.items() >= {"id": "b1", "apagado": True, "tipo": "divider"}.items()
+        assert [c.request.method for c in responses.calls] == ["GET", "DELETE"]
+
+    @responses.activate
+    def test_apagar_subpagina_e_recusado_com_o_motivo(self):
+        responses.add(
+            responses.GET,
+            f"{NOTION_BASE_URL}/blocks/b1",
+            json={"id": "b1", "type": "child_page", "child_page": {"title": "Diário"}},
+        )
+        with self._patch_cliente():
+            erro = _erro("apagar_bloco", {"block_id": "b1", "confirmar": True})
+        assert erro["codigo"] == "exclusao_arriscada"
+        assert erro["detalhes"] == {"tipo": "child_page", "titulo": "Diário"}
+
+    @responses.activate
+    def test_escrever_em_pagina_com_database_diz_onde_ficam_as_linhas(self):
+        responses.add(
+            responses.GET,
+            f"{NOTION_BASE_URL}/blocks/page1/children",
+            json={
+                "results": [
+                    {"id": "d1", "type": "child_database", "child_database": {"title": "Livros"}}
+                ],
+                "has_more": False,
+            },
+        )
+        with self._patch_cliente():
+            erro = _erro("escrever", {"page_id": "page1", "markdown": "a"})
+        assert erro["codigo"] == "escrita_abaixo_de_database"
+        assert erro["proximo_passo"] == "linhas d1"
+        assert "notion-tasks" not in erro["mensagem"]
 
     def test_append_content_rejeita_pagina_vazia(self):
         with self._patch_cliente(), pytest.raises(ValueError, match="page_id"):
@@ -1112,7 +1179,7 @@ class TestNovasFerramentas:
         with self._patch(cliente):
             pagina = tool.mover_pagina(page_id="pag1", novo_pai_id="pai2")
             db = tool.mover_database(database_id="db1", novo_pai_id="pai2")
-        assert pagina == {"id": "pag1", "novo_pai": "pai2", "tipo_pai": "page_id"}
+        assert pagina.items() >= {"id": "pag1", "novo_pai": "pai2", "tipo_pai": "page_id"}.items()
         assert db == {"id": "db1", "novo_pai": "pai2"}
         assert ("mover_pagina", ("pag1", "pai2", "page_id")) in cliente.chamadas
         assert ("mover_database", ("db1", "pai2")) in cliente.chamadas

@@ -9,12 +9,12 @@ from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
 
 
 @operacao(Efeito.LEITURA, cli="databases", mcp=False)
-def databases(contexto: Contexto, query: str | None = None) -> list[dict[str, str]]:
-    """Lista os databases visíveis à integração, em ordem de título."""
+def databases(contexto: Contexto, query: str | None = None) -> list[dict[str, Any]]:
+    """Lista os databases visíveis à integração, na ordem do Notion."""
 
     from felixo_notion_mcp.services import exploracao as svc
 
-    return svc.listar_databases(query, cliente=contexto.cliente)
+    return svc.listar_databases(texto_opcional(query), cliente=contexto.cliente)
 
 
 @operacao(Efeito.LEITURA, cli=None, mcp=False)
@@ -29,25 +29,24 @@ def explorar(contexto: Contexto, database_id: str) -> dict[str, Any]:
 
 
 @operacao(Efeito.LEITURA, cli="linhas", antigo="notion.list_database_rows")
-def linhas(contexto: Contexto, database_id: str) -> dict[str, Any]:
-    """Lista as linhas (paginas) de um database do Notion.
-
-    Ferramenta de leitura (read) — nao modifica dados. Resolve os *data sources*
-    do database (modelo novo do Notion) e devolve as linhas normalizadas. Use
-    quando conteudo indicar que o ID e um database.
+def linhas(contexto: Contexto, database_id: str, completo: bool = False) -> dict[str, Any]:
+    """Lista as linhas (páginas) de um database. Use quando ``conteudo`` disser que o ID é um.
 
     Args:
         database_id: ID do database.
+        completo: Traz também as propriedades preenchidas de cada linha.
 
     Returns:
-        Um dict com ``id`` e ``linhas`` (cada uma com id, titulo e url). A lista
-        vem vazia se o database nao tiver data source acessivel a integracao.
+        Um dict com ``id`` e ``linhas`` (cada uma com id, titulo e url). A lista vem vazia se
+        o database não tiver data source acessível à integração.
     """
 
     from felixo_notion_mcp.services import conteudo as svc
 
     database_id_normalizado = texto_obrigatorio(database_id, "database_id")
-    linhas = svc.listar_linhas(database_id_normalizado, cliente=contexto.cliente)
+    linhas = svc.listar_linhas(
+        database_id_normalizado, propriedades=completo, cliente=contexto.cliente
+    )
     return {"id": database_id_normalizado, "linhas": linhas}
 
 
@@ -160,12 +159,14 @@ def importar_planilha(
     coluna_titulo: str | None = None,
     tipos: dict[str, str] | None = None,
     renomear: dict[str, str] | None = None,
+    chave: str | None = None,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     """Importa uma planilha local (.xlsx/.csv) para um database do Notion.
 
-    Ferramenta de escrita (write) — requer confirmacao do usuario. O import e
-    idempotente: cada linha faz upsert pela propriedade "Origem"
-    (arquivo:linha), entao reexecutar atualiza em vez de duplicar.
+    Ferramenta de escrita — requer confirmação do usuário. O import é idempotente: cada linha
+    faz upsert pela propriedade "Origem" (arquivo:linha) ou pela ``chave``, então reexecutar
+    atualiza em vez de duplicar.
 
     Args:
         database_id: Database de destino.
@@ -176,29 +177,38 @@ def importar_planilha(
             email, url, telefone; padrao: texto). Numeros e datas aceitam o
             formato brasileiro; valores invalidos vao para "Observações".
         renomear: Mapeamento ``coluna -> nome da propriedade`` no Notion.
+        chave: Coluna que identifica a linha, no lugar do número dela: use quando a planilha
+            pode ser reordenada.
+        dry_run: Só simula, sem gravar.
 
     Returns:
-        Um dict com ``criados``, ``atualizados``, ``erros`` e
-        ``itens_processados``.
+        Um dict com ``criados``, ``atualizados``, ``erros``, ``itens_processados``,
+        ``falhas`` (o motivo de cada erro), ``conflitos`` e ``simulado``.
     """
 
     from felixo_notion_mcp.services import ingestao as svc
 
     db = texto_obrigatorio(database_id, "database_id")
+    arquivo = texto_obrigatorio(caminho, "caminho")
     fonte = svc.FontePlanilha(
-        texto_obrigatorio(caminho, "caminho"),
+        arquivo,
         aba=texto_opcional(aba),
         coluna_titulo=texto_opcional(coluna_titulo),
         tipos=tipos or {},
         renomear=renomear or {},
+        chave=texto_opcional(chave),
     )
-    resultado = svc.ingerir(fonte, client=contexto.cliente, database_id=db)
+    resultado = svc.ingerir(fonte, client=contexto.cliente, database_id=db, simular=dry_run)
     return {
         "database_id": db,
+        "arquivo": arquivo,
         "criados": resultado.criados,
         "atualizados": resultado.atualizados,
         "erros": resultado.erros,
         "itens_processados": resultado.itens_processados,
+        "falhas": resultado.falhas,
+        "conflitos": resultado.conflitos,
+        "simulado": resultado.simulado,
     }
 
 
@@ -230,11 +240,13 @@ def ordenar_view(
     direcao: str = "desc",
     view_id: str | None = None,
     nome: str | None = None,
+    tipo: str = "table",
 ) -> dict[str, Any]:
     """Ordena uma view de database por uma propriedade (Views API) e confere por releitura.
 
     Ferramenta de escrita idempotente — requer confirmação do usuário. Substitui a
-    ordenação anterior. Sem ``view_id``, usa a primeira view de tabela do database.
+    ordenação anterior. Sem ``view_id``, usa a primeira view do ``tipo`` (``table``,
+    ``board``, ``list``...) no database, ou a de ``nome``.
     ``direcao``: ``desc``/``decrescente`` ou ``asc``/``crescente``.
     """
 
@@ -245,6 +257,7 @@ def ordenar_view(
         texto_obrigatorio(propriedade, "propriedade"),
         direcao,
         view_id=texto_opcional(view_id),
+        tipo=tipo,
         nome=texto_opcional(nome),
         cliente=contexto.cliente,
     ).para_dict()

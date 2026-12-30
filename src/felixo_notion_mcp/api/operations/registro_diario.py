@@ -36,7 +36,7 @@ def registro_diario_garantir(
     return svc.garantir_dia(
         texto_obrigatorio(database_id, "database_id"),
         date.fromisoformat(texto_obrigatorio(data, "data")),
-        status=texto_obrigatorio(status, "status"),
+        status=status.strip(),
         valores=valores or {},
         conteudo=markdown_opcional(conteudo),
         cliente=contexto.cliente,
@@ -72,7 +72,7 @@ def registro_diario_pendencias(
         texto_obrigatorio(database_id, "database_id"),
         date.fromisoformat(texto_obrigatorio(data, "data")),
         origem_id=texto_opcional(origem_id),
-        status=texto_obrigatorio(status, "status"),
+        status=status.strip(),
         valores=valores or {},
         fecho=markdown_opcional(fecho),
         dry_run=dry_run,
@@ -104,7 +104,6 @@ def registro_diario_estimar(
 
     from datetime import date
 
-    from felixo_notion_mcp.integrations.github import GitHubClient
     from felixo_notion_mcp.services import registro_diario as svc
 
     return svc.estimar_periodo(
@@ -112,7 +111,7 @@ def registro_diario_estimar(
         date.fromisoformat(texto_obrigatorio(de, "de")),
         date.fromisoformat(texto_obrigatorio(ate, "ate")),
         autor=texto_obrigatorio(autor, "autor"),
-        github=GitHubClient(),
+        github=contexto.criar_github(),
         relatorios_id=texto_opcional(relatorios_id),
         trabalho=list(trabalho or []),
         aplicar=aplicar,

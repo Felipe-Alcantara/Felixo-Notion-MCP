@@ -13,24 +13,35 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 from functools import cached_property
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from felixo_notion_mcp import NotionClient, TaskList
 
+if TYPE_CHECKING:
+    from felixo_notion_mcp.integrations.github import GitHubClient
+
 _F = TypeVar("_F", bound=Callable[..., Any])
+
+
+def _github_do_ambiente() -> GitHubClient:
+    from felixo_notion_mcp.integrations.github import GitHubClient
+
+    return GitHubClient()
 
 
 @dataclass(frozen=True)
 class Contexto:
     """Em nome de quem a operação roda. A borda monta um por chamada.
 
-    O cliente e a tasklist só são criados no primeiro uso: uma entrada inválida é recusada sem
-    exigir credencial.
+    Os clientes e a tasklist só são criados no primeiro uso: uma entrada inválida é recusada sem
+    exigir credencial. ``progresso`` recebe ``(feitos, total)`` das operações demoradas.
     """
 
     criar_cliente: Callable[[], NotionClient]
     criar_tasklist: Callable[[], TaskList]
     database_id: str | None = None
+    criar_github: Callable[[], GitHubClient] = _github_do_ambiente
+    progresso: Callable[[int, int], None] | None = None
 
     @cached_property
     def cliente(self) -> NotionClient:
