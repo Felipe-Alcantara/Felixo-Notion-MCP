@@ -12,6 +12,8 @@ import time
 from typing import Any
 from uuid import UUID
 
+from django.db import connections
+
 from felixo_notion_mcp import NotionAPIError, NotionClient, NotionHTTPError
 from felixo_notion_mcp.api.hospedado.config import Config
 from felixo_notion_mcp.api.hospedado.registro_de_log import log
@@ -154,10 +156,15 @@ def cliente_da_conexao(config: Config, conexao: Conexao) -> NotionClient:
         # Sem marcar como inválida: se foi engano na variável, desfazê-lo basta.
         log.error("credencial_ilegivel conexao=%s", conexao_id)
         raise ReconectarError from None
-    return ClienteHospedado(
-        token,
-        renovar_token=lambda recusado: _renovar(config, conta_id, conexao_id, recusado),
-    )
+
+    def renovar(recusado: str) -> str:
+        # Roda na thread da ferramenta, que o Django não fecha sozinho.
+        try:
+            return _renovar(config, conta_id, conexao_id, recusado)
+        finally:
+            connections.close_all()
+
+    return ClienteHospedado(token, renovar_token=renovar)
 
 
 def _renovar(config: Config, conta_id: UUID, conexao_id: UUID, recusado: str) -> str:
