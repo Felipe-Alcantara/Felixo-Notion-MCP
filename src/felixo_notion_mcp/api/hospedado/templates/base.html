@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% block titulo %}Felixo Notion MCP{% endblock %}</title>
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+  <header>
+    <a class="marca" href="/">Felixo Notion MCP</a>
+    {% if conta %}
+    <nav aria-label="Conta">
+      <a href="/conexoes">Conexões</a>
+      <a href="/chaves">Chaves</a>
+      <form method="post" action="/sair">{% csrf_token %}<button class="link">Sair</button></form>
+    </nav>
+    {% endif %}
+  </header>
+  <main>{% block conteudo %}{% endblock %}</main>
+  <footer>
+    <a href="/privacidade">Privacidade</a>
+    <a href="/termos">Termos</a>
+    <a href="https://github.com/Felipe-Alcantara/Felixo-Notion-MCP">Código-fonte</a>
+    <p>Projeto independente, sem vínculo com o Notion nem com a Anthropic.</p>
+  </footer>
+</body>
+</html>

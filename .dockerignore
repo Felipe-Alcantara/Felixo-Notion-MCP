@@ -1,0 +1,10 @@
+# Só entra na imagem o que está aqui: um .env ou uma chave no checkout nunca vai junto.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src
+**/__pycache__
+**/*.sqlite3
+src/felixo_notion_mcp/api/http/static/frontend

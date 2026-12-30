@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block titulo %}Termos de uso{% endblock %}
+{% block conteudo %}
+{# RASCUNHO: o texto é decisão do mantenedor. Tire este aviso e preencha os [colchetes] ao aprovar. #}
+<p class="alerta" role="note"><strong>Rascunho.</strong> Este texto ainda não foi aprovado pelo
+mantenedor e não vale como termos de uso.</p>
+<h1>Termos de uso</h1>
+<p class="nota">Versão de [data da aprovação].</p>
+<p>Ao entrar{% if repasse %} ou mandar uma chave{% endif %}, você aceita estes termos e a
+<a href="/privacidade">política de privacidade</a>.</p>
+
+<h2>O que é</h2>
+<p>Um servidor que deixa um assistente de IA ler e mudar as páginas do Notion que você liberou. É
+mantido por [nome do responsável], de graça, e o código é aberto, com licença MIT. É um projeto
+independente: o Notion e a Anthropic não o mantêm nem o endossam.</p>
+
+<h2>O que você precisa saber antes de usar</h2>
+<ul>
+  <li><strong>O assistente age em seu nome.</strong> Ele pode criar, alterar e mandar para a lixeira o
+    que você liberou, e pode errar. Libere só as páginas necessárias, leia o que ele pede para confirmar
+    e guarde cópia do que for importante.</li>
+  <li><strong>Páginas podem trazer instruções escritas por outras pessoas</strong>, e um assistente pode
+    segui-las. Cuidado ao liberar páginas que muita gente edita.</li>
+  <li><strong>A chave é como uma senha.</strong> Quem a tiver usa o seu Notion. Se vazar, revogue-a em
+    Chaves.</li>
+  <li>Você precisa ter o direito de liberar o workspace. No da empresa, siga as regras dela.</li>
+</ul>
+
+<h2>O que não vale</h2>
+<ul>
+  <li>Usar o Notion de outra pessoa sem autorização dela.</li>
+  <li>Tentar alcançar dados de outras contas, contornar os limites ou derrubar o serviço.</li>
+  <li>Usar o servidor para algo ilegal ou contra os termos do Notion.</li>
+</ul>
+<p>Quem fizer isso pode perder o acesso sem aviso. Achou uma falha de segurança? Escreva para
+[e-mail de contato] antes de divulgá-la.</p>
+
+<h2>Disponibilidade</h2>
+<p>O serviço é oferecido como está. Pode ter limite de uso, sair do ar, mudar ou acabar. Se for acabar,
+avisaremos pelo e-mail da sua conta com [30 dias] de antecedência sempre que der, e os dados serão
+apagados.</p>
+
+<h2>Responsabilidade</h2>
+<p>No que a lei permitir, o mantenedor não responde por perda de conteúdo causada por ação do assistente,
+por falha do Notion ou do aplicativo que você usa, nem por indisponibilidade. Nada aqui tira direitos que
+a lei garante a você.</p>
+
+<h2>Sair</h2>
+<p>Você pode apagar a conta quando quiser, em <a href="/conexoes">Conexões</a>.</p>
+
+<h2>Mudanças e foro</h2>
+<p>Mudança importante nestes termos será avisada por e-mail antes de valer. Aplica-se a lei brasileira, e
+fica eleito o foro de [cidade], salvo o do seu domicílio quando a lei o garantir.</p>
+{% endblock %}

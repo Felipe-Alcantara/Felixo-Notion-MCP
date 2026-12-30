@@ -9,7 +9,12 @@ from felixo_notion_mcp.api.operations.entrada import (
     texto_obrigatorio,
     texto_opcional,
 )
-from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
+from felixo_notion_mcp.api.operations.registro import (
+    Contexto,
+    Disponibilidade,
+    Efeito,
+    operacao,
+)
 
 #: Acima disto, uma coluna de resumo parou de ser resumo. Não é um limite
 #: rígido do Notion — é o ponto em que vale avisar em vez de deixar passar
@@ -113,7 +118,7 @@ def relatorio_do_dia(
     }
 
 
-@operacao(Efeito.CRIACAO, cli="relatorios-do-git")
+@operacao(Efeito.CRIACAO, cli="relatorios-do-git", disponibilidade=Disponibilidade.LOCAL)
 def relatorios_do_git(
     contexto: Contexto,
     database_id: str,
@@ -227,7 +232,7 @@ def relatorios_do_git(
     }
 
 
-@operacao(Efeito.CRIACAO, cli="exportar-docx")
+@operacao(Efeito.CRIACAO, cli="exportar-docx", disponibilidade=Disponibilidade.LOCAL)
 def exportar_docx(
     contexto: Contexto,
     database_id: str,

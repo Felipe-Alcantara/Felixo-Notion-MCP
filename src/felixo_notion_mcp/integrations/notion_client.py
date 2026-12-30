@@ -6,6 +6,7 @@ import json
 import os
 import random
 import time
+from collections.abc import Callable
 from copy import deepcopy
 from typing import Any, Literal, NotRequired, TypedDict
 from urllib.parse import urlencode
@@ -353,6 +354,8 @@ class NotionClient:
         jitter: Fração aleatória somada a cada espera (``0.25`` = até +25%),
             para processos paralelos não repetirem no mesmo instante. ``0``
             deixa as esperas exatas.
+        renovar_token: Recebe o token que o Notion recusou com 401 e devolve o novo; a
+            requisição é repetida uma vez com ele. Sem isto, o 401 sobe.
 
     Raises:
         NotionConfigurationError: Se nenhum token válido puder ser resolvido, ou se
@@ -371,8 +374,10 @@ class NotionClient:
         backoff_base: float = NOTION_BACKOFF_BASE,
         cache_ttl: int = NOTION_SCHEMA_CACHE_TTL,
         jitter: float = NOTION_JITTER,
+        renovar_token: Callable[[str], str] | None = None,
     ) -> None:
         self._token = self._resolver_token(token)
+        self._renovar_token = renovar_token
         # As versões são datas ISO: a ordem do texto é a do tempo.
         if version < NOTION_VERSION:
             raise NotionConfigurationError(
@@ -440,7 +445,22 @@ class NotionClient:
             "Notion-Version": version or self._version,
         }
 
-    def _request_json(
+    def _request_json(self, **requisicao: Any) -> dict[str, Any]:
+        """:meth:`_tentar_json`, renovando o token uma vez se o Notion o recusar.
+
+        O 401 vem antes de qualquer efeito, então repetir vale também para criação.
+        """
+
+        usado = self._token
+        try:
+            return self._tentar_json(**requisicao)
+        except NotionHTTPError as erro:
+            if erro.status_code != 401 or self._renovar_token is None:
+                raise
+            self._token = self._resolver_token(self._renovar_token(usado))
+            return self._tentar_json(**requisicao)
+
+    def _tentar_json(
         self,
         *,
         method: str,
@@ -511,6 +531,7 @@ class NotionClient:
                 )
                 raise NotionConnectionError(str(exc)) from exc
 
+            self._conferir_tamanho(resp)
             if resp.status_code < 400:
                 try:
                     return _com_pai_database(resp.json())
@@ -560,6 +581,9 @@ class NotionClient:
 
         raise RuntimeError("Fluxo de requisição terminou sem resposta.")
 
+    def _conferir_tamanho(self, resp: requests.Response) -> None:
+        """Para quem precisa limitar quanto uma chamada traz do Notion; aqui não há limite."""
+
     def _calcular_espera(self, resp: requests.Response, tentativa: int) -> float:
         """Calcula o tempo de espera respeitando ``Retry-After``.
 
@@ -585,6 +609,16 @@ class NotionClient:
         if self._jitter <= 0 or espera <= 0:
             return espera
         return espera + random.uniform(0, espera * self._jitter)
+
+    def quem_sou(self) -> dict[str, Any]:
+        """O bot deste token (``GET /users/me``): ID, workspace e dono.
+
+        Na chave de integração interna, o dono é o workspace, e não uma pessoa.
+        """
+
+        return self._request_json(
+            method="GET", path="/users/me", idempotente=True, version=NOTION_VIEWS_VERSION
+        )
 
     # -- Busca -------------------------------------------------------------
 
@@ -1614,10 +1648,7 @@ class NotionClient:
             )
         if len(conteudo) > NOTION_UPLOAD_LIMITE_GRATUITO:
             # A documentação só garante `workspace_limits` a partir desta versão da API.
-            eu = self._request_json(
-                method="GET", path="/users/me", idempotente=True, version=NOTION_VIEWS_VERSION
-            )
-            limites = (eu.get("bot") or {}).get("workspace_limits") or {}
+            limites = (self.quem_sou().get("bot") or {}).get("workspace_limits") or {}
             limite = limites.get("max_file_upload_size_in_bytes", NOTION_UPLOAD_MAX_BYTES)
             if len(conteudo) > limite:
                 raise ValueError(

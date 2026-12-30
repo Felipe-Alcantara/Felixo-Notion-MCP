@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block titulo %}Minhas chaves{% endblock %}
+{% block conteudo %}
+<h1>Minhas chaves</h1>
+<p>Para o Claude Code, o Cursor e scripts, que mandam a chave num cabeçalho.</p>
+{% if erro %}<p class="alerta" role="alert">{{ erro }}</p>{% endif %}
+{% if nova %}
+<section class="destaque" role="status">
+  <h2>Copie agora</h2>
+  <p>Esta chave não será mostrada de novo. Quem a tiver usa o seu Notion.</p>
+  <pre>{{ nova }}</pre>
+  <p>No Claude Code:</p>
+  <pre>claude mcp add --transport http notion {{ url_mcp }} --header "Authorization: Bearer {{ nova }}"</pre>
+</section>
+{% endif %}
+<ul>
+  {% for chave in chaves %}
+  <li><strong>{{ chave.nome }}</strong>, termina em <code>{{ chave.final }}</code>, em
+    {{ chave.conexao.workspace_nome|default:"workspace sem nome" }}.
+    <span class="nota">{% if chave.usada_em %}Usada em {{ chave.usada_em|date:"d/m/Y" }}.{% else %}Nunca
+    usada.{% endif %}</span>
+    <form method="post" action="/chaves/{{ chave.pk }}/revogar">
+      {% csrf_token %}<button class="link">Revogar</button>
+    </form></li>
+  {% empty %}
+  <li>Nenhuma chave.</li>
+  {% endfor %}
+</ul>
+{% if conexoes %}
+<h2>Criar uma chave</h2>
+<form method="post" action="/chaves">
+  {% csrf_token %}
+  <label for="nome">Onde você vai usá-la</label>
+  <input id="nome" name="nome" maxlength="80" placeholder="Claude Code do trabalho" required>
+  <label for="conexao">Workspace</label>
+  <select id="conexao" name="conexao">
+    {% for conexao in conexoes %}
+    <option value="{{ conexao.pk }}">{{ conexao.workspace_nome|default:"Workspace sem nome" }}</option>
+    {% endfor %}
+  </select>
+  <button>Criar chave</button>
+</form>
+{% else %}
+<p><a href="/conexoes">Ligue um workspace</a> para criar uma chave.</p>
+{% endif %}
+{% endblock %}

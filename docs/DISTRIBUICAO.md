@@ -33,7 +33,7 @@ Release-ponte trancaria os binários antigos na versão atual.
 - Executáveis: `felixo-notion-mcp` (principal), `notion-tasks` (apelido permanente) e, de
   transição, `notion-automacoes`, `notion-automacoes-app` e `notion-automacoes-mcp`.
 - Extras: `app` (Django, `questionary`, `rich`), `planilha` (`openpyxl`), `native` (PyInstaller)
-  e `dev`. O extra do modo hospedado (`servidor`) é da etapa 3.
+  e `dev`. O extra `servidor` é o do modo hospedado ([HOSPEDADO.md](HOSPEDADO.md)): só o contêiner o usa.
 - O wheel leva a SPA compilada. Para construir e conferir:
 
 ```bash

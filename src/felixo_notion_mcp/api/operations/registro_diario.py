@@ -9,7 +9,12 @@ from felixo_notion_mcp.api.operations.entrada import (
     texto_obrigatorio,
     texto_opcional,
 )
-from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
+from felixo_notion_mcp.api.operations.registro import (
+    Contexto,
+    Disponibilidade,
+    Efeito,
+    operacao,
+)
 
 
 @operacao(Efeito.CRIACAO, cli="registro-diario garantir", antigo="notion.ensure_daily_log_day")
@@ -80,7 +85,10 @@ def registro_diario_pendencias(
     )
 
 
-@operacao(Efeito.ALTERACAO, cli="registro-diario estimar", antigo="notion.estimate_daily_log")
+@operacao(
+    Efeito.ALTERACAO, cli="registro-diario estimar", antigo="notion.estimate_daily_log",
+    disponibilidade=Disponibilidade.LOCAL,
+)
 def registro_diario_estimar(
     contexto: Contexto,
     database_id: str,

@@ -10,7 +10,12 @@ from felixo_notion_mcp.api.operations.entrada import (
     texto_obrigatorio,
     texto_opcional,
 )
-from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
+from felixo_notion_mcp.api.operations.registro import (
+    Contexto,
+    Disponibilidade,
+    Efeito,
+    operacao,
+)
 from felixo_notion_mcp.core.utils import chave_de_id
 
 
@@ -231,7 +236,10 @@ def concluir(contexto: Contexto, task_id: str, status_concluido: str) -> dict[st
     return tarefa_dict(tarefa)
 
 
-@operacao(Efeito.CRIACAO, cli="importar-tarefas", antigo="notion.import_tasks")
+@operacao(
+    Efeito.CRIACAO, cli="importar-tarefas", antigo="notion.import_tasks",
+    disponibilidade=Disponibilidade.LOCAL,
+)
 def importar_tarefas(
     contexto: Contexto,
     pasta: str,

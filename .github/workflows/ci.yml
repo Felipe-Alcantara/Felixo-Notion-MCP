@@ -52,6 +52,76 @@ jobs:
           uv sync --locked --extra dev
           sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
           unshare --map-current-user --net .venv/bin/python -m pytest -q
+  # O servidor hospedado no banco de verdade: a trava de linha não existe no SQLite.
+  hospedado-postgres:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: teste
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.13"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          cache-suffix: hospedado
+      - run: uv sync --locked --extra dev --extra servidor --python 3.13
+      - run: uv run --no-sync python -m pytest -q tests/hospedado
+        env:
+          HOSPEDADO_TESTE_DATABASE_URL: postgresql://postgres:teste@localhost:5432/postgres
+  # A imagem que o Railway constrói, sem root, sem disco para escrever e com Postgres.
+  hospedado-conteiner:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: teste
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # O .dockerignore tem de deixar isto fora da imagem.
+      - run: echo 'NOTION_TOKEN=ntn_nao_pode_ir' > .env
+      - run: docker build -t hospedado .
+      - name: Sobe e confere
+        run: |
+          docker run -d --name servidor --network host --read-only --cap-drop ALL \
+            -e HOSPEDADO_URL=http://localhost:8000 \
+            -e DATABASE_URL=postgresql://postgres:teste@localhost:5432/postgres \
+            -e DJANGO_SECRET_KEY="$(openssl rand -base64 48)" \
+            -e HOSPEDADO_CHAVE_CIFRAGEM="$(openssl rand -base64 32 | tr '+/' '-_')" \
+            hospedado
+          trap 'docker logs servidor' EXIT
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8000/saude
+          curl -fsS http://localhost:8000/.well-known/oauth-protected-resource/mcp \
+            | grep -F '"resource":"http://localhost:8000/mcp"'
+          curl -fsS http://localhost:8000/.well-known/oauth-authorization-server \
+            | grep -F '"code_challenge_methods_supported":["S256"]'
+          curl -sS -i -X POST http://localhost:8000/mcp | tee resposta.txt | head -1 | grep 401
+          grep -i '^www-authenticate: Bearer .*resource_metadata=' resposta.txt
+          curl -fsS http://localhost:8000/privacidade | grep Rascunho
+          # Registrar um cliente grava no Postgres com o usuário e a migração de verdade.
+          curl -fsS -H 'content-type: application/json' http://localhost:8000/register \
+            -d '{"redirect_uris": ["https://claude.ai/api/mcp/auth_callback"]}' | grep client_id
+          test "$(docker exec servidor id -u)" != 0
+          test -z "$(docker exec servidor find / -name '.env*' -not -path '/proc/*' 2>/dev/null)"
+          docker stats --no-stream  # memória do servidor e do Postgres, base da estimativa de custo
+          docker stop -t 40 servidor
+          test "$(docker inspect -f '{{.State.ExitCode}}' servidor)" = 0
   # O instalador de verdade, duas vezes seguidas: a segunda prova que repetir é seguro.
   instalador:
     timeout-minutes: 15

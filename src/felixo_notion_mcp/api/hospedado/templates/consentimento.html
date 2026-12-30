@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block titulo %}Autorizar acesso{% endblock %}
+{% block conteudo %}
+<h1>Autorizar acesso ao seu Notion</h1>
+<p><strong>{{ cliente }}</strong> quer usar o seu Notion por este servidor. O nome é o que o
+aplicativo diz de si; confira para onde a autorização vai:</p>
+<p class="destino">{{ destino }}</p>
+{% if local %}
+<p class="alerta" role="alert">O destino é um programa neste computador. Continue só se foi você que
+acabou de iniciar a conexão, no Claude Code por exemplo: qualquer programa daqui pode se passar por
+ele.</p>
+{% endif %}
+{% if not conta %}
+<p>Entre para escolher o que ele pode usar.</p>
+<form method="post" action="/entrar">
+  {% csrf_token %}
+  <input type="hidden" name="proximo" value="{{ proximo }}">
+  <button>Entrar com o Notion</button>
+</form>
+{% elif not conexoes %}
+<p>Você ainda não tem um workspace ligado que esteja funcionando.</p>
+<form method="post" action="/entrar">
+  {% csrf_token %}
+  <input type="hidden" name="proximo" value="{{ proximo }}">
+  <button>Conectar com o Notion</button>
+</form>
+<p><a href="/conexoes">Colar uma chave de integração</a></p>
+{% else %}
+<p>Ele poderá <strong>ler, criar, alterar e mandar para a lixeira</strong> tudo que você liberou nesse
+workspace, até você tirar o acesso em Conexões.</p>
+<form method="post" action="{{ proximo }}">
+  {% csrf_token %}
+  <fieldset>
+    <legend>Qual workspace?</legend>
+    {% for conexao in conexoes %}
+    <label><input type="radio" name="conexao" value="{{ conexao.pk }}" required
+      {% if conexoes|length == 1 %}checked{% endif %}>
+      {{ conexao.workspace_nome|default:"Workspace sem nome" }}
+      {% if conexao.tipo == "chave" %}<span class="nota">por chave de integração</span>{% endif %}
+    </label>
+    {% endfor %}
+  </fieldset>
+  {% if faltou_escolher %}<p class="alerta" role="alert">Escolha um dos workspaces da lista.</p>{% endif %}
+  <button name="decisao" value="autorizar">Autorizar</button>
+  <button name="decisao" value="recusar" class="secundario" formnovalidate>Recusar</button>
+</form>
+{% endif %}
+{% endblock %}

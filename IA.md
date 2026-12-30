@@ -105,9 +105,10 @@ dezembro está nas entradas datadas abaixo.
   - a CLI só grava a descrição de um database ao criá-lo (2026-08-10);
   - com o mantenedor: os 51 pares de subtarefas ambíguos e as colunas `(antiga)` (2026-10-21) e
     as refs dos PRs #2 e #3, que dependem do Suporte do GitHub (2026-09-26).
-- **Próximos passos**: etapa 2 em andamento (partes 1 a 4 de 11 prontas; o que falta e o que
-  depende do mantenedor está no [plano](docs/superpowers/plans/2026-12-29-etapa-2-nucleo.md)),
-  depois as etapas 3 e 4 da spec. As demais pendências pontuais estão como
+- **Próximos passos** (2026-12-30): a etapa 2 está completa
+  ([plano](docs/superpowers/plans/2026-12-29-etapa-2-nucleo.md)). A etapa 3, o servidor por URL, está
+  no código e não foi publicada: publicar, a integração no Notion, o DNS e os textos jurídicos são do
+  mantenedor ([guia](docs/HOSPEDADO.md)). Depois, a etapa 4. As demais pendências pontuais estão como
   tasks no Notion, inclusive o que a auditoria de 2026-10-26 deixou de fora. Melhorias de
   produto continuam abertas à comunidade.
 
@@ -1384,3 +1385,51 @@ com o mesmo corpo; só a data de última edição mudou.
 
 **Limitações.** (a) O aviso de consulta cortada foi provado com a rede simulada: nenhum database real passa de 10 mil linhas. (b) Quem
 decide pelo que já existe (`--pular-existentes`, importações, relatório do dia) segue adiante com a lista cortada, só com o aviso.
+
+## [2026-12-30] Etapa 3: o servidor MCP hospedado, pronto e ainda não publicado
+
+**Contexto.** Seção 4 da spec: o mesmo MCP por URL, para qualquer pessoa, com OAuth, chave pessoal e repasse. Entrou em seis PRs
+empilhados (#49 a #54). O [plano](docs/superpowers/plans/2026-12-30-etapa-3-servidor-hospedado.md) traz os 17 riscos, com o teste de
+cada um; o [guia](docs/HOSPEDADO.md), a publicação e a operação.
+
+**Decisões.**
+
+- **A conta nasce só do OAuth do Notion.** A spec previa identificar também pela chave colada, mas `GET /v1/users/me` de uma integração
+  interna devolve o workspace como dono: duas pessoas com a mesma chave cairiam na mesma conta. A chave é uma conexão de quem já entrou, e
+  quem só tem a chave usa o repasse.
+- **A lista de convidados vale a cada acesso**, e não só ao criar a conta. Tirar o e-mail corta tudo.
+- **`disponibilidade = local` em 23 operações**: as de disco, as que buscam link informado por quem chama (SSRF) e as que usam credencial da
+  máquina. A lista das 49 hospedadas é presa em `tests/api/operations/test_disponibilidade.py`: operação nova não entra sozinha.
+- **Cliente do DCR é sempre público**, com PKCE e refresh rotativo. Assim não há segredo de cliente guardado.
+- **Sessão no cookie assinado, e não no banco**, para que uma cópia do banco não abra a conta de ninguém.
+- **Limites em memória**, porque é uma réplica só.
+- **`/revoke` próprio**: o do SDK `mcp` 2.3 exige `client_secret` até de cliente público.
+- **Sem `railway.json`**: o Railway o aposentou, e ele para de ser lido em 01/01/2027. O `Dockerfile` da raiz basta.
+- **SPA e REST ficam fora do servidor**: o REST local não tem login e usa a credencial da máquina.
+
+**Como se testa.** `tests/hospedado` roda num processo próprio, porque o Django aceita um `settings` por processo; `tests/api/test_hospedado.py`
+a chama na suíte normal. A CI a repete em Postgres e sobe a imagem sem root e sem disco para escrever. O cliente oficial do SDK faz o caminho
+inteiro por HTTP.
+
+**Limitações.** (a) Nada foi provado no claude.ai, no celular nem com o OAuth de verdade do Notion: precisa do servidor no ar. (b) A
+especificação MCP pede que o servidor só aceite tokens emitidos por ele; o repasse da `ntn_` é a exceção prevista na spec, a pessoa manda a
+própria chave, e ela vem desligada (veja a revisão, abaixo). (c) Os rascunhos de privacidade e termos esperam o mantenedor.
+
+## [2026-12-30] Etapa 3: o que a revisão de segurança achou
+
+**Contexto.** Uma revisão independente atacou o servidor com Notion simulado. Isolamento, PKCE, uso único, logs, cookies e host
+passaram. Quatro achados se confirmaram, e a correção achou mais dois. A tabela está no
+[plano](docs/superpowers/plans/2026-12-30-etapa-3-servidor-hospedado.md).
+
+**Decisões.**
+
+- **O `limit_concurrency` do uvicorn saiu.** Ele conta conexão parada e responde 503 até ao healthcheck. No lugar, `protocolo.py` dá prazo à
+  conexão que não pede nada, e `portao.py` dá vagas por IP antes de ler o corpo. `/saude` fica fora de tudo.
+- **O teto por IP conta requisições, não conexões TCP**: atrás da borda do Railway, o endereço da conexão é o da borda.
+- **O `/mcp` só aceita `POST`.** O servidor não manda avisos, e cada `GET` era uma conexão aberta sem fim.
+- **O repasse da `ntn_` vem desligado.** Aberto, o servidor é um retransmissor anônimo e um conferidor de tokens.
+- **O parser de Markdown é linear** (`domain/varredura.py`, PR #55, direto da `main`). Regra para o próximo que mexer nele: "onde está o
+  próximo X" se pergunta a `Posicoes`, nunca a um `find` ou a uma regex dentro do laço. As regex antigas são o gabarito dos testes.
+- **Texto longo conta como várias chamadas**, e uma chamada lê no máximo 16 MB do Notion.
+
+**Limitação.** O servidor aguenta um IP abusando dele, não muitos. O que só a borda resolve está no [guia](docs/HOSPEDADO.md).

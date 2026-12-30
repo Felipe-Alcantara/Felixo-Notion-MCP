@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<h1>Seu Notion dentro do Claude e de outros agentes</h1>
+<p>Este servidor liga um assistente de IA às páginas do Notion que você escolher.</p>
+{% if conta %}
+<p>Você entrou como <strong>{{ conta.nome|default:conta.email }}</strong>.</p>
+<p><a class="botao" href="/conexoes">Ver minhas conexões</a></p>
+{% else %}
+<form method="post" action="/entrar">
+  {% csrf_token %}
+  <input type="hidden" name="proximo" value="{{ proximo }}">
+  <button>Entrar com o Notion</button>
+</form>
+<p class="nota">O Notion pergunta quais páginas liberar. Não há senha para criar.
+{% if so_convidados %}Por enquanto, só entra quem foi convidado.{% endif %}</p>
+{% endif %}
+<h2>Como usar</h2>
+<p>No Claude, adicione um conector personalizado com este endereço:</p>
+<pre>{{ url_mcp }}</pre>
+{% if repasse %}
+<p>Se você tem uma chave de integração do Notion e não quer criar conta, mande-a no cabeçalho
+<code>Authorization: Bearer ntn_…</code>. Ela serve só àquela chamada e não é guardada.</p>
+{% endif %}
+{% endblock %}

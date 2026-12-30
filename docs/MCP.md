@@ -45,6 +45,9 @@ ferramentas; o Felixo-AI-Core decide qual agente usa qual ferramenta.
 
 ---
 
+> **Por URL:** o servidor hospedado oferece 49 destas ferramentas, as que não mexem no disco nem na
+> credencial da máquina ([HOSPEDADO.md](HOSPEDADO.md)).
+
 ## Ferramentas expostas
 
 São 72 ferramentas, uma por operação. Todo comando da CLI que mexe no Notion tem a sua, com o mesmo

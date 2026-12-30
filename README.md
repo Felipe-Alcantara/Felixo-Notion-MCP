@@ -361,7 +361,7 @@ notion-tasks --help
 - **Distribuição em transição**: o pacote `felixo-notion-mcp` ainda não está no PyPI; os pacotes publicados continuam `notion-automacoes`, `notion-starter` e `notion-workspace-app`.
 - **Comandos recentes da biblioteca**: estão no checkout `0.6.0.dev0`; os pacotes públicos anteriores à etapa 4 não os incluem.
 - **Binário nativo**: o build e o smoke do pacote unificado foram exercitados em Linux x64. Há um workflow manual para validar binários de Releases em contêineres Linux/Windows e runners macOS; a publicação do pacote unificado e dos próprios binários ainda depende da etapa 4.
-- **MCP hospedado**: o servidor local usa `stdio` e oferece Streamable HTTP para depuração. O modo hospedado multiusuário, com contas e OAuth, ainda não existe.
+- **MCP hospedado**: o servidor por URL, com contas, OAuth e isolamento por pessoa, está pronto no código e ainda não foi publicado ([guia](docs/HOSPEDADO.md)).
 - **Biblioteca de artigos**: a geração de PDF exige Edge ou Chrome instalado; recursos de mídia dependem do extra `[biblioteca]`, e a importação de planilhas depende de `[planilha]`.
 - **DOCX**: a exportação de relatórios reproduz o modelo visual de forma programática; o acabamento fino pode exigir ajuste manual no Word.
 
@@ -438,7 +438,7 @@ Veja o [`CONTRIBUTING.md`](CONTRIBUTING.md) para o ambiente, os padrões e o flu
 O projeto ainda pode crescer em várias direções, e qualquer uma delas é um bom ponto de partida:
 
 - **Registro único de operações** para manter paridade entre MCP, CLI e API REST.
-- **MCP hospedado**, com contas, OAuth do Notion e isolamento por usuário.
+- **MCP hospedado**: Client ID Metadata Document, envio de arquivo e contas de equipe ([o que já existe](docs/HOSPEDADO.md)).
 - **Teste automatizado de arquitetura** para proteger as fronteiras entre camadas.
 - **Distribuição do pacote unificado e binários nativos**, incluindo assinatura e validação final por plataforma.
 - **Evolução da SPA**, incluindo operações de escrita seguras para databases explorados.

@@ -11,7 +11,12 @@ from felixo_notion_mcp.api.operations.entrada import (
     texto_obrigatorio,
     texto_opcional,
 )
-from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
+from felixo_notion_mcp.api.operations.registro import (
+    Contexto,
+    Disponibilidade,
+    Efeito,
+    operacao,
+)
 
 
 @operacao(Efeito.LEITURA, cli="buscar", antigo="notion.search", essencial=True)
@@ -470,7 +475,7 @@ def copiar_corpo(
 
 
 # Recria o bloco com outro ID: repetir com o ID antigo falha, então não é idempotente.
-@operacao(Efeito.CRIACAO, cli="reordenar-bloco")
+@operacao(Efeito.CRIACAO, cli="reordenar-bloco", disponibilidade=Disponibilidade.LOCAL)
 def reordenar_bloco(
     contexto: Contexto,
     pagina_id: str,
@@ -507,7 +512,7 @@ def reordenar_bloco(
     }
 
 
-@operacao(Efeito.CRIACAO, cli="importar-artigo")
+@operacao(Efeito.CRIACAO, cli="importar-artigo", so_local=("pasta_imagens",))
 def importar_artigo(
     contexto: Contexto, page_id: str, pasta_imagens: str | None = None
 ) -> dict[str, Any]:
@@ -599,7 +604,10 @@ def mover_pagina(
     return {"id": pagina, "novo_pai": destino, "dry_run": dry_run, **dados, "aviso": aviso}
 
 
-@operacao(Efeito.CRIACAO, cli="anexar-arquivo", antigo="notion.upload_file")
+@operacao(
+    Efeito.CRIACAO, cli="anexar-arquivo", antigo="notion.upload_file",
+    disponibilidade=Disponibilidade.LOCAL,
+)
 def anexar_arquivo(
     contexto: Contexto,
     page_id: str,
@@ -646,8 +654,11 @@ def aparencia(
     de upload sobe comprimida.
     """
 
+    from felixo_notion_mcp.domain.aparencia import classificar
     from felixo_notion_mcp.services import aparencia as svc
 
+    if not contexto.disco and "arquivo" in [classificar(v) for v in (icone, capa) if v]:
+        raise ValueError("Este servidor não lê arquivos: informe um emoji ou uma URL http(s).")
     return svc.definir_aparencia(
         texto_obrigatorio(page_id, "page_id"),
         icone=texto_opcional(icone),
