@@ -150,8 +150,8 @@ def test_post_tarefa_cria(client):
         {
             "properties": {
                 "Tarefa": {"type": "title", "title": {}},
-                "Etapa": {"type": "status", "status": {}},
-                "Esforço": {"type": "status", "status": {}},
+                "Etapa": {"type": "status", "status": {"options": [{"name": "Entrada"}]}},
+                "Esforço": {"type": "status", "status": {"options": [{"name": "Dias"}]}},
                 "Áreas da vida": {
                     "type": "relation",
                     "relation": {"database_id": "db_areas"},

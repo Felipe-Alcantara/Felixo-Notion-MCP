@@ -206,6 +206,9 @@ class FakeClient:
         self.chamadas.append(("listar_data_sources", database_id))
         return [{"id": "ds1", "name": "Tarefas"}]
 
+    def resolver_data_source(self, database_id):
+        return self.listar_data_sources(database_id)[0]["id"]
+
     def consultar_database(self, database_id, buscar_todos=False):
         return self.areas if database_id == "areas-db" else self.paginas
 
@@ -308,6 +311,9 @@ class FakeCloneClient(FakeClient):
         fonte = "f_origem" if database_id == "db1" else "f_clone"
         return [{"id": fonte, "name": nome}]
 
+    def resolver_data_source(self, database_id):
+        return self.listar_data_sources(database_id)[0]["id"]
+
     def get_data_source(self, data_source_id):
         if data_source_id == "f_origem":
             return {
@@ -315,7 +321,8 @@ class FakeCloneClient(FakeClient):
                     "Tarefa": {"type": "title", "title": {}},
                     "Esforço": {"type": "status", "status": {"options": [{"name": "Dias"}]}},
                 },
-                "parent": {"type": "page_id", "page_id": "pagina_pai"},
+                "parent": {"type": "database_id", "database_id": "db1"},
+                "database_parent": {"type": "page_id", "page_id": "pagina_pai"},
             }
         return {"properties": {}}
 
@@ -346,6 +353,9 @@ class FakeDatabaseClient(FakeClient):
 
     def listar_data_sources(self, database_id):
         return [{"id": "ds1", "name": "Principal"}]
+
+    def resolver_data_source(self, database_id):
+        return self.listar_data_sources(database_id)[0]["id"]
 
     def consultar_data_source(self, data_source_id, page_size=100, buscar_todos=False, filtro=None):
         return [
@@ -381,6 +391,9 @@ class FakeExemploClient(FakeClient):
     def listar_data_sources(self, database_id):
         self.chamadas.append(("listar_data_sources", database_id))
         return [{"id": "ds1", "name": "Tarefas"}]
+
+    def resolver_data_source(self, database_id):
+        return self.listar_data_sources(database_id)[0]["id"]
 
     def consultar_data_source(self, data_source_id, page_size=100, buscar_todos=False, filtro=None):
         self.chamadas.append(("consultar_data_source", data_source_id))
@@ -2943,14 +2956,16 @@ def test_guia_inclui_comandos_novos():
 class FakeSchemaClient(FakeClient):
     """Cliente que sustenta o fluxo de ``garantir-coluna``."""
 
-    def __init__(self, propriedades: dict, *, com_data_source: bool = True) -> None:
+    def __init__(self, propriedades: dict) -> None:
         super().__init__()
         self._propriedades = dict(propriedades)
-        self._com_data_source = com_data_source
 
     def listar_data_sources(self, database_id):
         self.chamadas.append(("listar_data_sources", database_id))
-        return [{"id": "ds1"}] if self._com_data_source else []
+        return [{"id": "ds1"}]
+
+    def resolver_data_source(self, database_id):
+        return self.listar_data_sources(database_id)[0]["id"]
 
     def get_data_source(self, data_source_id):
         return {"properties": self._propriedades}
@@ -3041,32 +3056,6 @@ def test_garantir_coluna_relacao_usa_data_source_do_alvo():
                         "type": "dual_property",
                         "dual_property": {},
                         "data_source_id": "ds1",
-                    }
-                }
-            },
-        ),
-    ) in cliente.chamadas
-
-
-def test_garantir_coluna_relacao_sem_data_source_usa_database_id():
-    cliente = FakeSchemaClient({"Nome": {"type": "title", "title": {}}}, com_data_source=False)
-
-    codigo, _ = _executar(
-        ["--json", "garantir-coluna", "db1", "Projeto", "relacao", "--relacionar-com", "db-alvo"],
-        client=cliente,
-    )
-
-    assert codigo == 0
-    assert (
-        "atualizar_database",
-        (
-            "db1",
-            {
-                "Projeto": {
-                    "relation": {
-                        "database_id": "db-alvo",
-                        "type": "dual_property",
-                        "dual_property": {},
                     }
                 }
             },

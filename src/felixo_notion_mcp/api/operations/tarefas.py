@@ -84,6 +84,8 @@ def criar(
     propriedades: dict[str, str] | None = None,
     conteudo: str | None = None,
     pular_existente: bool = False,
+    estrito: bool = False,
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     """Cria uma linha no database de tarefas ou em qualquer outro, com colunas e corpo.
 
@@ -98,10 +100,13 @@ def criar(
             ``schema``. Uma URL do GitHub em "URL de referência" resolve "Projeto".
         conteudo: Corpo da linha, em Markdown.
         pular_existente: Se já houver linha com este título, devolve o ID dela e não cria.
+        estrito: Recusa URL, projeto ou título fora do padrão antes de gravar.
+        dry_run: Só confere e mostra o plano.
 
     Returns:
-        A linha criada, com os campos de ``listar`` e o que foi gravado a mais. Se algo falhar
-        depois da criação, o erro traz o ID: complete a linha, não crie outra.
+        A linha criada, com os campos de ``listar`` e o que foi gravado a mais. Campo que não
+        cabe no database é recusado antes de criar. Se algo falhar depois da criação, o erro
+        traz o ID: complete a linha, não crie outra.
     """
 
     from felixo_notion_mcp.services import linhas, preflight
@@ -117,23 +122,24 @@ def criar(
             return {"id": existente, "nome": titulo, "ja_existia": True}
     valores = dict(propriedades or {})
     plano = None
-    if linhas.precisa_de_preflight(valores):
+    if linhas.precisa_de_preflight(valores, estrito=estrito, dry_run=dry_run):
         plano = preflight.preflight_criar(
-            titulo, valores, cliente=contexto.cliente, database_id=destino
+            titulo, valores, cliente=contexto.cliente, database_id=destino, estrito=estrito
         )
         valores = plano.valores
-
-    dados = tarefa_dict(
-        svc.criar_tarefa(
-            titulo,
-            status=texto_opcional(status),
-            prazo=texto_opcional(prazo),
-            duracao=texto_opcional(duracao),
-            areas=areas,
-            tasklist=tasklist,
-        )
-    )
+    campos = {
+        "status": texto_opcional(status),
+        "prazo": texto_opcional(prazo),
+        "duracao": texto_opcional(duracao),
+        "areas": areas,
+    }
     corpo = markdown_opcional(conteudo)
+    if dry_run:
+        tasklist.conferir_criacao(titulo, **campos)
+        informados = {campo: valor for campo, valor in campos.items() if valor is not None}
+        return {**linhas.plano_de_criacao(titulo, destino, valores, corpo, plano), **informados}
+
+    dados = tarefa_dict(svc.criar_tarefa(titulo, **campos, tasklist=tasklist))
     if valores or plano or corpo:
         dados.update(
             linhas.completar_linha_nova(

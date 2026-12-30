@@ -8,6 +8,7 @@
     },
     "description": "Reduz largura e peso de uma imagem local (JPEG), até caber em ``limite_mb`` se informado.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "destino": {
           "type": "string"
@@ -35,7 +36,6 @@
         "origem",
         "destino"
       ],
-      "title": "ajustar_imagemArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -53,6 +53,7 @@
     },
     "description": "Sobe um arquivo local e o acrescenta numa coluna de arquivos de uma linha.\n\nAceita até 20 MB, ou 5 MB no plano gratuito do Notion.\n\nArgs:\n    page_id: Linha de database que recebe o anexo.\n    caminho: Arquivo local a subir.\n    propriedade: Nome da coluna de arquivos.\n    substituir: Troca os anexos existentes em vez de acrescentar.\n\nReturns:\n    Um dict com ``upload_id``, ``arquivo`` e ``total_anexos``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "caminho": {
           "type": "string"
@@ -73,7 +74,6 @@
         "page_id",
         "caminho"
       ],
-      "title": "anexar_arquivoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -91,6 +91,7 @@
     },
     "description": "Manda um bloco para a lixeira.\n\nO bloco é lido antes. Subpágina e database levam junto tudo o que está dentro, e por isso\nsão recusados sem ``forcar_tipos_arriscados``.\n\nArgs:\n    block_id: ID do bloco a apagar.\n    forcar_tipos_arriscados: Aceita apagar uma subpágina ou um database inteiro.\n    confirmar: Tem de ser verdadeiro; sem ele nada é apagado.\n\nReturns:\n    Um dict com ``id``, ``apagado`` (True), ``tipo``, ``resumo`` (o texto que saiu) e\n    ``tem_filhos``.\n\nDESTRUTIVA: confirme com o usuário e mande confirmar=true.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "block_id": {
           "type": "string"
@@ -107,7 +108,6 @@
       "required": [
         "block_id"
       ],
-      "title": "apagar_blocoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -125,6 +125,7 @@
     },
     "description": "Define o ícone e/ou a capa de uma página (emoji, URL ou imagem local).\n\nO que a página já tem é mantido, a não ser com ``substituir``. Imagem local acima do limite\nde upload sobe comprimida.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "capa": {
           "anyOf": [
@@ -159,7 +160,6 @@
       "required": [
         "page_id"
       ],
-      "title": "aparenciaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -176,6 +176,7 @@
     },
     "description": "Baixa uma página e extrai título, data, texto, links, imagens e markdown. Leitura.\n\n``markdown`` traz só o miolo, com as imagens no lugar e o bloco de metadados que a\n``artigo_pdf`` lê.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "url": {
           "type": "string"
@@ -184,7 +185,6 @@
       "required": [
         "url"
       ],
-      "title": "artigo_markdownArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -202,6 +202,7 @@
     },
     "description": "Gera o PDF de um Markdown com metadados (Edge/Chrome headless). Cria arquivo local.\n\n``licenca`` é um aviso opcional no rodapé (\"MIT\", \"CC BY 4.0\"), e ``titular``, o dono dos\ndireitos. Com ``pasta_cache_imagens``, as imagens são reduzidas a ``largura_imagens`` e\n``qualidade_imagens`` antes de entrar.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "autor": {
           "type": "string"
@@ -267,7 +268,6 @@
         "url_original",
         "autor"
       ],
-      "title": "artigo_pdfArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -285,6 +285,7 @@
     },
     "description": "Sincroniza o database GITHUB com os repositórios das contas: propriedades e README.\n\nArgs:\n    contas: Contas do GitHub, handles ou URLs de perfil.\n    database_id: Database de destino (padrão: o de tarefas configurado).\n    sem_readme: Atualiza só as propriedades.\n    sem_arquivados: Ignora repositórios arquivados.\n    apenas_mudancas: Pula repositório sem mudança desde a última vez.\n    contas_sem_readme: Contas em que o README não é copiado.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "apenas_mudancas": {
           "default": false,
@@ -333,7 +334,6 @@
       "required": [
         "contas"
       ],
-      "title": "atualizar_githubArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -351,6 +351,7 @@
     },
     "description": "Atualiza uma página de projeto com os metadados do GitHub informados.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "atualizado_em": {
           "anyOf": [
@@ -444,7 +445,6 @@
         "page_id",
         "nome_completo"
       ],
-      "title": "atualizar_pagina_projetoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -462,6 +462,7 @@
     },
     "description": "Baixa para uma pasta local o Markdown das páginas de um ``inventario``.\n\nNão altera o Notion. É demorado e retomável: repetir pula o que já baixou. Use ``limite``\npara rodar em partes.\n\nArgs:\n    inventario: JSON gravado por ``inventario``.\n    destino: Pasta dos ``<id>.md``.\n    ignorar_caminhos: Prefixos de caminho a pular, com \" / \" entre níveis.\n    ignorar_databases: IDs de databases a pular.\n    somente_databases: Só as linhas destes databases.\n    priorizar: Expressão regular: nos databases grandes, baixa antes as linhas que casam.\n    limite: No máximo N páginas nesta rodada.\n    trabalhadores: Downloads simultâneos (o Notion limita cerca de 3 por segundo).\n    incluir_arquivados: Baixa também os itens arquivados.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "destino": {
           "type": "string"
@@ -546,7 +547,6 @@
         "inventario",
         "destino"
       ],
-      "title": "baixar_corposArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -563,6 +563,7 @@
     },
     "description": "Lista os blocos de uma página COM o ID de cada um, para editar, inserir depois ou apagar.\n\nArgs:\n    page_id: ID da página.\n    contendo: Só os blocos cujo texto contém este trecho.\n    completo: Traz o Markdown inteiro de cada bloco (o ``preview`` corta em 100 caracteres).\n    recursivo: Desce nos blocos com filhos, com ``nivel`` e ``pai_id``.\n    metadados: Traz autores, datas e ``tem_filhos``.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "completo": {
           "default": false,
@@ -594,7 +595,6 @@
       "required": [
         "page_id"
       ],
-      "title": "blocosArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -612,6 +612,7 @@
     },
     "description": "Transforma os posts de um blog Hugo local em PDFs e rascunhos para ``importar_artigos``.\n\nNão altera o Notion. ``mapa`` é o arquivo (ou o nome de um embutido) que liga categorias a\ncolunas; ``pdfs`` e ``rascunhos`` são as pastas de saída.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "base_url": {
           "type": "string"
@@ -686,7 +687,6 @@
         "pdfs",
         "rascunhos"
       ],
-      "title": "blog_para_bibliotecaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -703,6 +703,7 @@
     },
     "description": "Pesquisa páginas e databases visíveis à integração pelo título; sem ``query``, lista tudo.\n\nReturns:\n    Lista de itens com id, tipo (page/database), titulo e url.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "query": {
           "anyOf": [
@@ -716,7 +717,6 @@
           "default": null
         }
       },
-      "title": "buscarArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -747,6 +747,7 @@
     },
     "description": "Procura uma expressão regular no texto completo baixado por ``baixar_corpos``.\n\n``buscar`` casa só o título; esta lê a ``pasta`` local. Por padrão ignora acentos e caixa.\n``margem`` são os caracteres de cada lado do trecho; ``max_trechos``, quantos por página;\n``limite``, o máximo de páginas.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "com_acentos": {
           "default": false,
@@ -786,7 +787,6 @@
         "pasta",
         "expressao"
       ],
-      "title": "buscar_conteudoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -804,6 +804,7 @@
     },
     "description": "Clona um database com todas as colunas, sem vínculo com a origem.\n\nRelações que a origem fazia consigo mesma viram auto-relações do clone; as de outros\ndatabases são preservadas. Se falhar no meio, o clone incompleto vai para a lixeira.\n\nArgs:\n    database_id: ID do database de origem.\n    titulo: Título do clone (padrão: ``\"<origem> (cópia)\"``).\n    pagina_destino: Página onde criar o clone (padrão: a pai da origem).\n    com_linhas: Copia também as linhas, com as ligações entre elas.\n    relacoes: ``\"auto-novo\"`` (padrão) ou ``\"texto\"`` (relações viram texto).\n\nReturns:\n    Um dict com ``id``, ``data_source_id``, ``titulo``, ``propriedades`` e\n    ``linhas_copiadas``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "com_linhas": {
           "default": false,
@@ -842,7 +843,6 @@
       "required": [
         "database_id"
       ],
-      "title": "clonar_databaseArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -860,6 +860,7 @@
     },
     "description": "Copia a forma de uma página de projeto para outra, sem o conteúdo da origem.\n\nLeva os títulos das subpáginas e o schema dos databases. ``ignorados`` diz o que não foi.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "pagina_destino_id": {
           "type": "string"
@@ -872,7 +873,6 @@
         "pagina_referencia_id",
         "pagina_destino_id"
       ],
-      "title": "clonar_estruturaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -889,6 +889,7 @@
     },
     "description": "Lista os artigos de um site (feed, sitemap e links da página inicial). Leitura.\n\n``extrair`` baixa também cada artigo, com texto, markdown e contagem de palavras: a resposta\nfica grande, então prefira ``artigo_markdown`` num artigo só.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "extrair": {
           "default": false,
@@ -905,7 +906,6 @@
       "required": [
         "site"
       ],
-      "title": "coletar_artigosArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -923,6 +923,7 @@
     },
     "description": "Conclui uma tarefa. ``status_concluido`` é a etapa de conclusão (ex.: \"Concluída\").\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "status_concluido": {
           "type": "string"
@@ -935,7 +936,6 @@
         "task_id",
         "status_concluido"
       ],
-      "title": "concluirArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -952,6 +952,7 @@
     },
     "description": "Lê uma página completa: propriedades PRIMEIRO, depois o corpo em Markdown.\n\nPropriedades e corpo são partes da MESMA página; há páginas com mais informação nas colunas\ndo que no corpo. Se vier ``tipo: database`` ou ``databases_dentro``, o conteúdo de verdade\nsão as LINHAS: localize a certa e trabalhe nela, em vez de escrever blocos soltos abaixo da\ntabela.\n\nArgs:\n    page_id: ID da página (ou do database) a ler.\n\nReturns:\n    Um dict com ``id``, ``tipo``, ``propriedades`` (coluna -> valor preenchido) e\n    ``markdown`` (vazio se não houver corpo); para databases, ``linhas`` no lugar de\n    ``propriedades``. ``databases_dentro`` e ``aviso`` só vêm quando há o que avisar.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "page_id": {
           "type": "string"
@@ -960,7 +961,6 @@
       "required": [
         "page_id"
       ],
-      "title": "conteudoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -978,6 +978,7 @@
     },
     "description": "Copia o corpo de uma página para o fim de outra, bloco a bloco, sem passar por Markdown.\n\nPreserva tabela, colunas, callout e menção. Subpágina, database e arquivo hospedado no\nNotion ficam em ``ignorados``.\n\nArgs:\n    origem_id: Página de onde ler.\n    destino_id: Página que recebe os blocos.\n    so_se_vazio: Não escreve se o destino já tiver algum bloco.\n    mesmo_com_database: Aceita um destino que contém database.\n    dry_run: Só mostra a contagem por tipo.\n    conferir: Relê o destino e compara a contagem.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "conferir": {
           "default": false,
@@ -1006,7 +1007,6 @@
         "origem_id",
         "destino_id"
       ],
-      "title": "copiar_corpoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1022,8 +1022,9 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Cria uma linha no database de tarefas ou em qualquer outro, com colunas e corpo.\n\nArgs:\n    nome: Título da linha.\n    status: Etapa inicial (ex.: \"Entrada\").\n    prazo: Data no formato AAAA-MM-DD.\n    duracao: Esforço (ex.: \"Dias\").\n    areas: IDs das áreas da vida.\n    database_id: Database de destino, se não for o de tarefas.\n    propriedades: Outras colunas, ``nome -> valor`` (listas em CSV). Confira os nomes em\n        ``schema``. Uma URL do GitHub em \"URL de referência\" resolve \"Projeto\".\n    conteudo: Corpo da linha, em Markdown.\n    pular_existente: Se já houver linha com este título, devolve o ID dela e não cria.\n\nReturns:\n    A linha criada, com os campos de ``listar`` e o que foi gravado a mais. Se algo falhar\n    depois da criação, o erro traz o ID: complete a linha, não crie outra.\n\nGrava: confirme com o usuário antes.",
+    "description": "Cria uma linha no database de tarefas ou em qualquer outro, com colunas e corpo.\n\nArgs:\n    nome: Título da linha.\n    status: Etapa inicial (ex.: \"Entrada\").\n    prazo: Data no formato AAAA-MM-DD.\n    duracao: Esforço (ex.: \"Dias\").\n    areas: IDs das áreas da vida.\n    database_id: Database de destino, se não for o de tarefas.\n    propriedades: Outras colunas, ``nome -> valor`` (listas em CSV). Confira os nomes em\n        ``schema``. Uma URL do GitHub em \"URL de referência\" resolve \"Projeto\".\n    conteudo: Corpo da linha, em Markdown.\n    pular_existente: Se já houver linha com este título, devolve o ID dela e não cria.\n    estrito: Recusa URL, projeto ou título fora do padrão antes de gravar.\n    dry_run: Só confere e mostra o plano.\n\nReturns:\n    A linha criada, com os campos de ``listar`` e o que foi gravado a mais. Campo que não\n    cabe no database é recusado antes de criar. Se algo falhar depois da criação, o erro\n    traz o ID: complete a linha, não crie outra.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "areas": {
           "anyOf": [
@@ -1061,6 +1062,10 @@
           ],
           "default": null
         },
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        },
         "duracao": {
           "anyOf": [
             {
@@ -1071,6 +1076,10 @@
             }
           ],
           "default": null
+        },
+        "estrito": {
+          "default": false,
+          "type": "boolean"
         },
         "nome": {
           "type": "string"
@@ -1119,7 +1128,6 @@
       "required": [
         "nome"
       ],
-      "title": "criarArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1137,6 +1145,7 @@
     },
     "description": "Cria um database numa página, com colunas tipadas.\n\nArgs:\n    pagina_id: Página que recebe o database.\n    titulo: Título do database.\n    propriedades: ``coluna -> tipo`` (titulo, texto, numero, data, select, multi_select,\n        checkbox, email, url, telefone, pessoas, arquivos; ``select:A,B`` já cria opções).\n        Sem coluna 'titulo', a coluna \"Nome\" é criada.\n    is_inline: Cria embutido no corpo da página.\n    icone: Emoji usado como ícone.\n    descricao: Descrição do database.\n    prefixo_id: Cria a coluna \"ID\" (unique_id) com este prefixo, único no workspace.\n\nReturns:\n    Um dict com ``id``, ``titulo``, ``url`` e ``propriedades``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "descricao": {
           "anyOf": [
@@ -1200,7 +1209,6 @@
         "pagina_id",
         "titulo"
       ],
-      "title": "criar_databaseArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1218,6 +1226,7 @@
     },
     "description": "Cria uma página dentro de outra. Para linha de database, use ``criar``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "markdown": {
           "anyOf": [
@@ -1241,7 +1250,6 @@
         "pagina_pai_id",
         "titulo"
       ],
-      "title": "criar_subpaginaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1258,8 +1266,8 @@
     },
     "description": "Database de tarefas em uso: id, título, URL e fontes de dados.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {},
-      "title": "database_atualArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1276,6 +1284,7 @@
     },
     "description": "Lista os databases visíveis à integração, na ordem do Notion.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "query": {
           "anyOf": [
@@ -1289,7 +1298,6 @@
           "default": null
         }
       },
-      "title": "databasesArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1319,6 +1327,7 @@
     },
     "description": "Edita um ou mais campos de uma tarefa; mover e concluir são mudar o ``status``.\n\nOs valores aceitos em ``status`` e ``duracao`` estão em ``opcoes``. ``areas`` são IDs, e a\nlista vazia tira todas. Para outra coluna, use ``editar_linha``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "areas": {
           "anyOf": [
@@ -1385,7 +1394,6 @@
       "required": [
         "task_id"
       ],
-      "title": "editarArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1403,6 +1411,7 @@
     },
     "description": "Substitui o texto de um bloco existente por uma linha de Markdown.\n\nO bloco é lido antes: texto sem prefixo mantém o tipo atual, e num bloco de código o texto\ninteiro é o código, com o recuo inicial. \"5. \", \"- \" e \"> \" de outro tipo são o começo do\ntexto (\"5. Desligar\" num título grava o título \"5. Desligar\"). Os demais prefixos de outro\ntipo, várias linhas (fora de código) e texto que perderia menção, equação, sublinhado ou cor\nsão recusados antes de gravar; num bloco desses, use ``trocar_trecho``.\n\nArgs:\n    block_id: ID do bloco a editar.\n    markdown: Nova linha de conteúdo, em Markdown.\n    aceitar_perda_de_formatacao: Grava mesmo perdendo menção, equação, sublinhado ou cor.\n        Só com o aval do usuário para aquela perda.\n\nReturns:\n    Um dict com ``id``, ``editado`` (True), ``tipo``, ``markdown`` (o bloco como ficou) e\n    ``editado_em``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "aceitar_perda_de_formatacao": {
           "default": false,
@@ -1419,7 +1428,6 @@
         "block_id",
         "markdown"
       ],
-      "title": "editar_blocoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1435,8 +1443,9 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Edita as colunas de uma linha de qualquer database. Faça ISTO antes de escrever o corpo.\n\nArgs:\n    page_id: ID da linha.\n    valores: ``coluna -> valor novo``. Listas (multi_select, relação) em CSV; texto vazio\n        limpa a coluna. Uma URL do GitHub em \"URL de referência\" resolve \"Projeto\".\n    acrescentos: ``coluna de texto -> texto`` a somar ao fim do que já está lá.\n    estrito: Recusa URL, projeto ou título fora do padrão antes de gravar.\n    dry_run: Só mostra o plano.\n\nReturns:\n    Um dict com ``id`` e ``atualizadas`` (coluna -> valor como ficou).\n\nGrava: confirme com o usuário antes.",
+    "description": "Edita as colunas de uma linha de qualquer database. Faça ISTO antes de escrever o corpo.\n\nArgs:\n    page_id: ID da linha.\n    valores: ``coluna -> valor novo``. Listas (multi_select, relação) em CSV; texto vazio\n        limpa a coluna. Uma URL do GitHub em \"URL de referência\" resolve \"Projeto\".\n    acrescentos: ``coluna de texto -> texto`` a somar ao fim do que já está lá.\n    estrito: Recusa URL, projeto ou título fora do padrão antes de gravar.\n    dry_run: Só mostra o plano.\n\nReturns:\n    Um dict com ``id`` e ``atualizadas`` (coluna -> tipo da coluna gravada). Para ver o\n    valor como ficou, leia a linha com ``conteudo``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "acrescentos": {
           "anyOf": [
@@ -1481,7 +1490,6 @@
       "required": [
         "page_id"
       ],
-      "title": "editar_linhaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1499,6 +1507,7 @@
     },
     "description": "Acrescenta conteúdo (em Markdown) a uma página, no fim dela ou num ponto escolhido.\n\nNão apaga nada.\n\nArgs:\n    page_id: ID da página que recebe o conteúdo.\n    markdown: Texto em Markdown (títulos, listas, código, etc.). O recuo é conteúdo.\n    apos: ID do bloco depois do qual o conteúdo entra.\n    inicio: Põe o conteúdo no começo da página.\n    mesmo_com_database: Escreve mesmo que a página contenha um database. Quase nunca é o\n        que se quer: o conteúdo dela são as linhas.\n\nReturns:\n    Um dict com ``id``, ``blocos_anexados`` (quantidade), ``blocos_criados`` (``id`` e\n    ``tipo`` de cada bloco de topo) e ``posicao``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "apos": {
           "anyOf": [
@@ -1530,7 +1539,6 @@
         "page_id",
         "markdown"
       ],
-      "title": "escreverArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1547,6 +1555,7 @@
     },
     "description": "Traz de 2 a 4 linhas de um database (o de tarefas, se omitido) com colunas e corpo.\n\nServe para ver o padrão de preenchimento antes de criar uma linha.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "database_id": {
           "anyOf": [
@@ -1564,7 +1573,6 @@
           "type": "integer"
         }
       },
-      "title": "exemploArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1582,6 +1590,7 @@
     },
     "description": "Exporta relatórios diários para DOCX numa pasta local, um arquivo por dia.\n\nNão altera o Notion. ``de`` e ``ate`` em ``AAAA-MM-DD``; ``campo_data`` é a coluna de data\ndo filtro.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "ate": {
           "type": "string"
@@ -1606,7 +1615,6 @@
         "ate",
         "saida"
       ],
-      "title": "exportar_docxArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1624,6 +1632,7 @@
     },
     "description": "Acrescenta uma coluna a um database, se ela ainda não existir. Não apaga nada.\n\nArgs:\n    database_id: ID do database.\n    nome_coluna: Nome da coluna.\n    tipo: titulo, texto, numero, data, select, multi_select, checkbox, email, url,\n        telefone, pessoas, arquivos ou relacao.\n    opcoes: Opções iniciais de select e multi_select.\n    relacionar_com: Database alvo, obrigatório no tipo ``relacao``. O Notion cria a coluna\n        espelho lá.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "database_id": {
           "type": "string"
@@ -1665,7 +1674,6 @@
         "nome_coluna",
         "tipo"
       ],
-      "title": "garantir_colunaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1683,6 +1691,7 @@
     },
     "description": "Desenha uma capa 1500x600 original (tipografia e formas abstratas). Cria arquivo local.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "estilo": {
           "default": "claro",
@@ -1703,7 +1712,6 @@
         "subtitulo",
         "saida_png"
       ],
-      "title": "gerar_capaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1721,6 +1729,7 @@
     },
     "description": "Lê uma página como artigo para publicar: título, Markdown e imagens com legenda.\n\nNão altera o Notion. O Markdown é o de blog (listas compactas, numeração real): não o regrave\nno Notion. Com ``pasta_imagens``, baixa as imagens para lá; sem ela, devolve as URLs, que\nexpiram em cerca de 1 hora.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "page_id": {
           "type": "string"
@@ -1740,7 +1749,6 @@
       "required": [
         "page_id"
       ],
-      "title": "importar_artigoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1758,6 +1766,7 @@
     },
     "description": "Grava rascunhos (``<chave>.json``/``.md``) numa biblioteca sem duplicar nem apagar.\n\n``<chave>.sinopse.md``, opcional, abre o corpo da linha nova; ``sem_sinopse`` lista as que\nficaram sem.\n\nArgs:\n    pasta_rascunhos: Pasta local com os rascunhos.\n    database_id: Database de destino.\n    opcoes_livres: Colunas em que qualquer opção nova de select pode ser criada.\n    nao_completar: ``\"COLUNA=VALOR\"``: linha com esse valor não é completada.\n    dry_run: Só mostra o plano.\n    opcoes_novas: ``\"COLUNA=VALOR\"``: opções de select que podem ser criadas.\n    paralelo: Linhas gravadas ao mesmo tempo.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "database_id": {
           "type": "string"
@@ -1820,7 +1829,6 @@
         "pasta_rascunhos",
         "database_id"
       ],
-      "title": "importar_artigosArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1838,6 +1846,7 @@
     },
     "description": "Importa uma planilha local (.xlsx/.csv) para um database do Notion.\n\nRepetir atualiza em vez de duplicar: cada linha é achada pela coluna \"Origem\" (arquivo:linha)\nou pela ``chave``.\n\nArgs:\n    database_id: Database de destino.\n    caminho: Arquivo .xlsx ou .csv local.\n    aba: Aba do .xlsx (padrão: a ativa).\n    coluna_titulo: Coluna que vira o título da linha (padrão: a primeira).\n    tipos: ``coluna -> tipo`` (numero, data, select, checkbox, email, url, telefone;\n        padrão: texto). Números e datas aceitam o formato brasileiro; valor inválido vai\n        para \"Observações\".\n    renomear: ``coluna -> nome da propriedade`` no Notion.\n    chave: Coluna que identifica a linha no lugar do número dela, para planilha que muda\n        de ordem.\n    dry_run: Só simula.\n\nReturns:\n    Um dict com ``criados``, ``atualizados``, ``erros``, ``itens_processados``,\n    ``falhas`` (o motivo de cada erro), ``conflitos`` e ``simulado``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "aba": {
           "anyOf": [
@@ -1915,7 +1924,6 @@
         "database_id",
         "caminho"
       ],
-      "title": "importar_planilhaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1933,6 +1941,7 @@
     },
     "description": "Grava um lote de rascunhos como tarefas num database, sem duplicar.\n\n``dry_run`` só valida e mostra o plano. ``pasta`` tem ``<chave>.json`` (``chave``, ``titulo``,\n``propriedades``, ``relacoes`` com ``alvo``/``coluna``/``motivo``) e ``<chave>.md``\n(o corpo); ``lote.json`` opcional traz as ``propriedades`` comuns e ``simetricas``\n(relações de mão única do próprio database que são simétricas, como \"Subtarefas\nrelacionadas\"; sem a declaração, elas são recusadas, porque podem ser hierarquia).\nValida tudo pelo schema antes de escrever, pula títulos que já existem, escreve\ncorpo só em página vazia, liga as relações nos dois sentidos e escreve \"Tarefas\nrelacionadas\" nas duas pontas. ``conferir`` relê tudo ao fim e devolve ``problemas``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "conferir": {
           "default": false,
@@ -1971,7 +1980,6 @@
         "pasta",
         "database_id"
       ],
-      "title": "importar_tarefasArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1988,6 +1996,7 @@
     },
     "description": "Lê a árvore de subpáginas e databases de uma página, até ``profundidade`` níveis.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "pagina_id": {
           "type": "string"
@@ -2000,7 +2009,6 @@
       "required": [
         "pagina_id"
       ],
-      "title": "inspecionar_estruturaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2018,6 +2026,7 @@
     },
     "description": "Grava num JSON local cada página e database visível, com datas, caminho e colunas.\n\nNão altera o Notion. Leva cerca de 1 minuto para 4 mil itens. O arquivo é a entrada de\n``baixar_corpos``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "filtro": {
           "anyOf": [
@@ -2041,7 +2050,6 @@
       "required": [
         "saida"
       ],
-      "title": "inventarioArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2058,6 +2066,7 @@
     },
     "description": "Lê uma tarefa do database de tarefas pelo ID. Para qualquer outra página, ``conteudo``.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "task_id": {
           "type": "string"
@@ -2066,7 +2075,6 @@
       "required": [
         "task_id"
       ],
-      "title": "lerArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2083,6 +2091,7 @@
     },
     "description": "Lê um bloco pelo ID: Markdown inteiro com os filhos, tipo, pai e datas.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "block_id": {
           "type": "string"
@@ -2091,7 +2100,6 @@
       "required": [
         "block_id"
       ],
-      "title": "ler_blocoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2109,6 +2117,7 @@
     },
     "description": "Apaga de uma vez o corpo de uma página.\n\nO que não se recria a partir de Markdown (imagem, arquivo, subpágina, database...) fica, com\no motivo em ``blocos_preservados``; ``apagar_tudo`` leva também esses. Para desfazer, passe\n``blocos_apagados_ids`` a ``restaurar_bloco``. Sem ``confirmar``, nada muda.\n\nDESTRUTIVA: confirme com o usuário e mande confirmar=true.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "apagar_tudo": {
           "default": false,
@@ -2125,7 +2134,6 @@
       "required": [
         "page_id"
       ],
-      "title": "limparArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2142,6 +2150,7 @@
     },
     "description": "Lista as linhas (páginas) de um database. Use quando ``conteudo`` disser que o ID é um.\n\nArgs:\n    database_id: ID do database.\n    completo: Traz também as propriedades preenchidas de cada linha.\n\nReturns:\n    Um dict com ``id`` e ``linhas`` (cada uma com id, titulo e url). A lista vem vazia se\n    o database não tiver data source acessível à integração.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "completo": {
           "default": false,
@@ -2154,7 +2163,6 @@
       "required": [
         "database_id"
       ],
-      "title": "linhasArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2171,6 +2179,7 @@
     },
     "description": "Lista as tarefas do database de tarefas, todas ou só as que passam nos filtros.\n\nArgs:\n    status: Nome da etapa (ex.: \"Entrada\").\n    duracao: Nome do esforço (ex.: \"Dias\").\n    areas: IDs das áreas da vida.\n\nReturns:\n    Tarefas com id, nome, status, prazo, duracao, areas (IDs), areas_nomes e url.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "areas": {
           "anyOf": [
@@ -2209,7 +2218,6 @@
           "default": null
         }
       },
-      "title": "listarArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2239,6 +2247,7 @@
     },
     "description": "Resume o que a integração vê: totais, raízes, títulos repetidos e órfãos.\n\nNão altera o Notion. ``saida`` (JSON) e ``html`` gravam o mapa completo em arquivos locais,\ncom as linhas de cada database.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "html": {
           "anyOf": [
@@ -2282,7 +2291,6 @@
           "default": null
         }
       },
-      "title": "mapearArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2299,6 +2307,7 @@
     },
     "description": "Lista os modelos nativos (templates) de um database.\n\n``fonte`` é o data source, para o database que tem mais de um.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "database_id": {
           "type": "string"
@@ -2318,7 +2327,6 @@
       "required": [
         "database_id"
       ],
-      "title": "modelos_listarArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2336,6 +2344,7 @@
     },
     "description": "Preenche os modelos vazios de um database com nome, colunas e corpo.\n\n``manifesto`` é um JSON local: lista de ``{\"nome\", \"arquivo\" (Markdown) ou \"copiar_de\" (página\nde origem), \"propriedades\"}``. Modelo já preenchido fica como está. ``dry_run`` só mostra\nqual receberia cada item.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "database_id": {
           "type": "string"
@@ -2363,7 +2372,6 @@
         "database_id",
         "manifesto"
       ],
-      "title": "modelos_preencherArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2381,6 +2389,7 @@
     },
     "description": "Aplica numa página o padrão fixo de projeto do workspace.\n\nSão as seções \"Acompanhamento\" (4 subpáginas) e \"Planejamento e documentação\" (2 databases).\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "pagina_id": {
           "type": "string"
@@ -2389,7 +2398,6 @@
       "required": [
         "pagina_id"
       ],
-      "title": "montar_estrutura_projetoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2407,6 +2415,7 @@
     },
     "description": "Move uma tarefa para outro status (o nome da etapa, como em ``opcoes``).\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "status": {
           "type": "string"
@@ -2419,7 +2428,6 @@
         "task_id",
         "status"
       ],
-      "title": "moverArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2437,6 +2445,7 @@
     },
     "description": "Move um database inteiro para outra página.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "database_id": {
           "type": "string"
@@ -2449,7 +2458,6 @@
         "database_id",
         "novo_pai_id"
       ],
-      "title": "mover_databaseArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2467,6 +2475,7 @@
     },
     "description": "Move uma página para outra página ou database, prevendo o que muda nas colunas.\n\nMovimento que perderia o valor de uma coluna é recusado antes de mover, com a lista das\nperdas. Depois de mover, o pai é relido. Página que CONTÉM databases não se move por aqui (a\nAPI aceita e ignora): use ``mover_database`` em cada um.\n\nArgs:\n    page_id: ID da página a mover.\n    novo_pai_id: ID do novo pai.\n    tipo_pai: ``\"page_id\"`` (padrão), ``\"database_id\"`` ou ``\"data_source_id\"``.\n    dry_run: Só devolve a previsão, sem mover.\n    aceitar_perdas: Move mesmo perdendo valores de colunas.\n\nReturns:\n    Um dict com ``id``, ``novo_pai``, ``tipo_pai``, ``dry_run``, a previsão das colunas\n    (acrescentadas no destino, perdidas, mantidas e calculadas) e ``aviso``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "aceitar_perdas": {
           "default": false,
@@ -2491,7 +2500,6 @@
         "page_id",
         "novo_pai_id"
       ],
-      "title": "mover_paginaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2509,6 +2517,7 @@
     },
     "description": "Renomeia colunas e opções de um database (o de tarefas, se omitido) para nomes claros.\n\n``dry_run`` (padrão) só mostra o plano.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "database_id": {
           "anyOf": [
@@ -2526,7 +2535,6 @@
           "type": "boolean"
         }
       },
-      "title": "normalizar_nomesArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2543,8 +2551,8 @@
     },
     "description": "Valores aceitos em status, duração e áreas do database de tarefas.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {},
-      "title": "opcoesArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2562,6 +2570,7 @@
     },
     "description": "Ordena uma view de database por uma propriedade e confere por releitura.\n\nSubstitui a ordenação anterior. Sem ``view_id``, usa a primeira view do ``tipo`` (``table``,\n``board``, ``list``...) no database, ou a de ``nome``. ``direcao``: ``desc`` ou ``asc``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "database_id": {
           "type": "string"
@@ -2604,7 +2613,6 @@
         "database_id",
         "propriedade"
       ],
-      "title": "ordenar_viewArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2622,6 +2630,7 @@
     },
     "description": "Grava na linha do artigo a URL do post e o status de publicado.\n\nAcha as colunas pelo tipo e pelo nome e nunca inventa coluna nem opção: sem certeza, não\ngrava e diz por quê em ``avisos``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "page_id": {
           "type": "string"
@@ -2634,7 +2643,6 @@
         "page_id",
         "url"
       ],
-      "title": "registrar_publicacaoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2652,6 +2660,7 @@
     },
     "description": "Estima horas, hora de acordar, sono e produtividade de cada dia do Registro diário.\n\nUsa os commits do GitHub de ``autor`` (``GITHUB_TOKEN`` no ambiente para ver\nrepositórios privados) e os blocos ``HH:MM–HH:MM`` dos relatórios diários\n(``relatorios_id``). ``trabalho`` são trechos de nome que contam como trabalho; o\nresto conta como projeto pessoal. Sem ``aplicar`` só mostra; com ``aplicar`` grava\nnos campos vazios, e ``sobrescrever`` troca também\nos preenchidos. Banho nunca é estimado. Datas em ``AAAA-MM-DD``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "aplicar": {
           "default": false,
@@ -2705,7 +2714,6 @@
         "ate",
         "autor"
       ],
-      "title": "registro_diario_estimarArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2723,6 +2731,7 @@
     },
     "description": "Cria a linha de um dia no Registro diário só se ela não existir (nunca duplica).\n\n``data`` em ``AAAA-MM-DD``. O título vira ``DD-MM-AAAA``; ``valores`` são outras\ncolunas com informação real\n(nunca invente rotina); ``conteudo`` é o corpo em Markdown, escrito depois das\npropriedades. Se o dia já existe, nada muda e ``criado`` volta ``False``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "conteudo": {
           "anyOf": [
@@ -2764,7 +2773,6 @@
         "database_id",
         "data"
       ],
-      "title": "registro_diario_garantirArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2782,6 +2790,7 @@
     },
     "description": "Cria o dia no Registro diário levando as tarefas não concluídas do dia anterior.\n\n``dry_run`` só mostra a prévia. ``data`` em ``AAAA-MM-DD``; a origem é ``origem_id``\nou o último dia\nregistrado antes. Tarefa pendente vai inteira (passos e notas), bloco a bloco;\nconcluída fica na origem. ``valores`` são colunas com informação real (nunca\ninvente rotina); ``fecho`` é o Markdown depois das tarefas (anotações e resumo).\nSe o dia já existe, nada muda e ``criado`` volta ``False``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "data": {
           "type": "string"
@@ -2838,7 +2847,6 @@
         "database_id",
         "data"
       ],
-      "title": "registro_diario_pendenciasArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2856,6 +2864,7 @@
     },
     "description": "Liga duas linhas por uma coluna de relação, NOS DOIS SENTIDOS.\n\nPela API, a relação de mão única só aparece no lado gravado; esta operação descobre isso e\ngrava as duas pontas, sem tirar as ligações que já existem. ``desfazer`` remove a ligação.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "coluna": {
           "type": "string"
@@ -2876,7 +2885,6 @@
         "page_b",
         "coluna"
       ],
-      "title": "relacionarArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -2894,6 +2902,7 @@
     },
     "description": "Cria ou complementa a linha de um dia num database de Relatórios diários.\n\nIdempotente pela data: num dia que já existe, o corpo novo entra depois do que já estava e\nas colunas ficam como estão.\n\nArgs:\n    database_id: Database dos relatórios.\n    corpo: O relato completo, em Markdown. SEMPRE vai aqui, nunca numa coluna.\n    data: ``AAAA-MM-DD`` (padrão: hoje).\n    resumo: Uma frase que se entende sozinha.\n    o_que_fiz: Poucas linhas.\n    bloqueios: Limitações, resumidas.\n    proximos_passos: O que vem depois.\n    status: Valor da coluna \"Status\".\n    area: Valor da coluna \"Área\".\n    permitir_corpo_vazio: Uso excepcional: grava só as colunas.\n\nReturns:\n    Um dict com ``data``, ``id``, ``acao``, ``blocos_escritos``, ``url`` e, se uma coluna\n    ficou longa demais, ``avisos``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "area": {
           "anyOf": [
@@ -2994,7 +3003,6 @@
       "required": [
         "database_id"
       ],
-      "title": "relatorio_do_diaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -3012,6 +3020,7 @@
     },
     "description": "Reconstrói relatórios diários do histórico de vários repositórios locais, um por dia.\n\nIdempotente pela data: dia que já tem relatório é complementado, nunca sobrescrito, e as\ncolunas dele ficam intactas, porque costumam contar o mesmo dia com mais contexto.\n\nArgs:\n    database_id: Database dos relatórios.\n    repositorios: ``nome no relatório -> caminho do repositório``.\n    descobrir: Pastas a varrer (até 3 níveis); inclui todo repositório git encontrado.\n    desde: Primeiro dia, ``AAAA-MM-DD``.\n    ate: Último dia, ``AAAA-MM-DD``.\n    autor: Filtro de autor, como ``git --author``.\n    area: Valor da coluna \"Área\" nos dias novos.\n    status: Valor da coluna \"Status\" nos dias novos.\n    sem_estatisticas: Não coleta arquivos e linhas por commit.\n    dry_run: Só mostra os dias que seriam escritos.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "area": {
           "anyOf": [
@@ -3111,7 +3120,6 @@
       "required": [
         "database_id"
       ],
-      "title": "relatorios_do_gitArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -3129,6 +3137,7 @@
     },
     "description": "Remove uma coluna de um database, com os valores dela em TODAS as linhas.\n\nNão há como desfazer pela API. A coluna de título é recusada. Sem ``confirmar``, nada muda.\n\nDESTRUTIVA: confirme com o usuário e mande confirmar=true.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "coluna": {
           "type": "string"
@@ -3145,7 +3154,6 @@
         "database_id",
         "coluna"
       ],
-      "title": "remover_colunaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -3163,6 +3171,7 @@
     },
     "description": "Renomeia uma coluna de um database, sem tocar no tipo, nas opções nem nas linhas.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "database_id": {
           "type": "string"
@@ -3179,7 +3188,6 @@
         "nome_atual",
         "novo_nome"
       ],
-      "title": "renomear_colunaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -3197,6 +3205,7 @@
     },
     "description": "Troca o título de um database.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "database_id": {
           "type": "string"
@@ -3209,7 +3218,6 @@
         "database_id",
         "novo_titulo"
       ],
-      "title": "renomear_databaseArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -3227,6 +3235,7 @@
     },
     "description": "Move um bloco de texto para outra posição da mesma página. Ele ganha um ID NOVO.\n\nA API não move blocos: isto grava um backup local em JSON, cria a cópia e só então apaga o\noriginal. Subpágina, database, tabela, imagem e bloco com filhos são recusados. Informe\n``apos`` (ID do bloco irmão) ou ``inicio``. Para inserir texto novo, use ``escrever``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "apos": {
           "anyOf": [
@@ -3265,7 +3274,6 @@
         "pagina_id",
         "bloco_id"
       ],
-      "title": "reordenar_blocoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -3283,6 +3291,7 @@
     },
     "description": "Tira blocos da lixeira pelo ID: desfaz ``apagar_bloco``, ``limpar`` e\n``substituir_conteudo``.\n\nO bloco volta no FIM da página, com o mesmo ID e os filhos. Subpágina e database não voltam\npor aqui: restaure pela Lixeira do Notion.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "block_ids": {
           "items": {
@@ -3294,7 +3303,6 @@
       "required": [
         "block_ids"
       ],
-      "title": "restaurar_blocoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -3311,6 +3319,7 @@
     },
     "description": "Descreve as colunas de um database: tipo, opções válidas, calculadas e relações.\n\nLEIA ISTO antes de escrever num database que você não conhece: o nome da coluna tem de ser\nexato, e a relação de mão única precisa de ``relacionar``. ``so_editaveis`` deixa de fora o\nque o Notion calcula.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "database_id": {
           "type": "string"
@@ -3323,7 +3332,6 @@
       "required": [
         "database_id"
       ],
-      "title": "schemaArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -3341,6 +3349,7 @@
     },
     "description": "Grava as sinopses de uma pasta no corpo das páginas, sem apagar nada.\n\nRepetir não duplica. ``complemento`` usa o formato B, depois da Sinopse atual; ``log`` é um\nJSON local que guarda o que já foi feito.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "complemento": {
           "default": false,
@@ -3372,7 +3381,6 @@
       "required": [
         "pasta"
       ],
-      "title": "sinopses_gravarArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -3390,6 +3398,7 @@
     },
     "description": "Separa as linhas sem sinopse e grava em ``saida`` os dossiês para quem vai redigir.\n\nNão altera o Notion. Com ``repo_blog`` (Hugo) e ``base_url``, usa o texto do post.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "base_url": {
           "anyOf": [
@@ -3440,7 +3449,6 @@
         "database_id",
         "saida"
       ],
-      "title": "sinopses_pendentesArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -3457,6 +3465,7 @@
     },
     "description": "Confere os ``<id>.md`` de sinopse de uma pasta antes de ``sinopses_gravar``.\n\nFalha com a lista dos problemas. ``complemento`` valida o formato B; ``ids_esperados``, que\nnenhum arquivo falte.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "coluna_autor": {
           "default": "Author",
@@ -3495,7 +3504,6 @@
         "database_id",
         "pasta"
       ],
-      "title": "sinopses_validarArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -3513,6 +3521,7 @@
     },
     "description": "Troca o corpo inteiro de uma página.\n\nPara mudar um trecho, use ``trocar_trecho`` ou ``editar_bloco``. Imagem, arquivo, subpágina\ne outros blocos que não se recriam a partir de Markdown ficam, e o texto novo entra depois\ndeles; ``blocos_preservados`` diz o motivo de cada um.\n\nArgs:\n    page_id: ID da página.\n    markdown: O corpo novo.\n    apagar_tudo: Apaga também os blocos que não se recriam.\n    mesmo_com_database: Aceita uma página que contém um database.\n    confirmar: Tem de ser verdadeiro; sem ele nada muda.\n\nReturns:\n    O que ``escrever`` devolve, mais ``blocos_apagados``, ``blocos_apagados_ids`` e\n    ``blocos_preservados``.\n\nDESTRUTIVA: confirme com o usuário e mande confirmar=true.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "apagar_tudo": {
           "default": false,
@@ -3537,7 +3546,6 @@
         "page_id",
         "markdown"
       ],
-      "title": "substituir_conteudoArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -3554,6 +3562,7 @@
     },
     "description": "Traduz um Markdown por IA, com blocos de código e metadados intactos.\n\nArgs:\n    texto: O Markdown a traduzir.\n    idioma: Idioma de destino.\n    modelo: Modelo do provedor (sem isto, o padrão dele).\n    provedor: ``openrouter`` usa a ``OPENROUTER_API_KEY``; ``codex`` GASTA A COTA da conta\n        do ChatGPT logada no Codex CLI da máquina.\n    titulo: Título já traduzido, para texto com bloco de metadados; o de origem fica em\n        ``titulo_original``.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "idioma": {
           "default": "português do Brasil",
@@ -3596,7 +3605,6 @@
       "required": [
         "texto"
       ],
-      "title": "traduzirArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -3616,6 +3624,7 @@
     },
     "description": "Troca um trecho do texto de um bloco e preserva o resto.\n\nMenções, equações, links, cores e sublinhado ficam como estavam: é o caminho para os blocos\nque ``editar_bloco`` recusa. O trecho é texto puro, não Markdown, e precisa caber dentro de\numa formatação só.\n\nArgs:\n    block_id: ID do bloco.\n    antigo: Trecho a procurar, como aparece na página.\n    novo: Texto que entra no lugar; vazio apaga o trecho.\n    todas: Troca todas as ocorrências; sem isso, mais de uma é recusada.\n\nReturns:\n    Um dict com ``id``, ``editado`` (True), ``tipo``, ``ocorrencias`` (quantas foram\n    trocadas), ``markdown`` (o bloco como ficou) e ``editado_em``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "antigo": {
           "type": "string"
@@ -3636,7 +3645,6 @@
         "antigo",
         "novo"
       ],
-      "title": "trocar_trechoArguments",
       "type": "object"
     },
     "outputSchema": {

@@ -41,6 +41,7 @@ from felixo_notion_mcp.api.operations import relatorios as op_relatorios
 from felixo_notion_mcp.api.operations import tarefas as op_tarefas
 from felixo_notion_mcp.api.operations import workspace as op_workspace
 from felixo_notion_mcp.core import workspaces as perfis_workspace
+from felixo_notion_mcp.core.avisos import coletar_avisos
 from felixo_notion_mcp.core.config import REPO_RAIZ, carregar_env_file
 from felixo_notion_mcp.core.exceptions import (
     CriacaoIncompletaError,
@@ -720,17 +721,9 @@ def cmd_criar(
         extras = preflight.valores
 
     if dry_run:
-        dados_dry_run: dict[str, Any] = {
-            "nome": nome,
-            "database_id": _database_id_tasklist(tasklist),
-            "dry_run": True,
-            "escrever": False,
-            "propriedades_planejadas": dict(extras),
-            "conteudo_planejado": bool(conteudo),
-        }
-        if preflight is not None:
-            dados_dry_run["preflight"] = preflight.para_dict()
-        return dados_dry_run
+        return svc_linhas.plano_de_criacao(
+            nome, _database_id_tasklist(tasklist), extras, conteudo, preflight
+        )
 
     dados = op_tarefas.criar(
         _contexto_da(tasklist, client_factory),
@@ -4595,10 +4588,15 @@ def executar(
         return erro.saida, _envelope_erro(erro)
     try:
         _recusar_argumento_cortado()
-        dados = _despachar(args, tasklist_factory=tasklist_factory, client_factory=client_factory)
-        return 0, _envelope(True, dados=dados) if args.json else _formatar_humano(
-            args.comando, dados
-        )
+        with coletar_avisos() as avisos:
+            dados = _despachar(
+                args, tasklist_factory=tasklist_factory, client_factory=client_factory
+            )
+        if args.json:
+            return 0, {**_envelope(True, dados=dados), **({"avisos": avisos} if avisos else {})}
+        for aviso in avisos:
+            print(f"Aviso: {aviso}", file=sys.stderr)
+        return 0, _formatar_humano(args.comando, dados)
     except Exception as exc:  # noqa: BLE001 - fronteira: nenhum traceback no lugar do JSON
         erro = classificar_erro(exc)
         if erro.codigo == "erro_interno":
