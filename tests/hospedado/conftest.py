@@ -51,6 +51,13 @@ from felixo_notion_mcp.repositories.hospedado.models import (  # noqa: E402
 )
 
 
+def pytest_collection_modifyitems(items):
+    """Junto do resto, os dois settings brigariam, e as falhas não diriam por quê."""
+
+    if any("hospedado" not in item.path.parts for item in items):
+        raise pytest.UsageError("tests/hospedado roda num processo só dela: chame-a sozinha.")
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _banco():
     call_command("migrate", verbosity=0)
