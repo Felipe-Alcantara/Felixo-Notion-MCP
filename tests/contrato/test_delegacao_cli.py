@@ -20,7 +20,15 @@ import pytest
 from felixo_notion_mcp import NotionClient
 from felixo_notion_mcp.api.cli import notion_tasks
 from felixo_notion_mcp.integrations import github as github_mod
-from felixo_notion_mcp.services import coleta, conteudo, ingestao, inventario_github
+from felixo_notion_mcp.services import (
+    blog_hugo,
+    coleta,
+    conteudo,
+    ingestao,
+    inventario_github,
+    organizacao,
+    relatorios_diarios,
+)
 
 UUID = "3e691f95-497e-816b-b57e-e8ae6be6d500"
 LINK = f"https://www.notion.so/espaco/Ler-{UUID.replace('-', '')}?pvs=4"
@@ -388,6 +396,218 @@ CASOS = [
         {"site": "https://b.dev", "usar_pagina_inicial": False, "baixar": ANY},
         {"site": "https://b.dev", "fontes": ["feed"], "total": 0, "artigos": []},
     ),
+    (
+        ["blocos", LINK, "--metadados", "--completo", "--recursivo", "--contendo", " x "],
+        "services.conteudo.listar_blocos",
+        [{"id": "b1"}],
+        {
+            "page_id": UUID,
+            "metadados": True,
+            "completo": True,
+            "recursivo": True,
+            "contendo": "x",
+            "cliente": CLIENTE,
+        },
+        {"id": UUID, "blocos": [{"id": "b1"}]},
+    ),
+    (
+        ["ler-bloco", "b1"],
+        "services.conteudo.ler_bloco",
+        {"id": "b1", "tipo": "child_page"},
+        {"block_id": "b1", "cliente": CLIENTE},
+        {
+            "id": "b1",
+            "tipo": "child_page",
+            "aviso": "É uma subpágina: leia o conteúdo com 'conteudo b1'.",
+        },
+    ),
+    (
+        ["ler-bloco", "b2"],
+        "services.conteudo.ler_bloco",
+        {"id": "b2", "tipo": "child_database"},
+        {"block_id": "b2", "cliente": CLIENTE},
+        {
+            "id": "b2",
+            "tipo": "child_database",
+            "aviso": "É um database: liste as linhas com 'linhas b2'.",
+        },
+    ),
+    (
+        ["limpar", "p1", "--sim"],
+        "services.conteudo.limpar_conteudo",
+        LIMPEZA,
+        {"page_id": "p1", "incluir_nao_recriaveis": False, "cliente": CLIENTE},
+        {
+            "id": "p1",
+            **DADOS_DA_LIMPEZA,
+            "aviso": "Preservados blocos que não se recriam a partir de Markdown (image); o "
+            "motivo de cada um está em blocos_preservados. Use --apagar-tudo para apagá-los "
+            "também.",
+        },
+    ),
+    (
+        ["limpar", "p1", "--sim", "--apagar-tudo"],
+        "services.conteudo.limpar_conteudo",
+        conteudo.ResultadoLimpeza(),
+        {"page_id": "p1", "incluir_nao_recriaveis": True, "cliente": CLIENTE},
+        {
+            "id": "p1",
+            "blocos_apagados": 0,
+            "blocos_apagados_ids": [],
+            "blocos_preservados": [],
+        },
+    ),
+    (
+        ["restaurar-bloco", "b1", "b2"],
+        "services.conteudo.restaurar_blocos",
+        conteudo.ResultadoRestauracao(restaurados=["b1"], falhas=[("b2", "sumiu")]),
+        {"block_ids": ["b1", "b2"], "cliente": CLIENTE},
+        {
+            "restaurados": ["b1"],
+            "falhas": [{"id": "b2", "motivo": "sumiu"}],
+            "aviso": "Os blocos restaurados voltam no FIM da página, com o mesmo ID e os filhos "
+            "(a API não os devolve à posição original); use 'reordenar-bloco' para "
+            "reposicioná-los.",
+        },
+    ),
+    (
+        ["criar-subpagina", LINK, " Notas ", "--conteudo", "  - a"],
+        "services.estrutura_projeto.criar_subpagina",
+        {"id": "n1", "url": "u1", "object": "page"},
+        {"pagina_pai_id": UUID, "titulo": "Notas", "markdown": "  - a", "cliente": CLIENTE},
+        {"id": "n1", "url": "u1", "titulo": "Notas"},
+    ),
+    (
+        ["inspecionar-estrutura", LINK, "--profundidade", "2"],
+        "services.estrutura_projeto.inspecionar_estrutura",
+        SimpleNamespace(para_dict=lambda: {"titulo": "P"}),
+        {"pagina_id": UUID, "profundidade": 2, "cliente": CLIENTE},
+        {"titulo": "P"},
+    ),
+    (
+        ["clonar-estrutura", "p1", "p2"],
+        "services.estrutura_projeto.clonar_estrutura_projeto",
+        SimpleNamespace(subpaginas_criadas=["a"], databases_clonados=[], ignorados=["i"]),
+        {
+            "pagina_referencia_id": "p1",
+            "pagina_destino_id": "p2",
+            "profundidade": 1,
+            "cliente": CLIENTE,
+        },
+        {"subpaginas_criadas": ["a"], "databases_clonados": [], "ignorados": ["i"]},
+    ),
+    (
+        ["montar-estrutura-projeto", "p1"],
+        "services.estrutura_projeto.montar_estrutura_projeto",
+        SimpleNamespace(subpaginas_criadas=["a"], databases_criados=["d"]),
+        {"pagina_id": "p1", "cliente": CLIENTE},
+        {"subpaginas_criadas": ["a"], "databases_criados": ["d"]},
+    ),
+    (
+        "copiar-corpo p1 p2 --so-se-vazio --dry-run --conferir --mesmo-com-database".split(),
+        "services.copia_corpo.copiar_corpo",
+        SimpleNamespace(para_dict=lambda: {"copiados": 1}),
+        {
+            "origem_id": "p1",
+            "destino_id": "p2",
+            "so_se_vazio": True,
+            "mesmo_com_database": True,
+            "dry_run": True,
+            "conferir": True,
+            "cliente": CLIENTE,
+        },
+        {"copiados": 1},
+    ),
+    (
+        ["reordenar-bloco", "p1", "b1", "--apos", "b2", "--dir-backup", " pasta "],
+        "services.reordenacao.reordenar_bloco",
+        SimpleNamespace(
+            bloco_id_antigo="b1",
+            bloco_id_novo="b9",
+            tipo="paragraph",
+            backup_path="x.json",
+            id_mudou=True,
+        ),
+        {
+            "pagina_id": "p1",
+            "bloco_id": "b1",
+            "apos_bloco_id": "b2",
+            "inicio": False,
+            "forcar_tipos_arriscados": False,
+            "diretorio_backup": "pasta",
+            "cliente": CLIENTE,
+        },
+        {
+            "bloco_id_antigo": "b1",
+            "bloco_id_novo": "b9",
+            "tipo": "paragraph",
+            "backup_path": "x.json",
+            "id_mudou": True,
+        },
+    ),
+    (
+        ["garantir-coluna", LINK, " Nível ", "select", "--opcoes", "Alto,Baixo"],
+        "services.schema.garantir_coluna",
+        True,
+        {
+            "database_id": UUID,
+            "nome_coluna": "Nível",
+            "definicao": {"select": {"options": [{"name": "Alto"}, {"name": "Baixo"}]}},
+            "cliente": CLIENTE,
+        },
+        {"database_id": UUID, "coluna": "Nível", "tipo": "select", "criada": True},
+    ),
+    (
+        ["renomear-coluna", LINK, "A", " B "],
+        "services.schema.renomear_coluna",
+        {},
+        {"database_id": UUID, "nome_atual": "A", "novo_nome": "B", "cliente": CLIENTE},
+        {"database_id": UUID, "coluna_antiga": "A", "coluna_nova": "B"},
+    ),
+    (
+        ["remover-coluna", LINK, "A", "--sim"],
+        "services.schema.remover_coluna",
+        {"removida": "A"},
+        {"database_id": UUID, "nome_coluna": "A", "cliente": CLIENTE},
+        {"removida": "A"},
+    ),
+    (
+        ["exportar-docx", "--database", LINK, "--de", "2026-10-01", "--ate", "2026-10-02"]
+        + ["--saida", "docx", "--campo-data", "Dia"],
+        "services.relatorios_docx.exportar_relatorios_docx",
+        {"arquivos": []},
+        {
+            "database_id": UUID,
+            "data_inicio": "2026-10-01",
+            "data_fim": "2026-10-02",
+            "saida": "docx",
+            "cliente": CLIENTE,
+            "campo_data": "Dia",
+            "propriedades_destaque": ANY,
+        },
+        {"arquivos": []},
+    ),
+    (
+        ["relacionar", "p1", "p2", "--coluna", " Bloqueia ", "--desfazer"],
+        "services.relacoes.relacionar",
+        {"ligadas": True},
+        {
+            "page_a": "p1",
+            "page_b": "p2",
+            "coluna": "Bloqueia",
+            "desfazer": True,
+            "cliente": CLIENTE,
+        },
+        {"ligadas": True},
+    ),
+    (
+        ["blog-para-biblioteca", "repo", "--base-url", "https://b.dev", "--mapa", "m"]
+        + ["--pdfs", "pdfs", "--rascunhos", "r", "--limite", "2", "--so-rascunhos"],
+        "services.blog_hugo.gerar_lote",
+        {"gerados": 2},
+        {"opcoes": ANY, "progresso": ANY},
+        {"gerados": 2},
+    ),
 ]
 
 
@@ -397,6 +617,7 @@ CASOS = [
     ids=[" ".join(caso[0])[:60].replace(LINK, "<link>") for caso in CASOS],
 )
 def test_opcoes_chegam_ao_servico(argv, servico, retorno, recebe, dados, monkeypatch):
+    monkeypatch.setattr(organizacao, "carregar_mapa", lambda nome: {"mapa": nome})
     chamadas = _dublar(monkeypatch, servico, retorno)
 
     assert _executar(argv) == (0, {"ok": True, "dados": dados})
@@ -656,3 +877,304 @@ def test_gerar_capa(monkeypatch, tmp_path):
     assert [dict(c) for c in chamadas] == [
         {"titulo": "T", "subtitulo": "S", "destino": destino, "estilo": "escuro", "semente": None}
     ]
+
+
+def test_blog_para_biblioteca_monta_as_opcoes(monkeypatch):
+    monkeypatch.setattr(organizacao, "carregar_mapa", lambda nome: {"mapa": nome})
+    chamadas = _dublar(monkeypatch, "services.blog_hugo.gerar_lote", {})
+
+    _executar(
+        ["blog-para-biblioteca", "repo", "--base-url", "https://b.dev", "--mapa", "m"]
+        + ["--licenca", "MIT", "--pdfs", "p", "--rascunhos", "r", "--paralelo", "2"]
+        + ["--reduzir-imagens", "cache", "--largura-imagens", "900", "--qualidade-imagens"]
+        + ["70", "--limite-upload-mb", "3", "--tempo-limite-s", "9"]
+    )
+
+    (chamada,) = chamadas
+    assert chamada["progresso"] is not None
+    assert chamada["opcoes"] == blog_hugo.OpcoesLote(
+        repo=Path("repo"),
+        base_url="https://b.dev",
+        mapa={"mapa": "m"},
+        licenca="MIT",
+        pdfs=Path("p"),
+        rascunhos=Path("r"),
+        paralelo=2,
+        limite=None,
+        reduzir_imagens=Path("cache"),
+        largura_imagens=900,
+        qualidade_imagens=70,
+        limite_upload_mb=3.0,
+        tempo_limite_s=9,
+        so_rascunhos=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("opcoes", "servico", "recebe"),
+    [
+        (["--limite-mb", "2"], "caber_em", {"limite_bytes": 2097152, "largura_inicial": 1400}),
+        (["--largura", "800"], "reduzir", {"largura_max": 800, "qualidade": 82}),
+    ],
+)
+def test_ajustar_imagem(opcoes, servico, recebe, monkeypatch, tmp_path):
+    origem, destino = tmp_path / "a.png", tmp_path / "a.jpg"
+    destino.write_bytes(b"jpg")
+    chamadas = _dublar(monkeypatch, f"integrations.imagens.{servico}", destino)
+
+    saida = _executar(["ajustar-imagem", str(origem), str(destino), *opcoes])
+
+    assert saida == (0, {"ok": True, "dados": {"imagem": str(destino), "bytes": 3}})
+    assert [dict(c) for c in chamadas] == [{"origem": origem, "destino": destino, **recebe}]
+
+
+def test_exemplo_e_normalizar_nomes_usam_o_database_do_ambiente(monkeypatch):
+    monkeypatch.setenv("NOTION_DATABASE_ID", "db1")
+    linhas = [{"id": f"l{i}", "titulo": f"T{i}", "url": f"u{i}"} for i in range(3)]
+    _dublar(monkeypatch, "services.conteudo.listar_linhas", linhas)
+    _dublar(monkeypatch, "services.conteudo.ler_pagina_ou_database", {"tipo": "page"})
+    chamadas = _dublar(monkeypatch, "services.normalizacao.normalizar_nomes", {"plano": []})
+
+    exemplo = _executar(["exemplo", "--n", "2"])[1]["dados"]
+    assert (exemplo["database_id"], exemplo["total_linhas"]) == ("db1", 3)
+    assert (exemplo["quantidade_solicitada"], exemplo["quantidade_retornada"]) == (2, 2)
+    assert exemplo["exemplos"][1] == {"tipo": "page", "titulo": "T1", "url": "u1"}
+
+    assert _executar(["normalizar-nomes", "--dry-run"])[1]["dados"] == {"plano": []}
+    _executar(["normalizar-nomes"])
+    assert [(c["database_id"], c["aplicar"]) for c in chamadas] == [("db1", False), ("db1", True)]
+
+
+@pytest.mark.parametrize("comando", ["exemplo", "normalizar-nomes"])
+def test_sem_database_no_ambiente_a_mensagem_diz_o_que_falta(comando):
+    _codigo, saida = _executar([comando])
+    assert "NOTION_DATABASE_ID" in saida["erro"]["mensagem"]
+
+
+def test_exemplo_so_aceita_de_2_a_4(monkeypatch):
+    monkeypatch.setenv("NOTION_DATABASE_ID", "db1")
+    assert _executar(["exemplo", "--n", "5"])[1]["erro"]["mensagem"] == (
+        "'--n' deve estar entre 2 e 4."
+    )
+
+
+def test_mapear(monkeypatch, tmp_path):
+    pagina = {
+        "object": "page",
+        "parent": {"type": "workspace"},
+        "properties": {"title": {"type": "title", "title": [{"plain_text": "A"}]}},
+    }
+    itens = [{**pagina, "id": f"p{i}"} for i in range(2)]
+    monkeypatch.setattr(CLIENTE, "buscar", Mock(return_value=itens))
+    _dublar(monkeypatch, "services.mapa_workspace.montar_mapa", "MAPA")
+    gravadas = _dublar(monkeypatch, "services.mapa_workspace.gravar_mapa", {"json": "m.json"})
+
+    saida = _executar(["mapear", "--query", " A ", "--page-size", "50", "--saida", "m.json"])
+
+    assert saida[1]["dados"] == {
+        "arquivos": {"json": "m.json"},
+        "total_itens": 2,
+        "total_paginas": 2,
+        "total_databases": 0,
+        "total_raizes": 2,
+        "total_duplicatas": 1,
+        "total_orfaos": 0,
+        "duplicatas": [{"titulo": "A", "ids": ["p0", "p1"]}],
+    }
+    CLIENTE.buscar.assert_called_once_with(query="A", page_size=50, buscar_todos=True)
+    assert [dict(c) for c in gravadas] == [
+        {"mapa": "MAPA", "json_saida": Path("m.json"), "html": None}
+    ]
+
+
+def test_relatorio_do_dia(monkeypatch):
+    publicado = relatorios_diarios.ResultadoPublicacao(
+        relatorios=[
+            SimpleNamespace(
+                data="2026-10-21", page_id="r1", acao="criada", blocos_escritos=2, url="u1"
+            )
+        ]
+    )
+    chamadas = _dublar(monkeypatch, "services.relatorios_diarios.publicar_relatorios", publicado)
+    longo = "x" * 401
+
+    saida = _executar(
+        ["relatorio-do-dia", "--database", LINK, "--data", "2026-10-21", "--corpo", "  - a"]
+        + ["--resumo", longo, "--proximos-passos", "seguir", "--status", "Feito", "--area", "TI"]
+    )
+
+    assert saida[1]["dados"] == {
+        "data": "2026-10-21",
+        "id": "r1",
+        "acao": "criada",
+        "blocos_escritos": 2,
+        "url": "u1",
+        "avisos": [
+            "--resumo tem 401 caracteres — isso parece relato, não resumo. Considere mover o "
+            "texto para --corpo e deixar --resumo só com o essencial escaneável."
+        ],
+    }
+    (chamada,) = chamadas
+    assert chamada["database_id"] == UUID
+    (relatorio,) = chamada["relatorios"]
+    assert (relatorio.data, relatorio.corpo_markdown) == ("2026-10-21", "  - a")
+    assert set(relatorio.propriedades) == {"Resumo", "Próximos passos", "Status", "Área"}
+    assert relatorio.propriedades["Status"] == {"status": {"name": "Feito"}}
+
+
+def test_relatorio_do_dia_sem_corpo_e_recusado():
+    assert _executar(["relatorio-do-dia", "--database", "d"])[1]["erro"]["mensagem"] == (
+        "--corpo está vazio. O relato completo do dia vai no corpo da página, nunca numa "
+        "propriedade — se não há mesmo nada a registrar hoje além das colunas, use "
+        "--permitir-corpo-vazio."
+    )
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_relatorios_do_git(dry_run, monkeypatch, tmp_path):
+    achado = SimpleNamespace(nome="b", caminho=str(tmp_path / "b"))
+    dia = SimpleNamespace(
+        data="2026-10-21",
+        total_commits=3,
+        repositorios={"A": []},
+        resumo=lambda: "resumo",
+        o_que_fiz=lambda: "fiz",
+    )
+    _dublar(monkeypatch, "services.historico_repositorios.descobrir_repositorios", [achado])
+    dias = _dublar(monkeypatch, "services.historico_repositorios.consolidar_dias", [dia])
+    _dublar(monkeypatch, "services.historico_repositorios.corpo_markdown", "corpo")
+    publicados = _dublar(
+        monkeypatch,
+        "services.relatorios_diarios.publicar_relatorios",
+        relatorios_diarios.ResultadoPublicacao(
+            relatorios=[
+                SimpleNamespace(
+                    data="2026-10-21", acao="criada", criada=True, page_id="r1", blocos_escritos=1
+                )
+            ]
+        ),
+    )
+
+    saida = _executar(
+        ["relatorios-do-git", "--database", LINK, "--repo", f"A={tmp_path / 'a'}"]
+        + ["--descobrir", str(tmp_path), "--desde", "2026-10-01", "--autor", "eu"]
+        + ["--sem-estatisticas", "--area", "TI", "--status", "Feito"]
+        + (["--dry-run"] if dry_run else [])
+    )[1]["dados"]
+
+    (consolidado,) = dias
+    assert [r.nome for r in consolidado["repositorios"]] == ["A", "b"]
+    assert {k: v for k, v in consolidado.items() if k != "repositorios"} == {
+        "desde": "2026-10-01",
+        "ate": "",
+        "autor": "eu",
+        "com_estatisticas": False,
+    }
+    if dry_run:
+        previa = {"data": "2026-10-21", "commits": 3, "projetos": ["A"], "resumo": "resumo"}
+        assert saida == {"dry_run": True, "dias": 1, "commits": 3, "previa": [previa]}
+        assert publicados == []
+        return
+    assert (saida["dias"], saida["criadas"], saida["complementadas"]) == (1, 1, 0)
+    assert saida["paginas"][0] == {
+        "data": "2026-10-21",
+        "acao": "criada",
+        "id": "r1",
+        "blocos": 1,
+    }
+    assert set(publicados[0]["relatorios"][0].propriedades) == {
+        "Resumo",
+        "O que fiz",
+        "Área",
+        "Status",
+    }
+
+
+def test_baixar_corpos(monkeypatch, tmp_path):
+    _dublar(monkeypatch, "services.inventario_workspace.carregar_inventario", ["r"])
+    selecionadas = _dublar(monkeypatch, "services.corpos.selecionar_paginas", ["p"])
+    ordenadas = _dublar(monkeypatch, "services.corpos.ordenar_por_prioridade", ["p"])
+    baixado = SimpleNamespace(
+        adiados=1, falhas=[], destino=tmp_path, para_dict=lambda: {"baixados": 1}
+    )
+    chamadas = _dublar(monkeypatch, "services.corpos.baixar_corpos", baixado)
+
+    saida = _executar(
+        ["baixar-corpos", "inv.json", "--destino", str(tmp_path), "--ignorar-caminho", "A / B"]
+        + ["--ignorar-database", LINK, "--somente-database", "d2", "--priorizar", "Nota"]
+        + ["--limite", "5", "--trabalhadores", "2", "--incluir-arquivados"]
+    )
+
+    assert saida[1]["dados"] == {
+        "baixados": 1,
+        "proximo_passo": "rode o mesmo comando de novo: o que já baixou é pulado",
+        "proximo_passo_busca": f'notion-tasks buscar-conteudo {tmp_path} "<expressão>"',
+    }
+    assert [dict(c) for c in selecionadas] == [
+        {
+            "registros": ["r"],
+            "ignorar_caminhos": ["A / B"],
+            "ignorar_databases": [UUID],
+            "somente_databases": ["d2"],
+            "incluir_arquivados": True,
+        }
+    ]
+    assert ordenadas[0]["priorizar"].search("uma nota")
+    (chamada,) = chamadas
+    assert (Path(chamada["destino"]), chamada["limite"], chamada["trabalhadores"]) == (
+        tmp_path,
+        5,
+        2,
+    )
+    assert chamada["ao_progredir"] is not None
+
+
+def test_buscar_conteudo(monkeypatch):
+    chamadas = _dublar(
+        monkeypatch,
+        "services.busca_conteudo.buscar_no_conteudo",
+        [SimpleNamespace(para_dict=lambda: {"id": "p1"})],
+    )
+
+    saida = _executar(
+        ["buscar-conteudo", "pasta", "a+", "--contexto", "10", "--max-trechos", "2"]
+        + ["--limite", "3", "--com-acentos", "--diferenciar-caixa"]
+    )
+
+    assert saida[1]["dados"] == {
+        "pasta": "pasta",
+        "expressao": "a+",
+        "total_paginas": 1,
+        "ocorrencias": [{"id": "p1"}],
+    }
+    assert [{**c, "pasta": str(c["pasta"])} for c in chamadas] == [
+        {
+            "pasta": "pasta",
+            "padrao": "a+",
+            "ignorar_acentos": False,
+            "ignorar_caixa": False,
+            "contexto": 10,
+            "max_trechos": 2,
+            "limite": 3,
+        }
+    ]
+
+
+def test_renomear_database(monkeypatch):
+    monkeypatch.setattr(CLIENTE, "renomear_database", Mock())
+    assert _executar(["renomear-database", LINK, " Novo "])[1]["dados"] == {
+        "id": UUID,
+        "titulo": "Novo",
+    }
+    CLIENTE.renomear_database.assert_called_once_with(UUID, "Novo")
+
+
+def test_restaurar_que_nao_traz_nada_de_volta_e_erro(monkeypatch):
+    _dublar(
+        monkeypatch,
+        "services.conteudo.restaurar_blocos",
+        conteudo.ResultadoRestauracao(falhas=[("b1", "sumiu")]),
+    )
+    codigo, saida = _executar(["restaurar-bloco", "b1"])
+    assert (codigo, saida["erro"]["codigo"]) == (1, "restauracao_falhou")
+    assert saida["erro"]["detalhes"] == {"falhas": [{"id": "b1", "motivo": "sumiu"}]}
