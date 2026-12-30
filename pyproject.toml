@@ -34,6 +34,12 @@ app = [
     "questionary>=2.0",
     "rich>=13.0",
 ]
+servidor = [
+    "Django>=5.0",
+    "cryptography>=44",
+    "psycopg[binary]>=3.2",
+    "uvicorn>=0.34",
+]
 planilha = [
     "openpyxl>=3.1",
 ]
@@ -95,6 +101,11 @@ testpaths = ["tests"]
 # A raiz entra no pythonpath para que `scripts.*` seja importável nos testes.
 pythonpath = ["src", "."]
 addopts = "--import-mode=importlib"
+# ``tests/hospedado`` tem outro settings do Django e roda num processo só dela: quem a chama é
+# ``tests/api/test_hospedado.py``. O resto da lista é o padrão do pytest.
+norecursedirs = [
+    "hospedado", "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}",
+]
 
 [tool.ruff]
 line-length = 100

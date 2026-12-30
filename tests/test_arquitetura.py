@@ -146,4 +146,4 @@ def test_so_o_cliente_conhece_o_endereco_da_api_do_notion():
         for arquivo, arvore in _arvores(*camadas)
         if any(nome.endswith(".NOTION_BASE_URL") for nome in _nomes_importados(arvore))
     ]
-    assert quem == ["integrations/notion_client.py"]
+    assert quem == ["integrations/notion_client.py", "integrations/notion_oauth.py"]

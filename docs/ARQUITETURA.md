@@ -68,8 +68,8 @@ Os caminhos desta tabela são relativos a `src/felixo_notion_mcp/`.
 | --- | --- | --- |
 | `domain/` | **Regras puras**: transformar e comparar dados do Notion, sem rede e sem E/S própria. | `content.py` (Markdown ↔ blocos), `properties.py` e `readers.py` (escrever e ler propriedades), `schema.py` (comparar e descrever databases), `tasks.py` (`Tarefa`, `TaskList`), `valores_br.py`, `git_historico.py` |
 | `services/` | **Casos de uso**: uma função por intenção do usuário. Orquestram o domínio e as integrações; não conhecem HTTP nem argparse. | `tarefas.py`, `conteudo.py`, `relacoes.py`, `movimentacao.py`, `copia_corpo.py`, `modelos.py`, `schema.py`, `relatorios_diarios.py`, `relatorios_docx.py`, `publicacao.py`, `sincronizar_github.py`, `ingestao.py`, `inventory.py` |
-| `repositories/` | **Persistência** local: modelos do Django para o estado operacional (jobs e locks). Hoje só existe `operations/`. | `operations/models.py` (`Job`, `Lock`) e a migração `0001_initial` |
-| `integrations/` | **Quem fala com fora.** Só `notion_client.py` conversa com a API do Notion; os adaptadores de GitHub, OpenRouter e Codex CLI ficam aqui também. | `notion_client.py` (`NotionClient`: retries, rate limit, paginação e a resolução database → data source da API `2025-09-03`), `notion.py` (fábrica de cliente e `TaskList` a partir da configuração), `github.py`, `openrouter.py`, `codex_cli.py`, `downloads.py` |
+| `repositories/` | **Persistência** (Django ORM). `operations/` guarda o estado operacional do app local (jobs e locks); `hospedado/`, as contas do servidor hospedado, com os tokens do Notion cifrados e os nossos só como hash. | `operations/models.py`, `hospedado/models.py`, `hospedado/contas.py`, `hospedado/cifra.py` |
+| `integrations/` | **Quem fala com fora.** Só `notion_client.py` conversa com a API do Notion, e só `notion_oauth.py` com o OAuth dela; os adaptadores de GitHub, OpenRouter e Codex CLI ficam aqui também. | `notion_client.py` (`NotionClient`: retries, rate limit, paginação e a resolução database → data source da API `2025-09-03`), `notion.py` (fábrica de cliente e `TaskList` a partir da configuração), `github.py`, `openrouter.py`, `codex_cli.py`, `downloads.py` |
 | `api/` | **As bordas**: traduzem entrada e saída e delegam. Sem regra de negócio. | `cli/` (`notion_tasks.py`, `unificada.py`, `erros.py`, `atualizacao_nativa.py`), `operations/` (cada operação declarada uma vez, com a `disponibilidade`; a CLI, o MCP e o REST a chamam), `mcp/servidor.py` (gerado dela, para qualquer credencial) e `mcp/server.py` (com a credencial da máquina), `http/` (`config/`, `rest/`, que chama as operações, `templates/`, `static/`), `launcher.py` (o menu) |
 | `core/` | **Fundação** que todas as camadas podem usar: não depende de nenhuma outra. | `config.py` (ambiente e `.env`), `workspaces.py` (perfis), `exceptions.py` (`NotionSyncError` e derivadas), `backups.py`, `logging.py`, `constants.py`, `utils.py`, `origem.py` |
 
@@ -94,7 +94,7 @@ carregados **sob demanda**: importar o pacote não carrega `requests`, e por iss
 ```text
 api ──▶ services ──▶ integrations ──▶ domain ──▶ core
 
-repositories fica ao lado: o Django o descobre por INSTALLED_APPS e ninguém o importa
+repositories fica ao lado: o Django o descobre por INSTALLED_APPS, e só api/hospedado o importa
 ```
 
 - Uma camada só importa as que estão **à direita** dela (pode pular camadas: `api/` importa
@@ -104,7 +104,7 @@ repositories fica ao lado: o Django o descobre por INSTALLED_APPS e ninguém o i
 - **`api/` não tem regra de negócio**; se uma borda precisa de uma regra, ela vira um caso de
   uso em `services/`.
 - **`services/` e `domain/` não conhecem HTTP**: quem faz requisição é `integrations/`, e só
-  `integrations/notion_client.py` fala com a API do Notion.
+  `integrations/notion_client.py` fala com a API do Notion (`notion_oauth.py`, só com o OAuth).
 - **`services/` e `domain/` não leem o ambiente nem criam o cliente do Notion**: credencial e
   database vêm de quem chama. Só as bordas usam a fábrica de `integrations/notion.py`.
 - `tests/test_arquitetura.py` prende estas regras lendo os imports do código, inclusive os que

@@ -1,0 +1,145 @@
+"""Suíte do servidor hospedado.
+
+Roda num processo só dela (``tests/api/test_hospedado.py`` a chama), porque o Django aceita um
+``settings`` por processo e o app local usa outro. À mão: ``pytest tests/hospedado``. O banco é um
+SQLite temporário; com ``HOSPEDADO_TESTE_DATABASE_URL``, o que ela apontar, que é apagado.
+"""
+
+from __future__ import annotations
+
+import os
+import tempfile
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+_pasta = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+os.environ.update(
+    HOSPEDADO_URL="https://mcp.exemplo.com",
+    DJANGO_SECRET_KEY="chave-de-teste-comprida-com-mais-de-cinquenta-caracteres",
+    HOSPEDADO_CHAVE_CIFRAGEM="MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+    DATABASE_URL=os.environ.get("HOSPEDADO_TESTE_DATABASE_URL")
+    or f"sqlite:///{(Path(_pasta.name) / 'teste.sqlite3').as_posix()}",
+    NOTION_OAUTH_CLIENT_ID="cliente-notion",
+    NOTION_OAUTH_CLIENT_SECRET="segredo-do-app-notion",
+    HOSPEDADO_CONVIDADOS="ana@exemplo.com, Bia@Exemplo.com",
+    DJANGO_SETTINGS_MODULE="felixo_notion_mcp.api.hospedado.settings",
+    # Credenciais da máquina, como se alguém as tivesse deixado no servidor.
+    NOTION_TOKEN="ntn_da_maquina",
+    NOTION_DATABASE_ID="database-da-maquina",
+    GITHUB_TOKEN="ghp_da_maquina",
+    GITHUB_TOKEN_FELIPE="ghp_da_maquina",
+    OPENROUTER_API_KEY="sk-da-maquina",
+)
+
+import django  # noqa: E402
+
+django.setup()
+
+from django.conf import settings  # noqa: E402
+from django.core.management import call_command  # noqa: E402
+from django.db import connections  # noqa: E402
+
+from felixo_notion_mcp.api.hospedado import credenciais  # noqa: E402
+from felixo_notion_mcp.repositories.hospedado import contas  # noqa: E402
+from felixo_notion_mcp.repositories.hospedado.models import (  # noqa: E402
+    ClienteOAuth,
+    Conexao,
+    Conta,
+)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _banco():
+    call_command("migrate", verbosity=0)
+    yield
+    connections.close_all()
+
+
+@pytest.fixture(autouse=True)
+def _limpo(_banco):
+    yield
+    Conta.objects.all().delete()
+    ClienteOAuth.objects.all().delete()
+
+
+@pytest.fixture(autouse=True)
+def _sem_rede(monkeypatch):
+    """Nenhum teste sai para a rede: quem precisa do Notion usa a fixture ``notion``."""
+
+    monkeypatch.setattr(
+        "requests.sessions.Session.request", Mock(side_effect=AssertionError("foi à rede"))
+    )
+
+
+@pytest.fixture
+def config():
+    return settings.HOSPEDADO
+
+
+class NotionFalso:
+    """As rotas de OAuth do Notion, com uma pessoa por código."""
+
+    def __init__(self) -> None:
+        self.pedidos: list[tuple[str, dict]] = []
+        self.recusar: dict[str, str] = {}
+        self.renovacoes = 0
+
+    def post(self, url, *, json, auth, headers, timeout):
+        rota = url.split("/v1", 1)[1]
+        self.pedidos.append((rota, json))
+        assert auth == ("cliente-notion", "segredo-do-app-notion")
+        assert headers["Notion-Version"] >= "2026-03-11"
+        chave = json.get("grant_type", rota)
+        if chave in self.recusar:
+            return Mock(status_code=400, json=lambda: {"error": self.recusar[chave]})
+        if rota == "/oauth/revoke":
+            return Mock(status_code=200, json=lambda: {"request_id": "r1"})
+        if json["grant_type"] == "refresh_token":
+            self.renovacoes += 1
+            novo = {"access_token": f"ntn_renovado{self.renovacoes}", "refresh_token": "nrt_novo"}
+            return Mock(status_code=200, json=lambda: {**novo, "bot_id": "b"})
+        return Mock(status_code=200, json=lambda: self.pessoa(json["code"]))
+
+    @staticmethod
+    def pessoa(nome: str) -> dict:
+        """``ana`` autorizando: o código do Notion é o nome dela."""
+
+        return {
+            "access_token": f"ntn_acesso_{nome}",
+            "refresh_token": f"nrt_renovacao_{nome}",
+            "bot_id": f"bot-{nome}",
+            "workspace_name": f"Workspace de {nome}",
+            "owner": {
+                "type": "user",
+                "user": {
+                    "id": f"usuario-{nome}",
+                    "name": nome.title(),
+                    "person": {"email": f"{nome}@exemplo.com"},
+                },
+            },
+        }
+
+
+@pytest.fixture
+def notion(monkeypatch):
+    falso = NotionFalso()
+    monkeypatch.setattr("felixo_notion_mcp.integrations.notion_oauth.requests.post", falso.post)
+    return falso
+
+
+@pytest.fixture
+def ana(notion, config) -> tuple[Conta, Conexao]:
+    return credenciais.entrar_com_notion(config, "ana")
+
+
+@pytest.fixture
+def bia(notion, config) -> tuple[Conta, Conexao]:
+    return credenciais.entrar_com_notion(config, "bia")
+
+
+@pytest.fixture
+def chave_da_ana(ana):
+    conta, conexao = ana
+    return contas.criar_chave(conta, conexao.pk, "Claude Code")[1]

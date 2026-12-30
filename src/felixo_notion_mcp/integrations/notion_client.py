@@ -606,6 +606,16 @@ class NotionClient:
             return espera
         return espera + random.uniform(0, espera * self._jitter)
 
+    def quem_sou(self) -> dict[str, Any]:
+        """O bot deste token (``GET /users/me``): ID, workspace e dono.
+
+        Na chave de integração interna, o dono é o workspace, e não uma pessoa.
+        """
+
+        return self._request_json(
+            method="GET", path="/users/me", idempotente=True, version=NOTION_VIEWS_VERSION
+        )
+
     # -- Busca -------------------------------------------------------------
 
     def buscar(
@@ -1634,10 +1644,7 @@ class NotionClient:
             )
         if len(conteudo) > NOTION_UPLOAD_LIMITE_GRATUITO:
             # A documentação só garante `workspace_limits` a partir desta versão da API.
-            eu = self._request_json(
-                method="GET", path="/users/me", idempotente=True, version=NOTION_VIEWS_VERSION
-            )
-            limites = (eu.get("bot") or {}).get("workspace_limits") or {}
+            limites = (self.quem_sou().get("bot") or {}).get("workspace_limits") or {}
             limite = limites.get("max_file_upload_size_in_bytes", NOTION_UPLOAD_MAX_BYTES)
             if len(conteudo) > limite:
                 raise ValueError(
