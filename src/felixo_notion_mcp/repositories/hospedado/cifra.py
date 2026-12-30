@@ -10,12 +10,16 @@ from typing import Any
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from django.conf import settings
 
-from felixo_notion_mcp.core.exceptions import NotionConfigurationError
+from felixo_notion_mcp.core.exceptions import NotionSyncError
 
 PREFIXO_CHAVE = "fxn_"
 PREFIXO_ACESSO = "fxa_"
 PREFIXO_RENOVACAO = "fxr_"
 PREFIXO_CODIGO = "fxc_"
+
+
+class CredencialIlegivelError(NotionSyncError):
+    """A chave de cifragem mudou, o texto foi alterado ou é de outra linha."""
 
 
 def _cofre() -> MultiFernet:
@@ -34,7 +38,7 @@ def decifrar(dono: object, texto: str) -> dict[str, Any]:
     """O segredo de :func:`cifrar`.
 
     Raises:
-        NotionConfigurationError: A chave mudou, o texto foi alterado ou é de outra linha.
+        CredencialIlegivelError: Não dá para abrir, ou não é deste ``dono``.
     """
 
     try:
@@ -42,7 +46,7 @@ def decifrar(dono: object, texto: str) -> dict[str, Any]:
     except InvalidToken:
         dados = {}
     if dados.pop("dono", None) != str(dono):
-        raise NotionConfigurationError("A credencial guardada desta conexão não pôde ser lida.")
+        raise CredencialIlegivelError("A credencial guardada desta conexão não pôde ser lida.")
     return dados
 
 

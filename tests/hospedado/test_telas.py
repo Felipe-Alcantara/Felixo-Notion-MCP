@@ -288,6 +288,19 @@ def test_do_claude_ao_token_passando_pela_tela(http, navegador, mcp):
     assert mcp(tokens["access_token"], "tools/list").status_code == 401
 
 
+def test_bia_nao_tira_o_acesso_que_a_ana_deu(http, da_ana, da_bia):
+    cliente, tela = _pedido(http)
+    conexao = Conexao.objects.get(conta__email="ana@exemplo.com")
+    volta = da_ana.enviar(tela, {"decisao": "autorizar", "conexao": conexao.pk})["Location"]
+    trocar(http, cliente, parse_qs(urlsplit(volta).query)["code"][0])
+    rota = f"/autorizacoes/{Autorizacao.objects.get().pk}/revogar"
+
+    da_bia.enviar(rota)
+    assert Autorizacao.objects.count() == 1
+    da_ana.enviar(rota)
+    assert Autorizacao.objects.count() == 0
+
+
 def test_recusar_avisa_o_cliente(http, da_ana):
     _, tela = _pedido(http)
     resposta = da_ana.enviar(tela, {"decisao": "recusar"})

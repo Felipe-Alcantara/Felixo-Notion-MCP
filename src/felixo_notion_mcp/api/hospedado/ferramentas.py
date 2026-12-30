@@ -46,6 +46,10 @@ def operacoes_hospedadas() -> list[Operacao]:
     ]
 
 
+class SemDatabaseError(NotionConfigurationError):
+    """A ferramenta é de tarefas, e a pessoa não disse qual é o database delas."""
+
+
 def _sem_github() -> GitHubClient:
     raise NotionConfigurationError("Este servidor não acessa o GitHub.")
 
@@ -80,7 +84,7 @@ def _contexto(config: Config) -> Contexto:
 
     def criar_tasklist() -> TaskList:
         if not database:
-            raise NotionConfigurationError("sem database de tarefas")
+            raise SemDatabaseError("sem database de tarefas")
         return TaskList(contexto.cliente, database)
 
     contexto = Contexto(
@@ -99,7 +103,8 @@ def _ajustar_erro(config: Config, exc: Exception, erro: ErroClassificado) -> Err
     repasse = _acesso().claims["via"] == "repasse"
     if isinstance(exc, PrazoEsgotadoError):
         return replace(erro, mensagem=str(exc))
-    if isinstance(exc, NotionConfigurationError):
+    # As operações com database opcional recusam por conta própria, citando a variável da máquina.
+    if isinstance(exc, SemDatabaseError) or str(exc) == "NOTION_DATABASE_ID não configurado.":
         passo = (
             "use linhas, schema, criar e editar_linha com o ID do database"
             if repasse
