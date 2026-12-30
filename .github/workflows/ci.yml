@@ -119,7 +119,7 @@ jobs:
             -d '{"redirect_uris": ["https://claude.ai/api/mcp/auth_callback"]}' | grep client_id
           test "$(docker exec servidor id -u)" != 0
           test -z "$(docker exec servidor find / -name '.env*' -not -path '/proc/*' 2>/dev/null)"
-          docker stats --no-stream servidor
+          docker stats --no-stream  # memória do servidor e do Postgres, base da estimativa de custo
           docker stop -t 40 servidor
           test "$(docker inspect -f '{{.State.ExitCode}}' servidor)" = 0
   # O instalador de verdade, duas vezes seguidas: a segunda prova que repetir é seguro.

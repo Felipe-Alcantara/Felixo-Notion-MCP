@@ -70,7 +70,7 @@ Os caminhos desta tabela são relativos a `src/felixo_notion_mcp/`.
 | `services/` | **Casos de uso**: uma função por intenção do usuário. Orquestram o domínio e as integrações; não conhecem HTTP nem argparse. | `tarefas.py`, `conteudo.py`, `relacoes.py`, `movimentacao.py`, `copia_corpo.py`, `modelos.py`, `schema.py`, `relatorios_diarios.py`, `relatorios_docx.py`, `publicacao.py`, `sincronizar_github.py`, `ingestao.py`, `inventory.py` |
 | `repositories/` | **Persistência** (Django ORM). `operations/` guarda o estado operacional do app local (jobs e locks); `hospedado/`, as contas do servidor hospedado, com os tokens do Notion cifrados e os nossos só como hash. | `operations/models.py`, `hospedado/models.py`, `hospedado/contas.py`, `hospedado/cifra.py` |
 | `integrations/` | **Quem fala com fora.** Só `notion_client.py` conversa com a API do Notion, e só `notion_oauth.py` com o OAuth dela; os adaptadores de GitHub, OpenRouter e Codex CLI ficam aqui também. | `notion_client.py` (`NotionClient`: retries, rate limit, paginação e a resolução database → data source da API `2025-09-03`), `notion.py` (fábrica de cliente e `TaskList` a partir da configuração), `github.py`, `openrouter.py`, `codex_cli.py`, `downloads.py` |
-| `api/` | **As bordas**: traduzem entrada e saída e delegam. Sem regra de negócio. | `cli/` (`notion_tasks.py`, `unificada.py`, `erros.py`, `atualizacao_nativa.py`), `operations/` (cada operação declarada uma vez, com a `disponibilidade`; a CLI, o MCP e o REST a chamam), `mcp/servidor.py` (gerado dela, para qualquer credencial) e `mcp/server.py` (com a credencial da máquina), `http/` (`config/`, `rest/`, que chama as operações, `templates/`, `static/`), `launcher.py` (o menu) |
+| `api/` | **As bordas**: traduzem entrada e saída e delegam. Sem regra de negócio. | `cli/` (`notion_tasks.py`, `unificada.py`, `erros.py`, `atualizacao_nativa.py`), `operations/` (cada operação declarada uma vez, com a `disponibilidade`; a CLI, o MCP e o REST a chamam), `mcp/servidor.py` (gerado dela, para qualquer credencial) e `mcp/server.py` (com a credencial da máquina), `http/` (`config/`, `rest/`, que chama as operações, `templates/`, `static/`), `hospedado/` (o servidor MCP por URL: OAuth, contas, telas), `launcher.py` (o menu) |
 | `core/` | **Fundação** que todas as camadas podem usar: não depende de nenhuma outra. | `config.py` (ambiente e `.env`), `workspaces.py` (perfis), `exceptions.py` (`NotionSyncError` e derivadas), `backups.py`, `logging.py`, `constants.py`, `utils.py`, `origem.py` |
 
 Fora do pacote:
@@ -119,6 +119,7 @@ repositories fica ao lado: o Django o descobre por INSTALLED_APPS, e só api/hos
 | `notion-automacoes` | `api.cli.unificada:main` | Apelido de transição (nome do pacote publicado hoje) |
 | `notion-automacoes-app` | `api.launcher:main` | Apelido de transição: abre o menu |
 | `notion-automacoes-mcp` | `api.mcp.server:main` | Apelido de transição: servidor MCP direto |
+| `python -m felixo_notion_mcp.api.hospedado` | `api.hospedado.__main__:main` | O servidor MCP por URL, que o contêiner sobe ([HOSPEDADO.md](HOSPEDADO.md)) |
 | `python start_app.py` | `api.launcher:main` | Menu do checkout: Iniciar, Instalar/Setup, Configurar, Status |
 
 `felixo-notion-mcp doctor` mostra, entre outros itens, **de onde o pacote está sendo
@@ -192,11 +193,9 @@ cada módulo foram substituídos pelos da raiz. `AGENTS.md`, `CLAUDE.md`, `IA.md
 
 ## 🔭 O que ainda não existe
 
-Esta etapa só reorganiza. Estas peças estão desenhadas na spec e **abertas a quem quiser
-ajudar**:
+O servidor por URL (etapa 3) está no código e ainda não foi publicado: [HOSPEDADO.md](HOSPEDADO.md).
+O que falta está desenhado na spec e **aberto a quem quiser ajudar**:
 
-- **Modo hospedado**: servidor MCP acessível por URL, com contas, OAuth e isolamento por
-  pessoa (etapa 3).
 - **Migração dos consumidores** (Felixo AI Core e Felixo Editor) e a **distribuição**
   do pacote `felixo-notion-mcp` no PyPI e dos binários nativos (etapa 4). Até lá, os pacotes
   publicados continuam `notion-automacoes`, `notion-starter` e `notion-workspace-app`

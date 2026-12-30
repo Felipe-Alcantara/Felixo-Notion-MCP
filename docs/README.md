@@ -24,6 +24,7 @@
 | [🧩 MODULARIZACAO.md](MODULARIZACAO.md) | Histórico da arquitetura multi-repositório (substituída pelo monólito em 07/10/2026; veja [ARQUITETURA.md](ARQUITETURA.md)). |
 | [🔌 PORTABILIDADE.md](PORTABILIDADE.md) | Como adaptar para outro domínio, outro provedor ou outra linguagem. Usar como template. |
 | [💼 SAAS.md](SAAS.md) | O que mudaria para virar um produto multiusuário (auth, multi-tenant, cobrança, segurança). |
+| [🌐 HOSPEDADO.md](HOSPEDADO.md) | O servidor MCP por URL: como se usa, variáveis, publicação no Railway, integração do Notion, DNS e operação. |
 | [🏗️ INFRA.md](INFRA.md) | Como o servidor roda local e é hospedado: estrutura de pastas, config por ambiente, SQLite operacional, deploy. |
 | [🧪 TESTE-WEB-2026-06-30.md](TESTE-WEB-2026-06-30.md) | Registro da validação da frente web focada na database `Tarefas — HOME (pessoal)`, com achados, correções aplicadas e prioridades. |
 | [🔄 INTEGRACOES.md](INTEGRACOES.md) | GitHub e arquivos locais: configuração, schemas, idempotência, segurança e exemplos de sincronização. |

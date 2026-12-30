@@ -11,25 +11,27 @@ seção 4. **Base:** [etapa 2](2026-12-29-etapa-2-nucleo.md).
 Este servidor guarda acesso ao Notion de outras pessoas. A lista veio antes do código, e cada linha
 tem um teste em `tests/hospedado/`.
 
-| # | Risco | Defesa |
-| --- | --- | --- |
-| 1 | A pessoa A alcança a conexão, a chave ou a autorização de B | o `Contexto` sai só da credencial da requisição; toda consulta filtra pela conta |
-| 2 | Token em log, em erro ou na resposta | nada de query string, argumento ou texto de exceção no log; filtro que apaga formatos de token |
-| 3 | Token legível para quem lê o banco | tokens do Notion cifrados, com a chave fora do banco; os nossos só como hash |
-| 4 | Credencial na URL | requisição com credencial na query é recusada |
-| 5 | Redirect aberto, no OAuth e no login | lista de redirects permitidos, conferida no registro e na autorização; `proximo` só para o próprio site |
-| 6 | Código ou refresh token reutilizado | uso único atômico; repetir derruba a autorização inteira |
-| 7 | Código interceptado | PKCE S256 obrigatório, código preso ao cliente e ao redirect, 2 minutos de vida |
-| 8 | Consentimento sem a pessoa saber | tela sempre mostrada, com o host do destino, CSRF e proibição de iframe |
-| 9 | Login trocado (o retorno do Notion de outra pessoa) | `state` aleatório, preso à sessão, de uso único |
-| 10 | Registro de cliente em massa | limite por IP e global, corpo de 64 KB, cliente sem uso apagado em 1 dia |
-| 11 | SSRF por link ou anexo | nenhuma ferramenta hospedada busca URL nem lê caminho; a rede sai só para `api.notion.com` |
-| 12 | Disco ou credencial da máquina ao alcance de quem conecta | `disponibilidade = local`; as variáveis do Notion, do GitHub e da OpenRouter são tiradas do processo |
-| 13 | Consumo sem limite | limite por IP e por conta, chamadas simultâneas limitadas, prazo por chamada |
-| 14 | Estranho cria conta | lista de convidados, ligada por padrão, com o e-mail que o Notion confirma |
-| 15 | Token emitido para outro servidor | o token vale só para o `resource` deste `/mcp` |
-| 16 | Host forjado | só o host configurado é atendido, fora `/saude` |
-| 17 | Refresh do Notion em corrida perde a conexão | troca sob trava da linha; quem chega depois usa o token novo |
+| # | Risco | Defesa | Teste |
+| --- | --- | --- | --- |
+| 1 | A pessoa A alcança a conexão, a chave ou a autorização de B | o `Contexto` sai só da credencial da requisição; toda consulta filtra pela conta | `test_bia_nao_alcanca_nada_da_ana`, `test_bia_nao_ve_nem_mexe_no_que_e_da_ana`, `test_chamadas_misturadas_nunca_trocam_de_conta` |
+| 2 | Token em log, em erro ou na resposta | nada de query string, argumento ou texto de exceção no log; filtro que apaga formatos de token | `test_fluxo_inteiro_nao_deixa_segredo_no_log`, `test_queda_registra_onde_foi_e_nao_o_que_dizia` |
+| 3 | Token legível para quem lê o banco | tokens do Notion cifrados, com a chave fora do banco; os nossos só como hash | `test_banco_nao_tem_token_nem_chave_legivel`, `test_credencial_copiada_para_outra_linha_nao_abre` |
+| 4 | Credencial na URL | requisição com credencial na query é recusada | `test_credencial_na_url_e_recusada_mesmo_com_cabecalho_bom` |
+| 5 | Redirect aberto, no OAuth e no login | lista de redirects permitidos, conferida no registro e na autorização; `proximo` só para o próprio site | `test_registro_so_aceita_destino_conhecido`, `test_autorizar_com_destino_nao_registrado_nao_redireciona`, `test_proximo_de_fora_do_site_e_ignorado` |
+| 6 | Código ou refresh token reutilizado | uso único atômico; repetir derruba a autorização inteira | `test_codigo_vale_uma_vez_e_o_segundo_uso_derruba_os_tokens`, `test_refresh_repetido_derruba_a_autorizacao_inteira` |
+| 7 | Código interceptado | PKCE S256 obrigatório, código preso ao cliente e ao redirect, 2 minutos de vida | `test_codigo_interceptado_nao_serve_sem_o_verificador`, `test_codigo_nao_serve_a_outro_cliente`, `test_sem_pkce_s256_nao_ha_consentimento` |
+| 8 | Consentimento sem a pessoa saber | tela sempre mostrada, com o host do destino, CSRF e proibição de iframe | `test_do_claude_ao_token_passando_pela_tela`, `test_consentir_por_outro_site_e_recusado`, `test_cabecalhos_de_seguranca_em_tudo` |
+| 9 | Login trocado (o retorno do Notion de outra pessoa) | `state` aleatório, preso à sessão, de uso único | `test_state_de_uma_sessao_nao_serve_em_outra_nem_duas_vezes` |
+| 10 | Registro de cliente em massa | limite por IP e global, corpo de 64 KB, cliente sem uso apagado em 1 dia | `test_registro_tem_limite_por_ip`, `test_registro_grande_e_recusado_antes_de_ler`, `test_cliente_sem_uso_some_e_o_autorizado_fica` |
+| 11 | SSRF por link ou anexo | nenhuma ferramenta hospedada busca URL nem lê caminho; a rede sai só para `api.notion.com` | `test_nenhuma_ferramenta_hospedada_toca_disco_nem_rede_livre`, `test_ferramenta_ou_argumento_local_e_recusado` |
+| 12 | Disco ou credencial da máquina ao alcance de quem conecta | `disponibilidade = local`; as variáveis do Notion, do GitHub e da OpenRouter são tiradas do processo | os dois do 11, `test_credencial_da_maquina_sai_do_processo`, `test_lista_do_hospedado_so_muda_de_proposito` |
+| 13 | Consumo sem limite | limite por IP e por conta, chamadas simultâneas limitadas, prazo por chamada | `test_limite_por_minuto_e_por_pessoa`, `test_chamadas_simultaneas_tem_teto_e_devolvem_a_vaga`, `test_chamada_para_quando_acaba_o_prazo`, `test_ritmo_por_ip` |
+| 14 | Estranho cria conta | lista de convidados, ligada por padrão, com o e-mail que o Notion confirma | `test_estranho_nao_cria_conta_e_o_token_recebido_e_revogado`, `test_so_desliga_a_lista_quem_escreve_que_nao`, `test_sair_da_lista_de_convidados_corta_o_acesso` |
+| 15 | Token emitido para outro servidor | o token vale só para o `resource` deste `/mcp` | `test_token_nao_se_pede_para_outro_servidor` |
+| 16 | Host forjado | só o host configurado é atendido, fora `/saude` | `test_host_forjado_e_recusado` |
+| 17 | Refresh do Notion em corrida perde a conexão | troca sob trava da linha; quem chega depois usa o token novo | `test_duas_chamadas_ao_mesmo_tempo_renovam_uma_vez` |
+
+Cada defesa foi quebrada de propósito, uma por vez, e algum teste reprovou.
 
 ## Conferido na documentação oficial em 30/12/2026
 
@@ -85,7 +87,7 @@ Um PR por linha, empilhados nesta ordem. Cada um pode ir para a `main` sozinho.
 | 3 | banco: contas, conexões, chaves, cifra, OAuth do Notion | isolamento e cifra, em SQLite e Postgres |
 | 4 | servidor de autorização, `/mcp`, repasse, limites e log | conformidade OAuth com o cliente do próprio SDK |
 | 5 | telas: entrar, consentir, conexões, chaves, apagar a conta; rascunhos de privacidade e termos | CSRF, IDOR e redirect por teste |
-| 6 | contêiner, variáveis e guia de publicação | a CI sobe o contêiner com Postgres e confere `/saude`, a descoberta e o `401` |
+| 6 | contêiner, variáveis e [guia de publicação](../../HOSPEDADO.md) | a CI sobe o contêiner com Postgres e confere `/saude`, a descoberta e o `401` |
 
 ## Depende do mantenedor
 
