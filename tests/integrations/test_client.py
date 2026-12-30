@@ -8,6 +8,7 @@ import responses
 from tests.notion_falso import simular_database, url_das_linhas
 
 from felixo_notion_mcp import NotionClient
+from felixo_notion_mcp.core.avisos import coletar_avisos
 from felixo_notion_mcp.core.constants import NOTION_BASE_URL, NOTION_TOKEN_ENV
 from felixo_notion_mcp.core.exceptions import (
     FonteDeDadosIndefinidaError,
@@ -16,6 +17,7 @@ from felixo_notion_mcp.core.exceptions import (
     NotionHTTPError,
     NotionInvalidResponseError,
 )
+from felixo_notion_mcp.services import inventario_github, schema
 
 TOKEN = "ntn_test_token"
 
@@ -253,6 +255,68 @@ def test_database_sem_fonte_unica_e_recusado(fontes):
         with pytest.raises(FonteDeDadosIndefinidaError) as erro:
             chamar(criar_client())
         assert erro.value.fontes == [(f["id"], f["name"]) for f in fontes]
+
+
+@responses.activate
+@pytest.mark.parametrize("fontes", [[], [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}]])
+@pytest.mark.parametrize(
+    "mudar",
+    [
+        lambda c: schema.garantir_coluna("db1", "Nota", {"number": {}}, cliente=c),
+        lambda c: schema.renomear_coluna("db1", "Nota", "Valor", cliente=c),
+        lambda c: schema.remover_coluna("db1", "Nota", cliente=c),
+        lambda c: inventario_github.garantir_coluna_hash("db1", cliente=c),
+    ],
+    ids=["garantir", "renomear", "remover", "hash"],
+)
+def test_mudar_coluna_nao_escolhe_a_fonte_sozinho(mudar, fontes):
+    corpo = {"id": "db1", "data_sources": fontes}
+    responses.add(responses.GET, f"{NOTION_BASE_URL}/databases/db1", json=corpo)
+
+    with pytest.raises(FonteDeDadosIndefinidaError):
+        mudar(criar_client())
+
+    assert {c.request.method for c in responses.calls} == {"GET"}
+
+
+@responses.activate
+def test_coluna_de_relacao_nao_escolhe_a_fonte_do_alvo_sozinha():
+    simular_database("db1")
+    alvo = {"id": "alvo", "data_sources": [{"id": "a"}, {"id": "b"}]}
+    responses.add(responses.GET, f"{NOTION_BASE_URL}/databases/alvo", json=alvo)
+    relacao = {"relation": {"database_id": "alvo", "dual_property": {}}}
+
+    with pytest.raises(FonteDeDadosIndefinidaError, match="alvo"):
+        schema.garantir_coluna("db1", "Area", relacao, cliente=criar_client())
+
+
+def test_versao_antiga_da_api_e_recusada_com_o_motivo():
+    with pytest.raises(NotionConfigurationError, match="2022-06-28.*2025-09-03"):
+        NotionClient(token=TOKEN, version="2022-06-28")
+    assert NotionClient(token=TOKEN, version="2026-03-11")
+
+
+@responses.activate
+def test_consulta_acima_do_limite_da_api_avisa_que_foi_cortada():
+    fim = {"type": "incomplete", "incomplete_reason": "query_result_limit_reached"}
+    url = f"{NOTION_BASE_URL}/data_sources/ds1/query"
+    paginas = [
+        {"results": [{"id": "a"}], "has_more": True, "next_cursor": "c", "request_status": fim},
+        {"results": [{"id": "b"}], "has_more": False, "request_status": fim},
+    ]
+    for pagina in paginas:
+        responses.add(responses.POST, url, json=pagina)
+    completa = {"results": [], "has_more": False, "request_status": {"type": "complete"}}
+    responses.add(responses.POST, url, json=completa)
+
+    with coletar_avisos() as avisos:
+        assert len(criar_client().consultar_data_source("ds1", buscar_todos=True)) == 2
+    (aviso,) = avisos
+    assert "ds1" in aviso and "10.000" in aviso
+
+    with coletar_avisos() as avisos:
+        criar_client().consultar_data_source("ds1", buscar_todos=True)
+    assert avisos == []
 
 
 @responses.activate

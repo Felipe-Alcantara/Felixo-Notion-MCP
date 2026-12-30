@@ -17,6 +17,9 @@ class ClienteSchema:
     def listar_data_sources(self, database_id: str):
         return [{"id": "ds1", "name": "Principal"}]
 
+    def resolver_data_source(self, database_id):
+        return self.listar_data_sources(database_id)[0]["id"]
+
     def get_data_source(self, data_source_id: str):
         return {"properties": self.propriedades}
 

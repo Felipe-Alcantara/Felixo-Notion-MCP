@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 
 import requests
 
+from felixo_notion_mcp.core.avisos import avisar
 from felixo_notion_mcp.core.constants import (
     NOTION_BACKOFF_BASE,
     NOTION_BACKOFF_MAXIMO,
@@ -289,6 +290,20 @@ def _databases_da_busca(resultados: list[dict[str, Any]]) -> list[dict[str, Any]
     return itens
 
 
+def _avisar_se_cortada(ultima: dict[str, Any], o_que: str) -> None:
+    """Avisa quando a paginação parou no limite da API, e não no fim dos resultados.
+
+    A API para em 10 mil resultados com ``has_more: false``, como se tivesse acabado; só
+    ``request_status`` conta (https://developers.notion.com/reference/query-a-data-source).
+    """
+
+    if (ultima.get("request_status") or {}).get("type") == "incomplete":
+        avisar(
+            f"{o_que} parou em 10.000 resultados, o máximo da API do Notion por consulta: "
+            "a resposta está INCOMPLETA. Para ler o resto, use um filtro ou divida o database."
+        )
+
+
 def _validar_identificador(identificador: str, nome_campo: str) -> str:
     """Valida um identificador obrigatório do Notion.
 
@@ -340,7 +355,8 @@ class NotionClient:
             deixa as esperas exatas.
 
     Raises:
-        NotionConfigurationError: Se nenhum token válido puder ser resolvido.
+        NotionConfigurationError: Se nenhum token válido puder ser resolvido, ou se
+            ``version`` for anterior a ``2025-09-03``.
         ValueError: Se a configuração de retry/cache for negativa.
     """
 
@@ -357,6 +373,12 @@ class NotionClient:
         jitter: float = NOTION_JITTER,
     ) -> None:
         self._token = self._resolver_token(token)
+        # As versões são datas ISO: a ordem do texto é a do tempo.
+        if version < NOTION_VERSION:
+            raise NotionConfigurationError(
+                f"A versão {version} da API do Notion não serve: este cliente usa os data "
+                f"sources, que existem a partir da {NOTION_VERSION}."
+            )
         if max_retries < 0:
             raise ValueError("max_retries não pode ser negativo.")
         if backoff_base < 0:
@@ -625,6 +647,8 @@ class NotionClient:
                 break
             payload["start_cursor"] = next_cursor
 
+        if buscar_todos:
+            _avisar_se_cortada(data, "A busca")
         return _databases_da_busca(resultados)
 
     # -- Databases ---------------------------------------------------------
@@ -1012,6 +1036,8 @@ class NotionClient:
                 break
             payload["start_cursor"] = next_cursor
 
+        if buscar_todos:
+            _avisar_se_cortada(data, f"A consulta à fonte {limpo}")
         return resultados
 
     def listar_modelos(self, data_source_id: str) -> list[dict[str, Any]]:

@@ -23,7 +23,7 @@ def _definicao_para_data_source(
 
     No modelo novo (``2025-09-03``) uma coluna ``relation`` aponta para um
     ``data_source_id``, não para o ``database_id`` do modelo clássico. Esta
-    função resolve a primeira fonte do database alvo e faz a troca; qualquer
+    função resolve a fonte única do database alvo e faz a troca; qualquer
     outro tipo de coluna passa intacto.
     """
 
@@ -35,14 +35,10 @@ def _definicao_para_data_source(
     if not database_alvo:
         return dict(definicao)
 
-    fontes_alvo = cliente.listar_data_sources(database_alvo)
-    if not fontes_alvo:
-        return dict(definicao)
-
     relacao_convertida = {
         chave: valor for chave, valor in relacao.items() if chave != "database_id"
     }
-    relacao_convertida["data_source_id"] = str(fontes_alvo[0].get("id") or "")
+    relacao_convertida["data_source_id"] = cliente.resolver_data_source(database_alvo)
     return {**definicao, "relation": relacao_convertida}
 
 
@@ -55,10 +51,9 @@ def garantir_coluna(
 ) -> bool:
     """Garante que ``nome_coluna`` exista no schema do database, sem apagar nada.
 
-    Usa o *data source* (modelo novo do Notion) quando o database expõe um;
-    cai para o endpoint clássico de database caso contrário — mesma estratégia
-    de :func:`~felixo_notion_mcp.services.inventario_github.garantir_coluna_hash`.
-    Não mexe em nada se a coluna já existe (idempotente).
+    A coluna é da fonte (*data source*) do database, que tem de ser uma só: com
+    várias, escolher uma mudaria a errada sem avisar. Não mexe em nada se a
+    coluna já existe (idempotente).
 
     Args:
         database_id: ID do database a alterar.
@@ -72,6 +67,7 @@ def garantir_coluna(
 
     Raises:
         ValueError: Se ``database_id`` ou ``nome_coluna`` forem vazios.
+        FonteDeDadosIndefinidaError: O database não tem exatamente uma fonte.
     """
 
     database_id = (database_id or "").strip()
@@ -81,20 +77,11 @@ def garantir_coluna(
     if not nome_coluna:
         raise ValueError("nome_coluna é obrigatório.")
 
-    fontes = cliente.listar_data_sources(database_id)
-    if fontes:
-        data_source_id = str(fontes[0].get("id") or "")
-        fonte = cliente.get_data_source(data_source_id)
-        if nome_coluna in fonte.get("properties", {}):
-            return False
-        adaptada = _definicao_para_data_source(definicao, cliente=cliente)
-        cliente.atualizar_data_source(data_source_id, propriedades={nome_coluna: adaptada})
-        return True
-
-    database = cliente.get_database(database_id)
-    if nome_coluna in database.get("properties", {}):
+    data_source_id = cliente.resolver_data_source(database_id)
+    if nome_coluna in cliente.get_data_source(data_source_id).get("properties", {}):
         return False
-    cliente.atualizar_database(database_id, propriedades={nome_coluna: definicao})
+    adaptada = _definicao_para_data_source(definicao, cliente=cliente)
+    cliente.atualizar_data_source(data_source_id, propriedades={nome_coluna: adaptada})
     return True
 
 
@@ -110,9 +97,7 @@ def renomear_coluna(
     Cobre a lacuna que sobra depois de :func:`garantir_coluna`: o Notion cria
     sozinho a coluna espelho de toda relação nova com um nome genérico (ex.:
     ``"Related to <database> (<coluna>)"``), e não havia como corrigir isso
-    sem sair da ferramenta. Usa o *data source* (modelo novo do Notion) quando
-    o database expõe um; cai para o endpoint clássico de database caso
-    contrário — mesma estratégia de :func:`garantir_coluna`.
+    sem sair da ferramenta.
 
     Args:
         database_id: ID do database a alterar.
@@ -121,12 +106,13 @@ def renomear_coluna(
         cliente: Cliente Notion.
 
     Returns:
-        O objeto atualizado (*data source* ou database, conforme o caminho usado).
+        O *data source* atualizado.
 
     Raises:
         ValueError: Se ``database_id``/``nome_atual``/``novo_nome`` forem
             vazios, se ``nome_atual`` não existir no schema, ou se
             ``novo_nome`` colidir com outra coluna já existente.
+        FonteDeDadosIndefinidaError: O database não tem exatamente uma fonte.
     """
 
     database_id = (database_id or "").strip()
@@ -139,25 +125,14 @@ def renomear_coluna(
     if not novo_nome:
         raise ValueError("novo_nome é obrigatório.")
 
-    def _validar(propriedades: dict[str, object]) -> None:
-        if nome_atual not in propriedades:
-            raise ValueError(f"Coluna {nome_atual!r} não existe no schema.")
-        if novo_nome != nome_atual and novo_nome in propriedades:
-            raise ValueError(f"Já existe uma coluna chamada {novo_nome!r}.")
-
-    fontes = cliente.listar_data_sources(database_id)
-    if fontes:
-        data_source_id = str(fontes[0].get("id") or "")
-        fonte = cliente.get_data_source(data_source_id)
-        _validar(fonte.get("properties", {}))
-        return cliente.atualizar_data_source(
-            data_source_id, propriedades={nome_atual: {"name": novo_nome}}
-        )
-
-    database = cliente.get_database(database_id)
-    _validar(database.get("properties", {}))
-    return cliente.atualizar_database(
-        database_id, propriedades={nome_atual: {"name": novo_nome}}
+    data_source_id = cliente.resolver_data_source(database_id)
+    propriedades = cliente.get_data_source(data_source_id).get("properties", {})
+    if nome_atual not in propriedades:
+        raise ValueError(f"Coluna {nome_atual!r} não existe no schema.")
+    if novo_nome != nome_atual and novo_nome in propriedades:
+        raise ValueError(f"Já existe uma coluna chamada {novo_nome!r}.")
+    return cliente.atualizar_data_source(
+        data_source_id, propriedades={nome_atual: {"name": novo_nome}}
     )
 
 
@@ -173,8 +148,7 @@ def remover_coluna(
     por exemplo, para desfazer as colunas que o Notion **acrescenta** ao schema
     do destino quando uma linha é movida entre databases (medido em
     2026-09-27; ver :mod:`felixo_notion_mcp.services.movimentacao`). A coluna de
-    título não pode ser removida. Usa o *data source* quando o database expõe
-    um (``{nome: null}`` no PATCH); cai para o endpoint clássico caso contrário.
+    título não pode ser removida. A remoção é ``{nome: null}`` no PATCH da fonte.
 
     Args:
         database_id: ID do database.
@@ -187,6 +161,7 @@ def remover_coluna(
     Raises:
         ValueError: IDs vazios, coluna inexistente (com as disponíveis) ou
             coluna de título.
+        FonteDeDadosIndefinidaError: O database não tem exatamente uma fonte.
     """
 
     database_id = (database_id or "").strip()
@@ -196,25 +171,16 @@ def remover_coluna(
     if not nome_coluna:
         raise ValueError("nome_coluna é obrigatório.")
 
-    def _tipo(propriedades: dict[str, Any]) -> str:
-        definicao = propriedades.get(nome_coluna)
-        if not isinstance(definicao, dict):
-            disponiveis = ", ".join(sorted(propriedades)) or "(nenhuma)"
-            raise ValueError(
-                f"Coluna {nome_coluna!r} não existe no schema. Disponíveis: {disponiveis}"
-            )
-        tipo = str(definicao.get("type") or "")
-        if tipo == "title":
-            raise ValueError(f"A coluna de título ({nome_coluna!r}) não pode ser removida.")
-        return tipo
-
-    remocao: dict[str, Any] = {nome_coluna: None}
-    fontes = cliente.listar_data_sources(database_id)
-    if fontes:
-        data_source_id = str(fontes[0].get("id") or "")
-        tipo = _tipo(cliente.get_data_source(data_source_id).get("properties", {}))
-        cliente.atualizar_data_source(data_source_id, propriedades=remocao)
-    else:
-        tipo = _tipo(cliente.get_database(database_id).get("properties", {}))
-        cliente.atualizar_database(database_id, propriedades=remocao)
+    data_source_id = cliente.resolver_data_source(database_id)
+    propriedades = cliente.get_data_source(data_source_id).get("properties", {})
+    definicao = propriedades.get(nome_coluna)
+    if not isinstance(definicao, dict):
+        disponiveis = ", ".join(sorted(propriedades)) or "(nenhuma)"
+        raise ValueError(
+            f"Coluna {nome_coluna!r} não existe no schema. Disponíveis: {disponiveis}"
+        )
+    tipo = str(definicao.get("type") or "")
+    if tipo == "title":
+        raise ValueError(f"A coluna de título ({nome_coluna!r}) não pode ser removida.")
+    cliente.atualizar_data_source(data_source_id, propriedades={nome_coluna: None})
     return {"database_id": database_id, "coluna": nome_coluna, "tipo": tipo}
