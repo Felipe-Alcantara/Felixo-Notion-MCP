@@ -2,7 +2,8 @@
 
 Uma operação valida a entrada, chama o caso de uso e devolve dados prontos para JSON. Ela não
 sabe quem a chamou nem de quem é a credencial: isso chega no :class:`Contexto`. Os argumentos
-depois do ``contexto``, com os tipos, são o contrato de entrada; a docstring é o texto que a IA lê.
+depois do ``contexto``, com os tipos, são o contrato de entrada; a docstring é o texto que a IA
+lê, e o nome da função é o da ferramenta MCP.
 """
 
 from __future__ import annotations
@@ -53,14 +54,22 @@ class Efeito(Enum):
 class Operacao:
     """Uma operação e como cada borda a chama.
 
-    ``mcp`` é o nome da ferramenta, ou ``None`` enquanto a operação não tem uma. ``cli`` é o
-    comando equivalente da CLI, ou ``None`` quando não há.
+    ``cli`` é o comando equivalente da CLI, ou ``None`` quando não há. ``antigo`` é o nome
+    ``notion.*`` que a ferramenta tinha: o servidor MCP ainda o aceita, sem o listar. Com
+    ``mcp=False`` a operação serve outra borda e ainda não tem ferramenta.
     """
 
-    mcp: str | None
     efeito: Efeito
     cli: str | None
     executar: Callable[..., Any]
+    antigo: str | None = None
+    mcp: bool = True
+
+    @property
+    def nome(self) -> str:
+        """Nome da ferramenta MCP: o da função, igual ao comando da CLI com ``_``."""
+
+        return self.executar.__name__
 
     @property
     def assinatura(self) -> inspect.Signature:
@@ -73,11 +82,13 @@ class Operacao:
 OPERACOES: list[Operacao] = []
 
 
-def operacao(mcp: str | None, efeito: Efeito, *, cli: str | None) -> Callable[[_F], _F]:
+def operacao(
+    efeito: Efeito, *, cli: str | None, antigo: str | None = None, mcp: bool = True
+) -> Callable[[_F], _F]:
     """Registra a função decorada, que recebe o ``Contexto`` como primeiro argumento."""
 
     def registrar(executar: _F) -> _F:
-        OPERACOES.append(Operacao(mcp, efeito, cli, executar))
+        OPERACOES.append(Operacao(efeito, cli, executar, antigo, mcp))
         return executar
 
     return registrar

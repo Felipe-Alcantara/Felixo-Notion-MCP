@@ -1,0 +1,327 @@
+{
+  "notion.append_content": {
+    "nome": "escrever",
+    "obrigatorios": [
+      "markdown",
+      "page_id"
+    ],
+    "opcionais": {}
+  },
+  "notion.article_to_pdf": {
+    "nome": "artigo_pdf",
+    "obrigatorios": [
+      "autor",
+      "caminho_markdown",
+      "saida_pdf",
+      "url_original"
+    ],
+    "opcionais": {
+      "licenca": null,
+      "pasta_cache_imagens": null
+    }
+  },
+  "notion.carry_over_daily_log": {
+    "nome": "registro_diario_pendencias",
+    "obrigatorios": [
+      "data",
+      "database_id"
+    ],
+    "opcionais": {
+      "dry_run": false,
+      "fecho": null,
+      "origem_id": null,
+      "status": "Aberto",
+      "valores": null
+    }
+  },
+  "notion.clone_database": {
+    "nome": "clonar_database",
+    "obrigatorios": [
+      "database_id"
+    ],
+    "opcionais": {
+      "com_linhas": false,
+      "pagina_destino": null,
+      "relacoes": "auto-novo",
+      "titulo": null
+    }
+  },
+  "notion.conclude_task": {
+    "nome": "concluir",
+    "obrigatorios": [
+      "status_concluido",
+      "task_id"
+    ],
+    "opcionais": {}
+  },
+  "notion.create_database": {
+    "nome": "criar_database",
+    "obrigatorios": [
+      "pagina_id",
+      "titulo"
+    ],
+    "opcionais": {
+      "descricao": null,
+      "icone": null,
+      "is_inline": false,
+      "prefixo_id": null,
+      "propriedades": null
+    }
+  },
+  "notion.create_task": {
+    "nome": "criar",
+    "obrigatorios": [
+      "nome"
+    ],
+    "opcionais": {
+      "prazo": null,
+      "status": null
+    }
+  },
+  "notion.delete_block": {
+    "nome": "apagar_bloco",
+    "obrigatorios": [
+      "block_id"
+    ],
+    "opcionais": {}
+  },
+  "notion.discover_articles": {
+    "nome": "coletar_artigos",
+    "obrigatorios": [
+      "site"
+    ],
+    "opcionais": {
+      "usar_pagina_inicial": true
+    }
+  },
+  "notion.edit_block": {
+    "nome": "editar_bloco",
+    "obrigatorios": [
+      "block_id",
+      "markdown"
+    ],
+    "opcionais": {}
+  },
+  "notion.ensure_daily_log_day": {
+    "nome": "registro_diario_garantir",
+    "obrigatorios": [
+      "data",
+      "database_id"
+    ],
+    "opcionais": {
+      "conteudo": null,
+      "status": "Aberto",
+      "valores": null
+    }
+  },
+  "notion.estimate_daily_log": {
+    "nome": "registro_diario_estimar",
+    "obrigatorios": [
+      "ate",
+      "autor",
+      "database_id",
+      "de"
+    ],
+    "opcionais": {
+      "aplicar": false,
+      "relatorios_id": null,
+      "sobrescrever": false,
+      "trabalho": null
+    }
+  },
+  "notion.extract_article": {
+    "nome": "artigo_markdown",
+    "obrigatorios": [
+      "url"
+    ],
+    "opcionais": {}
+  },
+  "notion.generate_cover": {
+    "nome": "gerar_capa",
+    "obrigatorios": [
+      "saida_png",
+      "subtitulo",
+      "titulo"
+    ],
+    "opcionais": {
+      "estilo": "claro"
+    }
+  },
+  "notion.import_articles": {
+    "nome": "importar_artigos",
+    "obrigatorios": [
+      "database_id",
+      "pasta_rascunhos"
+    ],
+    "opcionais": {
+      "dry_run": true,
+      "nao_completar": null,
+      "opcoes_livres": null
+    }
+  },
+  "notion.import_spreadsheet": {
+    "nome": "importar_planilha",
+    "obrigatorios": [
+      "caminho",
+      "database_id"
+    ],
+    "opcionais": {
+      "aba": null,
+      "coluna_titulo": null,
+      "renomear": null,
+      "tipos": null
+    }
+  },
+  "notion.import_tasks": {
+    "nome": "importar_tarefas",
+    "obrigatorios": [
+      "database_id",
+      "pasta"
+    ],
+    "opcionais": {
+      "conferir": false,
+      "dry_run": false,
+      "paralelo": 4,
+      "so": null
+    }
+  },
+  "notion.list_database_rows": {
+    "nome": "linhas",
+    "obrigatorios": [
+      "database_id"
+    ],
+    "opcionais": {}
+  },
+  "notion.list_tasks": {
+    "nome": "listar",
+    "obrigatorios": [],
+    "opcionais": {
+      "status": null
+    }
+  },
+  "notion.move_database": {
+    "nome": "mover_database",
+    "obrigatorios": [
+      "database_id",
+      "novo_pai_id"
+    ],
+    "opcionais": {}
+  },
+  "notion.move_page": {
+    "nome": "mover_pagina",
+    "obrigatorios": [
+      "novo_pai_id",
+      "page_id"
+    ],
+    "opcionais": {
+      "tipo_pai": "page_id"
+    }
+  },
+  "notion.move_status": {
+    "nome": "mover",
+    "obrigatorios": [
+      "status",
+      "task_id"
+    ],
+    "opcionais": {}
+  },
+  "notion.read_page_content": {
+    "nome": "conteudo",
+    "obrigatorios": [
+      "page_id"
+    ],
+    "opcionais": {}
+  },
+  "notion.replace_text": {
+    "nome": "trocar_trecho",
+    "obrigatorios": [
+      "antigo",
+      "block_id",
+      "novo"
+    ],
+    "opcionais": {
+      "todas": false
+    }
+  },
+  "notion.search": {
+    "nome": "buscar",
+    "obrigatorios": [],
+    "opcionais": {
+      "query": null
+    }
+  },
+  "notion.set_page_appearance": {
+    "nome": "aparencia",
+    "obrigatorios": [
+      "page_id"
+    ],
+    "opcionais": {
+      "capa": null,
+      "icone": null,
+      "substituir": false
+    }
+  },
+  "notion.sort_view": {
+    "nome": "ordenar_view",
+    "obrigatorios": [
+      "database_id",
+      "propriedade"
+    ],
+    "opcionais": {
+      "direcao": "desc",
+      "nome": null,
+      "view_id": null
+    }
+  },
+  "notion.translate_markdown": {
+    "nome": "traduzir",
+    "obrigatorios": [
+      "texto"
+    ],
+    "opcionais": {
+      "idioma": "português do Brasil",
+      "modelo": null
+    }
+  },
+  "notion.update_github_inventory": {
+    "nome": "atualizar_github",
+    "obrigatorios": [
+      "contas"
+    ],
+    "opcionais": {
+      "apenas_mudancas": false,
+      "database_id": null,
+      "sem_arquivados": false,
+      "sem_readme": false
+    }
+  },
+  "notion.update_project_page": {
+    "nome": "atualizar_pagina_projeto",
+    "obrigatorios": [
+      "nome_completo",
+      "page_id"
+    ],
+    "opcionais": {
+      "atualizado_em": null,
+      "descricao": null,
+      "estrelas": 0,
+      "forks": 0,
+      "homepage": null,
+      "linguagem": null,
+      "privado": false,
+      "topicos": null,
+      "url_html": null
+    }
+  },
+  "notion.upload_file": {
+    "nome": "anexar_arquivo",
+    "obrigatorios": [
+      "caminho",
+      "page_id"
+    ],
+    "opcionais": {
+      "propriedade": "Arquivos e mídia",
+      "substituir": false
+    }
+  }
+}

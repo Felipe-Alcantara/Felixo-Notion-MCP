@@ -1,7 +1,7 @@
 """Servidor MCP — expoe as capacidades de Notion como ferramentas MCP.
 
-Cada ferramenta sai de uma operacao com nome MCP em ``api.operations``: nome, descricao,
-argumentos e anotacoes estao la.  Um cliente MCP (stdio) usa estas ferramentas
+Cada ferramenta sai de uma operacao de ``api.operations``: nome, descricao, argumentos e
+anotacoes estao la.  Um cliente MCP (stdio) usa estas ferramentas
 para ler e editar o Notion sem acessa-lo diretamente.  O Felixo-AI-Core nao consome
 o servidor por conta propria: ele chega a um agente quando a pessoa o cadastra
 no app (Configuracoes > Integracoes) ou na propria CLI.
@@ -11,8 +11,10 @@ Guarda-corpos
 - Ferramentas de escrita sinalizam ``readOnlyHint=False`` e
   ``openWorldHint=True``.  Pedir confirmacao fica por conta do cliente MCP
   (a CLI do agente); em modo sem perguntas (yolo) ninguem pergunta.
-- ``notion.delete_block`` e destrutiva e sinaliza ``destructiveHint=True``;
-  o host deve exigir confirmacao antes de executar.
+- Ferramenta destrutiva (``apagar_bloco``) sinaliza ``destructiveHint=True`` e so
+  executa com ``confirmar=true``; o host deve pedir confirmacao antes.
+- Os nomes ``notion.*``, de antes da troca, ainda sao aceitos em ``tools/call``, mas
+  nao aparecem em ``tools/list`` (a equivalencia esta em ``docs/MCP.md``).
 - Segredos (token, database ID) vem do ambiente, nunca hardcoded.
 
 O cliente e a ``TaskList`` sao criados do ambiente (sem Django) e chegam as
@@ -28,6 +30,7 @@ Uso::
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 from collections.abc import Callable, Sequence
 from typing import Any, Literal, TypeVar
@@ -82,13 +85,34 @@ _ANOTACOES = {
 }
 
 _T = TypeVar("_T")
+_log = logging.getLogger(__name__)
 Transport = Literal["stdio", "streamable-http"]
 
 # ---------------------------------------------------------------------------
 # Servidor MCP
 # ---------------------------------------------------------------------------
 
-mcp = MCPServer(
+#: Nome ``notion.*`` -> operacao que responde por ele.
+_NOMES_ANTIGOS = {op.antigo: op for op in OPERACOES if op.antigo}
+
+
+class _Servidor(MCPServer):
+    """``MCPServer`` que ainda atende pelos nomes ``notion.*``."""
+
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any], context: Any = None
+    ) -> Any:
+        operacao = _NOMES_ANTIGOS.get(name)
+        if operacao:
+            _log.warning("A ferramenta %s agora se chama %s.", name, operacao.nome)
+            name = operacao.nome
+            if operacao.efeito is Efeito.DESTRUTIVA:
+                # O nome antigo nao tinha ``confirmar``: quem confirmava era o cliente.
+                arguments = {"confirmar": True, **arguments}
+        return await super().call_tool(name, arguments, context)
+
+
+mcp = _Servidor(
     "notion",
     # Sem isto o SDK 2.x anuncia versão vazia no ``serverInfo`` (o 1.x anunciava a
     # versão do próprio SDK, não a deste pacote).
@@ -96,19 +120,16 @@ mcp = MCPServer(
     instructions=(
         "Ferramentas para gerenciar tarefas e conteudo no Notion. "
         "REGRA DO LINK: ao receber um link/ID do Notion, LEIA e entenda do que "
-        "se trata (notion.read_page_content) ANTES de qualquer escrita; se for "
-        "um database, o trabalho e nas LINHAS (notion.list_database_rows, "
+        "se trata (conteudo) ANTES de qualquer escrita; se for "
+        "um database, o trabalho e nas LINHAS (linhas, "
         "localizar a linha certa e atualiza-la) — nunca ignorar o database e "
         "escrever blocos soltos abaixo dele. REGRA DE LEITURA: propriedades e "
         "corpo sao partes da mesma pagina; leia primeiro as propriedades, "
         "depois o corpo. "
-        "Ferramentas de escrita (notion.create_task, notion.move_status, "
-        "notion.conclude_task, notion.append_content, notion.edit_block, "
-        "notion.replace_text) e "
-        "atualizacao de projetos (notion.update_project_page) requerem "
-        "confirmacao: o cliente so deve executa-las depois que o usuario "
-        "confirmar a operacao. A ferramenta destrutiva notion.delete_block "
-        "(destructiveHint) apaga conteudo e exige confirmacao explicita."
+        "Toda ferramenta sem readOnlyHint grava e requer confirmacao: o cliente "
+        "so deve executa-la depois que o usuario confirmar a operacao. As "
+        "destrutivas (destructiveHint) apagam conteudo e exigem confirmacao "
+        "explicita, com confirmar=true."
     ),
 )
 
@@ -178,7 +199,7 @@ def _executar(acao: Callable[[], _T]) -> _T:
 
 
 # ---------------------------------------------------------------------------
-# Ferramentas MCP: uma por operacao com nome MCP
+# Ferramentas MCP: uma por operacao
 # ---------------------------------------------------------------------------
 
 
@@ -194,7 +215,7 @@ def _ferramenta(operacao: Operacao) -> Callable[..., Any]:
         return _executar(lambda: operacao.executar(contexto, *args, **kwargs))
 
     # O SDK monta o schema a partir da assinatura e o titulo dele a partir do nome.
-    chamar.__name__ = operacao.mcp.removeprefix("notion.")
+    chamar.__name__ = operacao.nome
     chamar.__doc__ = operacao.executar.__doc__
     chamar.__signature__ = operacao.assinatura
     return chamar
@@ -202,9 +223,7 @@ def _ferramenta(operacao: Operacao) -> Callable[..., Any]:
 
 for _operacao in OPERACOES:
     if _operacao.mcp:
-        mcp.add_tool(
-            _ferramenta(_operacao), name=_operacao.mcp, annotations=_ANOTACOES[_operacao.efeito]
-        )
+        mcp.add_tool(_ferramenta(_operacao), annotations=_ANOTACOES[_operacao.efeito])
 
 
 # ---------------------------------------------------------------------------

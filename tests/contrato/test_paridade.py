@@ -67,7 +67,7 @@ def _subcomandos(parser: argparse.ArgumentParser) -> dict[str, argparse.Argument
 
 
 @pytest.mark.parametrize(
-    "operacao", [op for op in OPERACOES if op.cli], ids=lambda op: op.executar.__name__
+    "operacao", [op for op in OPERACOES if op.cli], ids=lambda op: op.nome
 )
 def test_comando_equivalente_existe(operacao):
     parser = notion_tasks.construir_parser()
@@ -82,6 +82,6 @@ def test_todo_comando_tem_ferramenta_ou_esta_na_lista_do_que_falta():
     assert comandos - com_ferramenta - SO_DA_CLI == FALTAM
 
 
-def test_nomes_de_ferramenta_nao_se_repetem():
-    nomes = [op.mcp for op in OPERACOES if op.mcp]
+def test_nomes_de_operacao_nao_se_repetem():
+    nomes = [op.nome for op in OPERACOES]
     assert len(nomes) == len(set(nomes))

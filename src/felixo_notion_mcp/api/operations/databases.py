@@ -8,7 +8,7 @@ from felixo_notion_mcp.api.operations.entrada import texto_obrigatorio, texto_op
 from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
 
 
-@operacao(None, Efeito.LEITURA, cli="databases")
+@operacao(Efeito.LEITURA, cli="databases", mcp=False)
 def databases(contexto: Contexto, query: str | None = None) -> list[dict[str, str]]:
     """Lista os databases visíveis à integração, em ordem de título."""
 
@@ -17,7 +17,7 @@ def databases(contexto: Contexto, query: str | None = None) -> list[dict[str, st
     return svc.listar_databases(query, cliente=contexto.cliente)
 
 
-@operacao(None, Efeito.LEITURA, cli=None)
+@operacao(Efeito.LEITURA, cli=None, mcp=False)
 def explorar(contexto: Contexto, database_id: str) -> dict[str, Any]:
     """Colunas e linhas de um database qualquer, com todo valor como texto."""
 
@@ -28,13 +28,13 @@ def explorar(contexto: Contexto, database_id: str) -> dict[str, Any]:
     )
 
 
-@operacao("notion.list_database_rows", Efeito.LEITURA, cli="linhas")
+@operacao(Efeito.LEITURA, cli="linhas", antigo="notion.list_database_rows")
 def linhas(contexto: Contexto, database_id: str) -> dict[str, Any]:
     """Lista as linhas (paginas) de um database do Notion.
 
     Ferramenta de leitura (read) — nao modifica dados. Resolve os *data sources*
     do database (modelo novo do Notion) e devolve as linhas normalizadas. Use
-    quando notion.read_page_content indicar que o ID e um database.
+    quando conteudo indicar que o ID e um database.
 
     Args:
         database_id: ID do database.
@@ -51,7 +51,7 @@ def linhas(contexto: Contexto, database_id: str) -> dict[str, Any]:
     return {"id": database_id_normalizado, "linhas": linhas}
 
 
-@operacao("notion.clone_database", Efeito.CRIACAO, cli="clonar-database")
+@operacao(Efeito.CRIACAO, cli="clonar-database", antigo="notion.clone_database")
 def clonar_database(
     contexto: Contexto,
     database_id: str,
@@ -93,7 +93,7 @@ def clonar_database(
     )
 
 
-@operacao("notion.create_database", Efeito.CRIACAO, cli="criar-database")
+@operacao(Efeito.CRIACAO, cli="criar-database", antigo="notion.create_database")
 def criar_database(
     contexto: Contexto,
     pagina_id: str,
@@ -151,7 +151,7 @@ def criar_database(
     }
 
 
-@operacao("notion.import_spreadsheet", Efeito.CRIACAO, cli="importar-planilha")
+@operacao(Efeito.CRIACAO, cli="importar-planilha", antigo="notion.import_spreadsheet")
 def importar_planilha(
     contexto: Contexto,
     database_id: str,
@@ -202,7 +202,7 @@ def importar_planilha(
     }
 
 
-@operacao("notion.move_database", Efeito.ALTERACAO, cli="mover-database")
+@operacao(Efeito.ALTERACAO, cli="mover-database", antigo="notion.move_database")
 def mover_database(contexto: Contexto, database_id: str, novo_pai_id: str) -> dict[str, Any]:
     """Move (re-parenteia) um database inteiro para outra pagina.
 
@@ -222,7 +222,7 @@ def mover_database(contexto: Contexto, database_id: str, novo_pai_id: str) -> di
     return {"id": db, "novo_pai": destino}
 
 
-@operacao("notion.sort_view", Efeito.ALTERACAO, cli="ordenar-view")
+@operacao(Efeito.ALTERACAO, cli="ordenar-view", antigo="notion.sort_view")
 def ordenar_view(
     contexto: Contexto,
     database_id: str,

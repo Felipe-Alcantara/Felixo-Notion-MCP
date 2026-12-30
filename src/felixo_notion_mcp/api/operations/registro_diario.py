@@ -12,8 +12,8 @@ from felixo_notion_mcp.api.operations.entrada import (
 from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
 
 
-@operacao("notion.ensure_daily_log_day", Efeito.CRIACAO, cli="registro-diario garantir")
-def garantir_dia(
+@operacao(Efeito.CRIACAO, cli="registro-diario garantir", antigo="notion.ensure_daily_log_day")
+def registro_diario_garantir(
     contexto: Contexto,
     database_id: str,
     data: str,
@@ -43,8 +43,8 @@ def garantir_dia(
     )
 
 
-@operacao("notion.carry_over_daily_log", Efeito.CRIACAO, cli="registro-diario pendencias")
-def levar_pendencias(
+@operacao(Efeito.CRIACAO, cli="registro-diario pendencias", antigo="notion.carry_over_daily_log")
+def registro_diario_pendencias(
     contexto: Contexto,
     database_id: str,
     data: str,
@@ -80,8 +80,8 @@ def levar_pendencias(
     )
 
 
-@operacao("notion.estimate_daily_log", Efeito.ALTERACAO, cli="registro-diario estimar")
-def estimar_periodo(
+@operacao(Efeito.ALTERACAO, cli="registro-diario estimar", antigo="notion.estimate_daily_log")
+def registro_diario_estimar(
     contexto: Contexto,
     database_id: str,
     de: str,

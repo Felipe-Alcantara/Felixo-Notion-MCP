@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
@@ -37,33 +38,8 @@ from felixo_notion_mcp.core.exceptions import ClonagemIncompletaError
 TOKEN = "ntn_test_token"
 DB = "db_mcp_test"
 
-# As funções que o servidor registra no SDK, pelo nome da ferramenta sem o prefixo.
-_FERRAMENTAS = {
-    op.mcp.removeprefix("notion."): _ferramenta(op) for op in OPERACOES if op.mcp
-}
-append_content = _FERRAMENTAS["append_content"]
-carry_over_daily_log = _FERRAMENTAS["carry_over_daily_log"]
-clone_database = _FERRAMENTAS["clone_database"]
-conclude_task = _FERRAMENTAS["conclude_task"]
-create_database = _FERRAMENTAS["create_database"]
-create_task = _FERRAMENTAS["create_task"]
-delete_block = _FERRAMENTAS["delete_block"]
-edit_block = _FERRAMENTAS["edit_block"]
-ensure_daily_log_day = _FERRAMENTAS["ensure_daily_log_day"]
-import_spreadsheet = _FERRAMENTAS["import_spreadsheet"]
-import_tasks = _FERRAMENTAS["import_tasks"]
-list_database_rows = _FERRAMENTAS["list_database_rows"]
-list_tasks = _FERRAMENTAS["list_tasks"]
-move_database = _FERRAMENTAS["move_database"]
-move_page = _FERRAMENTAS["move_page"]
-move_status = _FERRAMENTAS["move_status"]
-read_page_content = _FERRAMENTAS["read_page_content"]
-replace_text = _FERRAMENTAS["replace_text"]
-search = _FERRAMENTAS["search"]
-translate_markdown = _FERRAMENTAS["translate_markdown"]
-update_github_inventory = _FERRAMENTAS["update_github_inventory"]
-update_project_page = _FERRAMENTAS["update_project_page"]
-upload_file = _FERRAMENTAS["upload_file"]
+# As funções que o servidor registra no SDK, pelo nome da ferramenta.
+tool = SimpleNamespace(**{op.nome: _ferramenta(op) for op in OPERACOES if op.mcp})
 
 
 def _tasklist() -> TaskList:
@@ -103,133 +79,98 @@ class TestAnotacoesMCP:
         return {tool.name: tool for tool in asyncio.run(mcp.list_tools())}
 
     def test_list_tasks_e_read_only(self):
-        ann = self._tools()["notion.list_tasks"].annotations
+        ann = self._tools()["listar"].annotations
         assert ann.read_only_hint is True
         assert ann.destructive_hint is False
         assert ann.open_world_hint is True
 
     def test_create_task_e_write(self):
-        ann = self._tools()["notion.create_task"].annotations
+        ann = self._tools()["criar"].annotations
         assert ann.read_only_hint is False
         assert ann.destructive_hint is False
         assert ann.idempotent_hint is False
         assert ann.open_world_hint is True
 
     def test_move_status_e_write(self):
-        ann = self._tools()["notion.move_status"].annotations
+        ann = self._tools()["mover"].annotations
         assert ann.read_only_hint is False
         assert ann.destructive_hint is False
         assert ann.idempotent_hint is True
         assert ann.open_world_hint is True
 
     def test_conclude_task_e_write(self):
-        ann = self._tools()["notion.conclude_task"].annotations
+        ann = self._tools()["concluir"].annotations
         assert ann.read_only_hint is False
         assert ann.destructive_hint is False
         assert ann.idempotent_hint is True
         assert ann.open_world_hint is True
 
     def test_update_project_page_e_write(self):
-        ann = self._tools()["notion.update_project_page"].annotations
+        ann = self._tools()["atualizar_pagina_projeto"].annotations
         assert ann.read_only_hint is False
         assert ann.destructive_hint is False
         assert ann.idempotent_hint is True
         assert ann.open_world_hint is True
 
     def test_search_e_read_only(self):
-        ann = self._tools()["notion.search"].annotations
+        ann = self._tools()["buscar"].annotations
         assert ann.read_only_hint is True
         assert ann.destructive_hint is False
 
     def test_read_page_content_e_read_only(self):
-        ann = self._tools()["notion.read_page_content"].annotations
+        ann = self._tools()["conteudo"].annotations
         assert ann.read_only_hint is True
         assert ann.destructive_hint is False
 
     def test_list_database_rows_e_read_only(self):
-        ann = self._tools()["notion.list_database_rows"].annotations
+        ann = self._tools()["linhas"].annotations
         assert ann.read_only_hint is True
         assert ann.destructive_hint is False
 
     def test_append_content_e_write(self):
-        ann = self._tools()["notion.append_content"].annotations
+        ann = self._tools()["escrever"].annotations
         assert ann.read_only_hint is False
         assert ann.destructive_hint is False
         assert ann.idempotent_hint is False
 
     def test_edit_block_e_write(self):
-        ann = self._tools()["notion.edit_block"].annotations
+        ann = self._tools()["editar_bloco"].annotations
         assert ann.read_only_hint is False
         assert ann.destructive_hint is False
         assert ann.idempotent_hint is True
 
     def test_replace_text_e_write_e_nao_idempotente(self):
-        ann = self._tools()["notion.replace_text"].annotations
+        ann = self._tools()["trocar_trecho"].annotations
         assert ann.read_only_hint is False
         assert ann.destructive_hint is False
         assert ann.idempotent_hint is False
 
     def test_delete_block_e_destrutivo(self):
-        ann = self._tools()["notion.delete_block"].annotations
+        ann = self._tools()["apagar_bloco"].annotations
         assert ann.read_only_hint is False
         assert ann.destructive_hint is True
         assert ann.open_world_hint is True
 
     def test_clone_database_e_write_nao_destrutivo(self):
-        ann = self._tools()["notion.clone_database"].annotations
+        ann = self._tools()["clonar_database"].annotations
         assert ann.read_only_hint is False
         assert ann.destructive_hint is False
-
-    def test_superficie_publica_tem_namespace_notion(self):
-        assert set(self._tools()) == {
-            "notion.list_tasks",
-            "notion.create_task",
-            "notion.move_status",
-            "notion.conclude_task",
-            "notion.update_project_page",
-            "notion.update_github_inventory",
-            "notion.search",
-            "notion.read_page_content",
-            "notion.append_content",
-            "notion.edit_block",
-            "notion.replace_text",
-            "notion.delete_block",
-            "notion.list_database_rows",
-            "notion.clone_database",
-            "notion.create_database",
-            "notion.import_spreadsheet",
-            "notion.upload_file",
-            "notion.move_page",
-            "notion.move_database",
-            "notion.set_page_appearance",
-            "notion.discover_articles",
-            "notion.extract_article",
-            "notion.translate_markdown",
-            "notion.article_to_pdf",
-            "notion.generate_cover",
-            "notion.import_articles",
-            "notion.sort_view",
-            "notion.ensure_daily_log_day",
-            "notion.carry_over_daily_log",
-            "notion.estimate_daily_log",
-            "notion.import_tasks",
-        }
 
     def test_novas_ferramentas_de_escrita_nao_sao_destrutivas(self):
         tools = self._tools()
         for nome in (
-            "notion.create_database",
-            "notion.import_spreadsheet",
-            "notion.upload_file",
-            "notion.move_page",
-            "notion.move_database",
+            "criar_database",
+            "importar_planilha",
+            "anexar_arquivo",
+            "mover_pagina",
+            "mover_database",
         ):
             ann = tools[nome].annotations
             assert ann.read_only_hint is False, nome
             assert ann.destructive_hint is False, nome
         # mover e re-parent: repetir preserva o mesmo efeito
-        assert tools["notion.move_page"].annotations.idempotent_hint is True
-        assert tools["notion.move_database"].annotations.idempotent_hint is True
+        assert tools["mover_pagina"].annotations.idempotent_hint is True
+        assert tools["mover_database"].annotations.idempotent_hint is True
 
 
 # ---------------------------------------------------------------------------
@@ -257,6 +198,9 @@ class TestSerializacao:
             "nome": "Teste",
             "status": "Inbox",
             "prazo": "2026-07-01",
+            "duracao": None,
+            "areas": [],
+            "areas_nomes": [],
             "url": "https://notion.so/abc",
         }
 
@@ -313,7 +257,7 @@ class TestValidacao:
             mock.patch("felixo_notion_mcp.api.mcp.server._criar_tasklist") as criar_tasklist,
             pytest.raises(ValueError, match="nome"),
         ):
-            create_task(nome="   ")
+            tool.criar(nome="   ")
         criar_tasklist.assert_not_called()
 
     def test_move_status_exige_task_id(self):
@@ -321,7 +265,7 @@ class TestValidacao:
             mock.patch("felixo_notion_mcp.api.mcp.server._criar_tasklist") as criar_tasklist,
             pytest.raises(ValueError, match="task_id"),
         ):
-            move_status(task_id="", status="Fazendo")
+            tool.mover(task_id="", status="Fazendo")
         criar_tasklist.assert_not_called()
 
     def test_move_status_exige_status(self):
@@ -329,7 +273,7 @@ class TestValidacao:
             mock.patch("felixo_notion_mcp.api.mcp.server._criar_tasklist") as criar_tasklist,
             pytest.raises(ValueError, match="status"),
         ):
-            move_status(task_id="t1", status=" ")
+            tool.mover(task_id="t1", status=" ")
         criar_tasklist.assert_not_called()
 
     def test_erro_de_configuracao_e_sanitizado_na_ferramenta(self):
@@ -338,7 +282,7 @@ class TestValidacao:
             mock.patch("felixo_notion_mcp.api.mcp.server._criar_tasklist", side_effect=erro),
             pytest.raises(RuntimeError, match="nao configurado") as exc_info,
         ):
-            list_tasks()
+            tool.listar()
         assert "token-interno" not in str(exc_info.value)
 
     def test_update_project_page_rejeita_contagem_negativa(self):
@@ -346,7 +290,7 @@ class TestValidacao:
             mock.patch("felixo_notion_mcp.api.mcp.server._criar_notion_client") as criar_cliente,
             pytest.raises(ValueError, match="estrelas"),
         ):
-            update_project_page(
+            tool.atualizar_pagina_projeto(
                 page_id="projeto-1",
                 nome_completo="felipe/projeto",
                 estrelas=-1,
@@ -360,7 +304,7 @@ class TestValidacao:
 
 
 class TestListTasks:
-    """Testes da ferramenta ``list_tasks``."""
+    """Testes da ferramenta ``listar``."""
 
     @responses.activate
     def test_lista_todas_as_tarefas(self):
@@ -376,7 +320,7 @@ class TestListTasks:
         with mock.patch(
             "felixo_notion_mcp.api.mcp.server._criar_tasklist", return_value=_tasklist()
         ):
-            resultado = list_tasks()
+            resultado = tool.listar()
         assert len(resultado) == 2
         assert resultado[0]["nome"] == "A"
         assert resultado[1]["nome"] == "B"
@@ -392,7 +336,7 @@ class TestListTasks:
         with mock.patch(
             "felixo_notion_mcp.api.mcp.server._criar_tasklist", return_value=_tasklist()
         ):
-            resultado = list_tasks(status="Inbox")
+            resultado = tool.listar(status="Inbox")
         corpo = json.loads(responses.calls[0].request.body)
         assert corpo["filter"]["status"]["equals"] == "Inbox"
         assert len(resultado) == 1
@@ -408,12 +352,12 @@ class TestListTasks:
         with mock.patch(
             "felixo_notion_mcp.api.mcp.server._criar_tasklist", return_value=_tasklist()
         ):
-            resultado = list_tasks()
+            resultado = tool.listar()
         assert resultado == []
 
 
 class TestCreateTask:
-    """Testes da ferramenta ``create_task``."""
+    """Testes da ferramenta ``criar``."""
 
     @responses.activate
     def test_cria_tarefa_simples(self):
@@ -432,7 +376,7 @@ class TestCreateTask:
         with mock.patch(
             "felixo_notion_mcp.api.mcp.server._criar_tasklist", return_value=_tasklist()
         ):
-            resultado = create_task(nome="Estudar IA")
+            resultado = tool.criar(nome="Estudar IA")
         assert resultado["id"] == "novo"
         assert resultado["nome"] == "Estudar IA"
 
@@ -453,13 +397,13 @@ class TestCreateTask:
         with mock.patch(
             "felixo_notion_mcp.api.mcp.server._criar_tasklist", return_value=_tasklist()
         ):
-            resultado = create_task(nome="Revisar PR", status="Fazendo", prazo="2026-07-01")
+            resultado = tool.criar(nome="Revisar PR", status="Fazendo", prazo="2026-07-01")
         assert resultado["status"] == "Fazendo"
         assert resultado["prazo"] == "2026-07-01"
 
 
 class TestMoveStatus:
-    """Testes da ferramenta ``move_status``."""
+    """Testes da ferramenta ``mover``."""
 
     @responses.activate
     def test_move_status_com_sucesso(self):
@@ -472,12 +416,12 @@ class TestMoveStatus:
         with mock.patch(
             "felixo_notion_mcp.api.mcp.server._criar_tasklist", return_value=_tasklist()
         ):
-            resultado = move_status(task_id="t1", status="Fazendo")
+            resultado = tool.mover(task_id="t1", status="Fazendo")
         assert resultado["status"] == "Fazendo"
 
 
 class TestConcludeTask:
-    """Testes da ferramenta ``conclude_task``."""
+    """Testes da ferramenta ``concluir``."""
 
     @responses.activate
     def test_conclui_tarefa_com_sucesso(self):
@@ -490,12 +434,12 @@ class TestConcludeTask:
         with mock.patch(
             "felixo_notion_mcp.api.mcp.server._criar_tasklist", return_value=_tasklist()
         ):
-            resultado = conclude_task(task_id="t1", status_concluido="Concluída")
+            resultado = tool.concluir(task_id="t1", status_concluido="Concluída")
         assert resultado["status"] == "Concluída"
 
 
 class TestUpdateProjectPage:
-    """Testes da ferramenta ``update_project_page``."""
+    """Testes da ferramenta ``atualizar_pagina_projeto``."""
 
     @responses.activate
     def test_atualiza_pagina_com_metadados_normalizados(self):
@@ -513,7 +457,7 @@ class TestUpdateProjectPage:
             "felixo_notion_mcp.api.mcp.server._criar_notion_client",
             return_value=NotionClient(token=TOKEN),
         ):
-            resultado = update_project_page(
+            resultado = tool.atualizar_pagina_projeto(
                 page_id="projeto-1",
                 nome_completo="felipe/projeto",
                 descricao="Estado atual",
@@ -552,7 +496,7 @@ class TestUpdateGithubInventory:
                 "felixo_notion_mcp.services.inventario_github.atualizar_repos", return_value=resumo
             ) as atualizar,
         ):
-            resultado = update_github_inventory(
+            resultado = tool.atualizar_github(
                 contas=[" https://github.com/felipe "],
                 database_id="db-github",
                 sem_readme=True,
@@ -598,13 +542,13 @@ class TestErrosPeloSDK:
             mock.patch("felixo_notion_mcp.api.mcp.server._criar_tasklist", side_effect=erro),
             pytest.raises(ToolError, match="nao configurado") as exc_info,
         ):
-            asyncio.run(mcp.call_tool("notion.list_tasks", {}))
+            asyncio.run(mcp.call_tool("listar", {}))
         assert not isinstance(exc_info.value, UnexpectedToolError)
         assert "token-interno" not in str(exc_info.value)
 
     def test_entrada_invalida_chega_com_o_motivo(self):
         with pytest.raises(ToolError, match="'page_id' e obrigatorio") as exc_info:
-            asyncio.run(mcp.call_tool("notion.read_page_content", {"page_id": " "}))
+            asyncio.run(mcp.call_tool("conteudo", {"page_id": " "}))
         assert not isinstance(exc_info.value, UnexpectedToolError)
 
     def test_erro_inesperado_nao_vaza_detalhe_interno(self):
@@ -615,7 +559,7 @@ class TestErrosPeloSDK:
             ),
             pytest.raises(UnexpectedToolError) as exc_info,
         ):
-            asyncio.run(mcp.call_tool("notion.list_tasks", {}))
+            asyncio.run(mcp.call_tool("listar", {}))
         assert "segredo-interno" not in str(exc_info.value)
 
 
@@ -671,7 +615,7 @@ class TestConteudo:
             status=200,
         )
         with self._patch_cliente():
-            resultado = read_page_content(page_id="page1")
+            resultado = tool.conteudo(page_id="page1")
         assert resultado == {
             "id": "page1",
             "tipo": "pagina",
@@ -696,7 +640,7 @@ class TestConteudo:
             status=200,
         )
         with self._patch_cliente():
-            resultado = append_content(page_id="page1", markdown="a\nb")
+            resultado = tool.escrever(page_id="page1", markdown="a\nb")
         # ResultadoEscrita se compara com int: so o tipo mostra que saiu um numero.
         assert type(resultado["blocos_anexados"]) is int
         assert resultado == {
@@ -724,7 +668,7 @@ class TestConteudo:
             status=200,
         )
         with self._patch_cliente():
-            resultado = edit_block(block_id="b1", markdown="## Novo")
+            resultado = tool.editar_bloco(block_id="b1", markdown="## Novo")
         assert resultado == {"id": "b1", "editado": True}
         assert "heading_2" in json.loads(responses.calls[-1].request.body)
 
@@ -741,7 +685,7 @@ class TestConteudo:
             responses.PATCH, f"{NOTION_BASE_URL}/blocks/b1", json={"id": "b1"}, status=200
         )
         with self._patch_cliente():
-            resultado = edit_block(block_id="b1", markdown="5. Desligar a atualização")
+            resultado = tool.editar_bloco(block_id="b1", markdown="5. Desligar a atualização")
         assert resultado == {"id": "b1", "editado": True}
         corpo = json.loads(responses.calls[-1].request.body)
         assert list(corpo) == ["heading_3"]
@@ -778,7 +722,7 @@ class TestConteudo:
     def test_replace_text_troca_o_trecho_e_preserva_mencao_e_cor(self):
         mencao = self._mockar_bloco_com_mencao()
         with self._patch_cliente():
-            resultado = replace_text(block_id=" b1 ", antigo="segunda", novo="terça")
+            resultado = tool.trocar_trecho(block_id=" b1 ", antigo="segunda", novo="terça")
         assert (resultado["id"], resultado["editado"], resultado["ocorrencias"]) == ("b1", True, 1)
         enviado = json.loads(responses.calls[-1].request.body)["paragraph"]["rich_text"]
         assert enviado == [
@@ -795,14 +739,14 @@ class TestConteudo:
     def test_replace_text_recusa_trecho_vazio_ausente_ou_ambiguo_sem_gravar(self, antigo):
         self._mockar_bloco_com_mencao()
         with self._patch_cliente(), pytest.raises(ValueError, match="trecho"):
-            replace_text(block_id="b1", antigo=antigo, novo="x")
+            tool.trocar_trecho(block_id="b1", antigo=antigo, novo="x")
         assert [chamada.request.method for chamada in responses.calls] == ["GET"]
 
     @responses.activate
     def test_edit_block_que_perderia_a_mencao_indica_o_replace_text(self):
         self._mockar_bloco_com_mencao()
-        with self._patch_cliente(), pytest.raises(ValueError, match="notion.replace_text"):
-            edit_block(block_id="b1", markdown="Rever na terça")
+        with self._patch_cliente(), pytest.raises(ValueError, match="trocar_trecho"):
+            tool.editar_bloco(block_id="b1", markdown="Rever na terça")
         assert [chamada.request.method for chamada in responses.calls] == ["GET"]
 
     @staticmethod
@@ -830,7 +774,7 @@ class TestConteudo:
         # chegava ao Notion deslocado e a resposta ainda dizia editado=True.
         self._mockar_bloco_de_codigo()
         with self._patch_cliente():
-            resultado = edit_block(block_id="b1", markdown="    return valor\n\nfim")
+            resultado = tool.editar_bloco(block_id="b1", markdown="    return valor\n\nfim")
         assert resultado == {"id": "b1", "editado": True}
         assert self._codigo_enviado() == "    return valor\n\nfim"
 
@@ -839,7 +783,7 @@ class TestConteudo:
         # Sem normalizar, o CRLF de um cliente Windows deixava '\r' dentro do codigo.
         self._mockar_bloco_de_codigo()
         with self._patch_cliente():
-            edit_block(block_id="b1", markdown="    x = 1\r\ny = 2\r\n")
+            tool.editar_bloco(block_id="b1", markdown="    x = 1\r\ny = 2\r\n")
         assert self._codigo_enviado() == "    x = 1\ny = 2"
 
     @responses.activate
@@ -858,14 +802,14 @@ class TestConteudo:
             status=200,
         )
         with self._patch_cliente():
-            resultado = append_content(page_id="page1", markdown="  - a\n  - b")
+            resultado = tool.escrever(page_id="page1", markdown="  - a\n  - b")
         filhos = json.loads(responses.calls[-1].request.body)["children"]
         assert [bloco["type"] for bloco in filhos] == ["bulleted_list_item"] * 2
         assert resultado["blocos_anexados"] == 2
 
-    @pytest.mark.parametrize("ferramenta", [append_content, edit_block])
+    @pytest.mark.parametrize("ferramenta", [tool.escrever, tool.editar_bloco])
     def test_markdown_so_com_espacos_continua_sendo_recusado(self, ferramenta):
-        argumentos = {"page_id" if ferramenta is append_content else "block_id": "x"}
+        argumentos = {"page_id" if ferramenta is tool.escrever else "block_id": "x"}
         with self._patch_cliente(), pytest.raises(ValueError, match="markdown"):
             ferramenta(markdown="  \n\t ", **argumentos)
 
@@ -878,7 +822,7 @@ class TestConteudo:
                 return prompt.split("---\n", 1)[1]
 
         with mock.patch("felixo_notion_mcp.integrations.openrouter.ProvedorOpenRouter", _Eco):
-            resultado = translate_markdown(texto="    codigo\n\nola")
+            resultado = tool.traduzir(texto="    codigo\n\nola")
         assert prompts[0].endswith("---\n    codigo\n\nola")
         assert resultado == {"texto": "    codigo\n\nola\n"}
 
@@ -891,13 +835,16 @@ class TestConteudo:
             status=200,
         )
         with self._patch_cliente():
-            resultado = delete_block(block_id="b1")
+            with pytest.raises(ToolError, match="confirmar=true"):
+                tool.apagar_bloco(block_id="b1")
+            assert len(responses.calls) == 0
+            resultado = tool.apagar_bloco(block_id="b1", confirmar=True)
         assert resultado == {"id": "b1", "apagado": True}
         assert responses.calls[0].request.method == "DELETE"
 
     def test_append_content_rejeita_pagina_vazia(self):
         with self._patch_cliente(), pytest.raises(ValueError, match="page_id"):
-            append_content(page_id="   ", markdown="oi")
+            tool.escrever(page_id="   ", markdown="oi")
 
     @responses.activate
     def test_search_normaliza_itens(self):
@@ -920,7 +867,7 @@ class TestConteudo:
             status=200,
         )
         with self._patch_cliente():
-            itens = search(query="x")
+            itens = tool.buscar(query="x")
         assert itens == [
             {"id": "p1", "tipo": "page", "titulo": "Nota", "url": "https://notion.so/p1"}
         ]
@@ -966,7 +913,7 @@ class TestDataSources:
             status=200,
         )
         with self._patch_cliente():
-            resultado = list_database_rows(database_id="db1")
+            resultado = tool.linhas(database_id="db1")
         assert resultado["id"] == "db1"
         assert resultado["linhas"][0]["titulo"] == "Linha 1"
 
@@ -1002,7 +949,7 @@ class TestDataSources:
             status=200,
         )
         with self._patch_cliente():
-            resultado = read_page_content(page_id="db1")
+            resultado = tool.conteudo(page_id="db1")
         assert resultado["tipo"] == "database"
         assert resultado["linhas"][0]["id"] == "r1"
 
@@ -1047,7 +994,7 @@ class TestDataSources:
             status=200,
         )
         with self._patch_cliente():
-            resultado = clone_database(database_id="db1")
+            resultado = tool.clonar_database(database_id="db1")
         assert resultado["id"] == "db_clone"
         assert resultado["data_source_id"] == "ds_clone"
         assert resultado["titulo"] == "Origem (cópia)"
@@ -1064,7 +1011,7 @@ class TestDataSources:
             ),
             pytest.raises(ToolError, match="db_clone.*lixeira") as exc_info,
         ):
-            clone_database(database_id="db1")
+            tool.clonar_database(database_id="db1")
         assert "segredo-interno" not in str(exc_info.value)
 
 
@@ -1119,7 +1066,7 @@ class TestNovasFerramentas:
     def test_create_database_monta_schema_e_titulo_automatico(self):
         cliente = _ClienteNovasFerramentas()
         with self._patch(cliente):
-            resultado = create_database(
+            resultado = tool.criar_database(
                 pagina_id="pag1",
                 titulo="Cadastro",
                 propriedades={"Seguidores": "numero"},
@@ -1134,14 +1081,14 @@ class TestNovasFerramentas:
     def test_create_database_tipo_invalido_vira_value_error(self):
         with self._patch(_ClienteNovasFerramentas()):
             with pytest.raises(ValueError):
-                create_database(pagina_id="pag1", titulo="X", propriedades={"Valor": "moeda"})
+                tool.criar_database(pagina_id="pag1", titulo="X", propriedades={"Valor": "moeda"})
 
     def test_import_spreadsheet_csv(self, tmp_path):
         planilha = tmp_path / "contas.csv"
         planilha.write_text("Nome,Seguidores\nConta A,1.614\n", encoding="utf-8")
         cliente = _ClienteNovasFerramentas()
         with self._patch(cliente):
-            resultado = import_spreadsheet(
+            resultado = tool.importar_planilha(
                 database_id="db1",
                 caminho=str(planilha),
                 tipos={"Seguidores": "numero"},
@@ -1155,7 +1102,7 @@ class TestNovasFerramentas:
         arquivo.write_bytes(b"x")
         cliente = _ClienteNovasFerramentas()
         with self._patch(cliente):
-            resultado = upload_file(page_id="pag1", caminho=str(arquivo))
+            resultado = tool.anexar_arquivo(page_id="pag1", caminho=str(arquivo))
         assert resultado["upload_id"] == "upload-1"
         atualizacao = [c for c in cliente.chamadas if c[0] == "atualizar_pagina"][0]
         assert "Arquivos e mídia" in atualizacao[1][1]
@@ -1163,8 +1110,8 @@ class TestNovasFerramentas:
     def test_move_page_e_move_database(self):
         cliente = _ClienteNovasFerramentas()
         with self._patch(cliente):
-            pagina = move_page(page_id="pag1", novo_pai_id="pai2")
-            db = move_database(database_id="db1", novo_pai_id="pai2")
+            pagina = tool.mover_pagina(page_id="pag1", novo_pai_id="pai2")
+            db = tool.mover_database(database_id="db1", novo_pai_id="pai2")
         assert pagina == {"id": "pag1", "novo_pai": "pai2", "tipo_pai": "page_id"}
         assert db == {"id": "db1", "novo_pai": "pai2"}
         assert ("mover_pagina", ("pag1", "pai2", "page_id")) in cliente.chamadas
@@ -1172,13 +1119,13 @@ class TestNovasFerramentas:
 
 
 class TestRegistroDiario:
-    """``ensure_daily_log_day`` cria o dia; ``carry_over_daily_log``, com as pendências."""
+    """Cria o dia, vazio ou com as pendências do anterior."""
 
     @pytest.mark.parametrize(
         ("ferramenta", "servico", "campo"),
         [
-            (ensure_daily_log_day, "garantir_dia", "conteudo"),
-            (carry_over_daily_log, "levar_pendencias", "fecho"),
+            (tool.registro_diario_garantir, "garantir_dia", "conteudo"),
+            (tool.registro_diario_pendencias, "levar_pendencias", "fecho"),
         ],
     )
     @pytest.mark.parametrize(
@@ -1213,7 +1160,7 @@ class TestRegistroDiario:
                 return_value={"criado": False, "dry_run": True},
             ) as levar,
         ):
-            resultado = carry_over_daily_log(
+            resultado = tool.registro_diario_pendencias(
                 database_id="db1",
                 data="2026-10-21",
                 origem_id="p20",
@@ -1245,18 +1192,18 @@ class TestRegistroDiario:
             ),
             pytest.raises(ToolError, match="informe a origem"),
         ):
-            carry_over_daily_log(database_id="db1", data="2026-10-21")
+            tool.registro_diario_pendencias(database_id="db1", data="2026-10-21")
 
     def test_e_escrita_que_cria_sem_destruir(self):
         ferramenta = {t.name: t for t in asyncio.run(mcp.list_tools())}[
-            "notion.carry_over_daily_log"
+            "registro_diario_pendencias"
         ]
         assert ferramenta.annotations.read_only_hint is False
         assert ferramenta.annotations.destructive_hint is False
 
 
 class TestImportarTarefas:
-    """``import_tasks`` lê a pasta do lote e chama o serviço de importação."""
+    """``importar_tarefas`` lê a pasta do lote e chama o serviço de importação."""
 
     def test_repassa_pasta_database_e_opcoes(self, tmp_path):
         from pathlib import Path
@@ -1275,7 +1222,7 @@ class TestImportarTarefas:
                 return_value={"dry_run": True},
             ) as importar,
         ):
-            resultado = import_tasks(
+            resultado = tool.importar_tarefas(
                 pasta=str(tmp_path), database_id="db1", so=["a"], dry_run=True
             )
 
@@ -1296,4 +1243,4 @@ class TestImportarTarefas:
             ),
             pytest.raises(ToolError, match="Nenhum rascunho"),
         ):
-            import_tasks(pasta=str(tmp_path), database_id="db1")
+            tool.importar_tarefas(pasta=str(tmp_path), database_id="db1")
