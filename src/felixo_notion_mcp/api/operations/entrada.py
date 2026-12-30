@@ -12,17 +12,26 @@ def texto_obrigatorio(valor: str, campo: str) -> str:
     return normalizado
 
 
-def markdown_obrigatorio(valor: str, campo: str) -> str:
-    """Valida um Markdown obrigatorio e o devolve sem ``strip()``.
+def markdown_opcional(valor: str | None) -> str | None:
+    """Devolve o Markdown sem ``strip()``; ausente ou em branco vira ``None``.
 
     O recuo da primeira linha e conteudo (o codigo de um bloco de codigo, o nivel
-    de uma lista recuada por igual): cortar so ele mudava o que era gravado. So
-    texto em branco conta como ausente. As quebras chegam como ``\\n``, como na CLI.
+    de uma lista recuada por igual): cortar so ele mudava o que era gravado. As
+    quebras chegam como ``\\n``, como na CLI.
     """
 
-    if not valor.strip():
-        raise ValueError(f"'{campo}' e obrigatorio")
+    if valor is None or not valor.strip():
+        return None
     return valor.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def markdown_obrigatorio(valor: str, campo: str) -> str:
+    """Como :func:`markdown_opcional`, mas recusa o texto em branco."""
+
+    markdown = markdown_opcional(valor)
+    if markdown is None:
+        raise ValueError(f"'{campo}' e obrigatorio")
+    return markdown
 
 
 def texto_opcional(valor: str | None) -> str | None:

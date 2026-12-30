@@ -49,6 +49,7 @@ create_database = _FERRAMENTAS["create_database"]
 create_task = _FERRAMENTAS["create_task"]
 delete_block = _FERRAMENTAS["delete_block"]
 edit_block = _FERRAMENTAS["edit_block"]
+ensure_daily_log_day = _FERRAMENTAS["ensure_daily_log_day"]
 import_spreadsheet = _FERRAMENTAS["import_spreadsheet"]
 import_tasks = _FERRAMENTAS["import_tasks"]
 list_database_rows = _FERRAMENTAS["list_database_rows"]
@@ -1171,7 +1172,33 @@ class TestNovasFerramentas:
 
 
 class TestRegistroDiario:
-    """``carry_over_daily_log`` cria o dia com as pendências do anterior."""
+    """``ensure_daily_log_day`` cria o dia; ``carry_over_daily_log``, com as pendências."""
+
+    @pytest.mark.parametrize(
+        ("ferramenta", "servico", "campo"),
+        [
+            (ensure_daily_log_day, "garantir_dia", "conteudo"),
+            (carry_over_daily_log, "levar_pendencias", "fecho"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("markdown", "esperado"),
+        [("  - a\r\n  - b\n", "  - a\n  - b\n"), (" \n ", None), (None, None)],
+    )
+    def test_o_corpo_guarda_o_recuo_da_primeira_linha(
+        self, ferramenta, servico, campo, markdown, esperado
+    ):
+        with (
+            mock.patch(
+                "felixo_notion_mcp.api.mcp.server._criar_notion_client", return_value=object()
+            ),
+            mock.patch(
+                f"felixo_notion_mcp.services.registro_diario.{servico}", return_value={}
+            ) as chamada,
+        ):
+            ferramenta(database_id="db1", data="2026-10-21", **{campo: markdown})
+
+        assert chamada.call_args.kwargs[campo] == esperado
 
     def test_repassa_dia_origem_colunas_fecho_e_dry_run_ao_servico(self):
         from datetime import date

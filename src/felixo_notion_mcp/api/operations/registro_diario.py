@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from felixo_notion_mcp.api.operations.entrada import texto_obrigatorio, texto_opcional
+from felixo_notion_mcp.api.operations.entrada import (
+    markdown_opcional,
+    texto_obrigatorio,
+    texto_opcional,
+)
 from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
 
 
@@ -34,7 +38,7 @@ def garantir_dia(
         date.fromisoformat(texto_obrigatorio(data, "data")),
         status=texto_obrigatorio(status, "status"),
         valores=valores or {},
-        conteudo=texto_opcional(conteudo),
+        conteudo=markdown_opcional(conteudo),
         cliente=contexto.cliente,
     )
 
@@ -70,7 +74,7 @@ def levar_pendencias(
         origem_id=texto_opcional(origem_id),
         status=texto_obrigatorio(status, "status"),
         valores=valores or {},
-        fecho=texto_opcional(fecho),
+        fecho=markdown_opcional(fecho),
         dry_run=dry_run,
         cliente=contexto.cliente,
     )
