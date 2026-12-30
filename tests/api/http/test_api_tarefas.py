@@ -15,6 +15,7 @@ import pytest
 pytest.importorskip("django")
 
 import responses  # noqa: E402
+from tests.notion_falso import simular_database, url_das_linhas
 
 from felixo_notion_mcp.core.constants import NOTION_BASE_URL  # noqa: E402
 
@@ -65,9 +66,10 @@ def _pagina(id_, nome, status=None, prazo=None, duracao=None, areas=None):
 
 @responses.activate
 def test_get_tarefas_lista(client):
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json={"results": [_pagina("t1", "A", "Entrada")], "has_more": False},
         status=200,
     )
@@ -80,22 +82,15 @@ def test_get_tarefas_lista(client):
 
 @responses.activate
 def test_get_database_atual_retorna_contexto(client):
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json={
+    simular_database(
+        DB,
+        {
             "url": f"https://notion.so/{DB}",
             "title": [{"plain_text": "Tarefas — HOME (pessoal)"}],
             "properties": {},
         },
-        status=200,
     )
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json={"data_sources": [{"id": "ds1", "name": "Tarefas — HOME (pessoal)"}]},
-        status=200,
-    )
+    simular_database(DB, {"data_sources": [{"id": "ds1", "name": "Tarefas — HOME (pessoal)"}]})
 
     resp = client.get("/api/database-atual")
 
@@ -110,27 +105,29 @@ def test_get_database_atual_retorna_contexto(client):
 
 @responses.activate
 def test_get_tarefas_filtra_por_status(client):
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json={"results": [], "has_more": False},
         status=200,
     )
     client.get("/api/tarefas", {"status": "Entrada"})
-    corpo = json.loads(responses.calls[0].request.body)
+    corpo = json.loads(responses.calls[1].request.body)
     assert corpo["filter"] == {"property": "Etapa", "status": {"equals": "Entrada"}}
 
 
 @responses.activate
 def test_get_tarefas_filtra_por_status_duracao_e_area(client):
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json={"results": [], "has_more": False},
         status=200,
     )
     client.get("/api/tarefas", {"status": "Entrada", "duracao": "Dias", "area": "a1"})
-    corpo = json.loads(responses.calls[0].request.body)
+    corpo = json.loads(responses.calls[1].request.body)
     assert corpo["filter"] == {
         "and": [
             {"property": "Etapa", "status": {"equals": "Entrada"}},
@@ -148,10 +145,9 @@ def test_post_tarefa_cria(client):
         json=_pagina("novo", "Nova", "Entrada", duracao="Dias", areas=["a1"]),
         status=200,
     )
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json={
+    simular_database(
+        DB,
+        {
             "properties": {
                 "Tarefa": {"type": "title", "title": {}},
                 "Etapa": {"type": "status", "status": {}},
@@ -159,14 +155,14 @@ def test_post_tarefa_cria(client):
                 "Áreas da vida": {
                     "type": "relation",
                     "relation": {"database_id": "db_areas"},
-                }
+                },
             }
         },
-        status=200,
     )
+    simular_database("db_areas")
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/db_areas/query",
+        url_das_linhas("db_areas"),
         json={
             "results": [
                 {
@@ -244,10 +240,9 @@ def test_patch_tarefa_edita_campos_amplos(client):
         json=_pagina("t1", "Renomeada", "Assim que possível", duracao="Poucas horas", areas=["a1"]),
         status=200,
     )
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json={
+    simular_database(
+        DB,
+        {
             "properties": {
                 "Áreas da vida": {
                     "type": "relation",
@@ -255,11 +250,11 @@ def test_patch_tarefa_edita_campos_amplos(client):
                 }
             }
         },
-        status=200,
     )
+    simular_database("db_areas")
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/db_areas/query",
+        url_das_linhas("db_areas"),
         json={
             "results": [
                 {
@@ -337,9 +332,10 @@ def test_patch_tarefa_inexistente_e_404(client):
 
 @responses.activate
 def test_falha_do_notion_vira_502(client):
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json={"message": "erro interno"},
         status=500,
     )
@@ -387,10 +383,9 @@ def test_metodo_nao_permitido_e_405(client):
 
 @responses.activate
 def test_get_opcoes_lista_status_duracao_areas(client):
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json={
+    simular_database(
+        DB,
+        {
             "properties": {
                 "Etapa": {
                     "type": "status",
@@ -406,11 +401,11 @@ def test_get_opcoes_lista_status_duracao_areas(client):
                 },
             },
         },
-        status=200,
     )
+    simular_database("db_areas")
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/db_areas/query",
+        url_das_linhas("db_areas"),
         json={
             "results": [
                 {

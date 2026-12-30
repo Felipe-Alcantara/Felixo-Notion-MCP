@@ -14,7 +14,7 @@ import pytest
 import responses
 
 from felixo_notion_mcp import NotionClient
-from felixo_notion_mcp.core.constants import NOTION_BASE_URL, NOTION_DATA_SOURCE_VERSION
+from felixo_notion_mcp.core.constants import NOTION_BASE_URL, NOTION_VERSION
 from felixo_notion_mcp.core.exceptions import (
     FonteDeDadosIndefinidaError,
     MovimentoNaoAplicadoError,
@@ -49,7 +49,7 @@ def test_move_para_pagina_pelo_endpoint_move_e_confere_o_pai():
 
     movimento = responses.calls[0].request
     assert movimento.method == "POST"
-    assert movimento.headers["Notion-Version"] == NOTION_DATA_SOURCE_VERSION
+    assert movimento.headers["Notion-Version"] == NOTION_VERSION
     assert json.loads(movimento.body) == {"parent": {"type": "page_id", "page_id": DESTINO}}
     assert all(chamada.request.method != "PATCH" for chamada in responses.calls)
     assert relida["parent"]["page_id"] == DESTINO.replace("-", "")

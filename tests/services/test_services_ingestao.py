@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 import responses
+from tests.notion_falso import simular_database, url_das_linhas
 
 from felixo_notion_mcp import NotionClient
 from felixo_notion_mcp.core.constants import NOTION_BASE_URL
@@ -147,9 +148,10 @@ class _FonteFixa:
 
 @responses.activate
 def test_ingerir_cria_pagina_quando_origem_nao_existe():
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json=_resposta_consulta(),
         status=200,
     )
@@ -172,9 +174,10 @@ def test_ingerir_cria_pagina_quando_origem_nao_existe():
 
 @responses.activate
 def test_ingerir_atualiza_pagina_existente_por_origem():
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json=_resposta_consulta([_pagina_resposta("existente")]),
         status=200,
     )
@@ -196,15 +199,16 @@ def test_ingerir_atualiza_pagina_existente_por_origem():
 
 @responses.activate
 def test_ingerir_conta_erros_sem_interromper_lote():
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json={"message": "bad request"},
         status=400,
     )
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json=_resposta_consulta(),
         status=200,
     )

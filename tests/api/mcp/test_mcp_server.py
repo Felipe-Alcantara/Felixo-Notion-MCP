@@ -21,6 +21,7 @@ from unittest import mock
 import pytest
 import responses
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+from tests.notion_falso import simular_database, url_das_linhas
 
 from felixo_notion_mcp import NotionClient, NotionConfigurationError, TaskList
 from felixo_notion_mcp.api.mcp.server import (
@@ -318,9 +319,10 @@ class TestListTasks:
 
     @responses.activate
     def test_lista_todas_as_tarefas(self):
+        simular_database(DB)
         responses.add(
             responses.POST,
-            f"{NOTION_BASE_URL}/databases/{DB}/query",
+            url_das_linhas(DB),
             json={
                 "results": [_pagina("t1", "A", "Inbox"), _pagina("t2", "B", "Fazendo")],
                 "has_more": False,
@@ -337,9 +339,10 @@ class TestListTasks:
 
     @responses.activate
     def test_filtra_por_status(self):
+        simular_database(DB)
         responses.add(
             responses.POST,
-            f"{NOTION_BASE_URL}/databases/{DB}/query",
+            url_das_linhas(DB),
             json={"results": [_pagina("t1", "A", "Inbox")], "has_more": False},
             status=200,
         )
@@ -347,15 +350,16 @@ class TestListTasks:
             "felixo_notion_mcp.api.mcp.server._criar_tasklist", return_value=_tasklist()
         ):
             resultado = tool.listar(status="Inbox")
-        corpo = json.loads(responses.calls[0].request.body)
+        corpo = json.loads(responses.calls[1].request.body)
         assert corpo["filter"]["status"]["equals"] == "Inbox"
         assert len(resultado) == 1
 
     @responses.activate
     def test_lista_vazia(self):
+        simular_database(DB)
         responses.add(
             responses.POST,
-            f"{NOTION_BASE_URL}/databases/{DB}/query",
+            url_das_linhas(DB),
             json={"results": [], "has_more": False},
             status=200,
         )
@@ -371,12 +375,7 @@ class TestCreateTask:
 
     @responses.activate
     def test_cria_tarefa_simples(self):
-        responses.add(
-            responses.GET,
-            f"{NOTION_BASE_URL}/databases/{DB}",
-            json=_schema_tarefas(),
-            status=200,
-        )
+        simular_database(DB, _schema_tarefas())
         responses.add(
             responses.POST,
             f"{NOTION_BASE_URL}/pages",
@@ -392,12 +391,7 @@ class TestCreateTask:
 
     @responses.activate
     def test_cria_tarefa_com_status_e_prazo(self):
-        responses.add(
-            responses.GET,
-            f"{NOTION_BASE_URL}/databases/{DB}",
-            json=_schema_tarefas(),
-            status=200,
-        )
+        simular_database(DB, _schema_tarefas())
         responses.add(
             responses.POST,
             f"{NOTION_BASE_URL}/pages",
@@ -956,12 +950,7 @@ class TestDataSources:
 
     @responses.activate
     def test_list_database_rows_resolve_fontes(self):
-        responses.add(
-            responses.GET,
-            f"{NOTION_BASE_URL}/databases/db1",
-            json={"data_sources": [{"id": "ds1", "name": "Principal"}]},
-            status=200,
-        )
+        simular_database("db1", {"data_sources": [{"id": "ds1", "name": "Principal"}]})
         responses.add(
             responses.POST,
             f"{NOTION_BASE_URL}/data_sources/ds1/query",
@@ -992,12 +981,7 @@ class TestDataSources:
             json={"results": [], "has_more": False},
             status=200,
         )
-        responses.add(
-            responses.GET,
-            f"{NOTION_BASE_URL}/databases/db1",
-            json={"data_sources": [{"id": "ds1", "name": "Principal"}]},
-            status=200,
-        )
+        simular_database("db1", {"data_sources": [{"id": "ds1", "name": "Principal"}]})
         responses.add(
             responses.POST,
             f"{NOTION_BASE_URL}/data_sources/ds1/query",
@@ -1023,12 +1007,7 @@ class TestDataSources:
     @responses.activate
     def test_clone_database_cria_e_aplica_schema(self):
         # origem: GET database -> 1 fonte; GET data source -> schema
-        responses.add(
-            responses.GET,
-            f"{NOTION_BASE_URL}/databases/db1",
-            json={"data_sources": [{"id": "ds_origem", "name": "Origem"}]},
-            status=200,
-        )
+        simular_database("db1", {"data_sources": [{"id": "ds_origem", "name": "Origem"}]})
         responses.add(
             responses.GET,
             f"{NOTION_BASE_URL}/data_sources/ds_origem",
@@ -1048,11 +1027,8 @@ class TestDataSources:
             json={"id": "db_clone"},
             status=200,
         )
-        responses.add(
-            responses.GET,
-            f"{NOTION_BASE_URL}/databases/db_clone",
-            json={"data_sources": [{"id": "ds_clone", "name": "Origem (cópia)"}]},
-            status=200,
+        simular_database(
+            "db_clone", {"data_sources": [{"id": "ds_clone", "name": "Origem (cópia)"}]}
         )
         responses.add(
             responses.PATCH,
