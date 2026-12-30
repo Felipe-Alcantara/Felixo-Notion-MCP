@@ -12,11 +12,11 @@ from urllib.parse import urlencode
 
 import requests
 
+from felixo_notion_mcp.core.avisos import avisar
 from felixo_notion_mcp.core.constants import (
     NOTION_BACKOFF_BASE,
     NOTION_BACKOFF_MAXIMO,
     NOTION_BASE_URL,
-    NOTION_DATA_SOURCE_VERSION,
     NOTION_JITTER,
     NOTION_MAX_RETRIES,
     NOTION_RATE_LIMIT_STATUS_CODES,
@@ -67,30 +67,21 @@ class DatabaseTitleItemPayload(TypedDict):
     text: DatabaseTitleTextPayload
 
 
+class FonteInicialPayload(TypedDict):
+    """O *data source* que nasce com o database, com as colunas."""
+
+    properties: dict[str, dict[str, object]]
+
+
 class DatabaseCreatePayload(TypedDict):
     """Payload para criação de database."""
 
     parent: DatabaseParentPayload
     title: list[DatabaseTitleItemPayload]
-    properties: dict[str, dict[str, object]]
+    initial_data_source: FonteInicialPayload
     is_inline: NotRequired[bool]
     icon: NotRequired[dict[str, object]]
     description: NotRequired[list[dict[str, object]]]
-
-
-class DatabaseUpdatePayload(TypedDict):
-    """Payload para atualização de database."""
-
-    title: NotRequired[list[DatabaseTitleItemPayload]]
-    properties: NotRequired[dict[str, dict[str, object]]]
-
-
-class DatabaseQueryPayload(TypedDict):
-    """Payload para consulta de database."""
-
-    page_size: int
-    filter: NotRequired[dict[str, object]]
-    start_cursor: NotRequired[str]
 
 
 class DataSourceQueryPayload(TypedDict):
@@ -108,19 +99,6 @@ class SearchPayload(TypedDict):
     query: NotRequired[str]
     filter: NotRequired[dict[str, object]]
     start_cursor: NotRequired[str]
-
-
-class PageParentPayload(TypedDict):
-    """Parent de página vinculada a um database."""
-
-    database_id: str
-
-
-class PageCreatePayload(TypedDict):
-    """Payload para criação de página."""
-
-    parent: PageParentPayload
-    properties: dict[str, dict[str, object]]
 
 
 class PageUpdatePayload(TypedDict):
@@ -258,6 +236,74 @@ def deve_retentar(
     return idempotente
 
 
+def _com_pai_database(dados: Any) -> Any:
+    """Faz a linha de um database apontar para ele no ``parent``, e não para a fonte.
+
+    A API devolve ``{"type": "data_source_id", "data_source_id": ..., "database_id": ...}``. Quem
+    usa a biblioteca fala em databases: o ``type`` vira ``database_id`` e os dois IDs ficam.
+    """
+
+    if not isinstance(dados, dict):
+        return dados
+    for item in [dados, *(dados.get("results") or [])]:
+        pai = item.get("parent") if isinstance(item, dict) else None
+        if (
+            isinstance(pai, dict)
+            and pai.get("type") == "data_source_id"
+            and pai.get("database_id")
+        ):
+            item["parent"] = {**pai, "type": "database_id"}
+    return dados
+
+
+def _fonte_como_database(fonte: dict[str, Any]) -> dict[str, Any]:
+    """O database visto pela fonte dele: mesmos campos, com o ID e o pai do database."""
+
+    pai = fonte.get("parent") or {}
+    database = {chave: valor for chave, valor in fonte.items() if chave != "database_parent"}
+    nome = "".join(str(parte.get("plain_text", "")) for parte in fonte.get("title") or [])
+    return {
+        **database,
+        "object": "database",
+        "id": pai.get("database_id") or "",
+        "parent": fonte.get("database_parent") or {},
+        "data_sources": [{"id": fonte.get("id") or "", "name": nome}],
+    }
+
+
+def _databases_da_busca(resultados: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Troca cada fonte achada pelo database dela, uma vez só por database."""
+
+    itens: list[dict[str, Any]] = []
+    databases: dict[str, dict[str, Any]] = {}
+    for item in resultados:
+        if item.get("object") != "data_source":
+            itens.append(item)
+            continue
+        database = _fonte_como_database(item)
+        chave = chave_de_id(database["id"])
+        if chave in databases:
+            databases[chave]["data_sources"] += database["data_sources"]
+        else:
+            databases[chave] = database
+            itens.append(database)
+    return itens
+
+
+def _avisar_se_cortada(ultima: dict[str, Any], o_que: str) -> None:
+    """Avisa quando a paginação parou no limite da API, e não no fim dos resultados.
+
+    A API para em 10 mil resultados com ``has_more: false``, como se tivesse acabado; só
+    ``request_status`` conta (https://developers.notion.com/reference/query-a-data-source).
+    """
+
+    if (ultima.get("request_status") or {}).get("type") == "incomplete":
+        avisar(
+            f"{o_que} parou em 10.000 resultados, o máximo da API do Notion por consulta: "
+            "a resposta está INCOMPLETA. Para ler o resto, use um filtro ou divida o database."
+        )
+
+
 def _validar_identificador(identificador: str, nome_campo: str) -> str:
     """Valida um identificador obrigatório do Notion.
 
@@ -285,12 +331,18 @@ class NotionClient:
         >>> client = NotionClient(token="ntn_...")
         >>> client.criar_pagina(database_id, {"Nome": {"title": [{"text": {"content": "Oi"}}]}})
 
+    Na API ``2025-09-03``, colunas e linhas são do *data source*, e um database pode ter mais de
+    um. Os métodos que recebem ``database_id`` acham a fonte sozinhos e devolvem o database e o
+    ``parent`` das linhas no formato de antes. Com mais de uma fonte, recusam
+    (``FonteDeDadosIndefinidaError``): use os métodos de *data source*.
+
     Args:
         token: Token de integração do Notion. Quando omitido, é lido da
             variável de ambiente ``NOTION_TOKEN``.
         base_url: Sobrescreve a URL base da API (útil para testes).
         timeout: Timeout por requisição, em segundos.
-        version: Valor enviado no header ``Notion-Version``.
+        version: Valor enviado no header ``Notion-Version``. As rotas usadas aqui pedem
+            ``2025-09-03`` ou mais nova.
         max_retries: Número de retentativas em operações idempotentes após
             erros transitórios. ``0`` desabilita o retry.
         backoff_base: Base do backoff exponencial entre retentativas, em
@@ -303,7 +355,8 @@ class NotionClient:
             deixa as esperas exatas.
 
     Raises:
-        NotionConfigurationError: Se nenhum token válido puder ser resolvido.
+        NotionConfigurationError: Se nenhum token válido puder ser resolvido, ou se
+            ``version`` for anterior a ``2025-09-03``.
         ValueError: Se a configuração de retry/cache for negativa.
     """
 
@@ -320,6 +373,12 @@ class NotionClient:
         jitter: float = NOTION_JITTER,
     ) -> None:
         self._token = self._resolver_token(token)
+        # As versões são datas ISO: a ordem do texto é a do tempo.
+        if version < NOTION_VERSION:
+            raise NotionConfigurationError(
+                f"A versão {version} da API do Notion não serve: este cliente usa os data "
+                f"sources, que existem a partir da {NOTION_VERSION}."
+            )
         if max_retries < 0:
             raise ValueError("max_retries não pode ser negativo.")
         if backoff_base < 0:
@@ -337,6 +396,7 @@ class NotionClient:
         self._backoff_base = backoff_base
         self._cache_ttl = cache_ttl
         self._cache_schema: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._cache_fonte: dict[str, tuple[float, str]] = {}
 
     @staticmethod
     def _resolver_token(token: str | None) -> str:
@@ -370,8 +430,8 @@ class NotionClient:
 
         Args:
             version: Quando informado, sobrescreve o ``Notion-Version`` padrão
-                apenas nesta chamada (usado pelos endpoints de *data sources*,
-                que exigem uma versão mais nova da API).
+                apenas nesta chamada (usado pela Views API, que exige uma
+                versão mais nova).
         """
 
         return {
@@ -453,7 +513,7 @@ class NotionClient:
 
             if resp.status_code < 400:
                 try:
-                    return resp.json()
+                    return _com_pai_database(resp.json())
                 except ValueError as exc:
                     logger.error("Resposta JSON inválida do Notion", extra={"path": path})
                     raise NotionInvalidResponseError(
@@ -545,10 +605,13 @@ class NotionClient:
             query: Texto para casar com o título dos itens. ``None`` retorna tudo.
             page_size: Quantidade de itens por página.
             buscar_todos: Quando verdadeiro, percorre toda a paginação.
-            filtro: Filtro Notion opcional (ex.: só páginas ou só databases).
+            filtro: Filtro Notion opcional (ex.: só páginas ou só databases). O valor
+                ``"database"`` é aceito e vira ``"data_source"``, o nome de hoje.
 
         Returns:
-            A lista de itens (páginas e/ou databases) retornados pela API.
+            A lista de itens (páginas e/ou databases). A API devolve *data sources*;
+            cada um vira o database dele, com o ID do database e, em
+            ``data_sources``, as fontes achadas.
 
         Raises:
             ValueError: Se ``page_size`` for menor que 1.
@@ -562,7 +625,8 @@ class NotionClient:
         if query:
             payload["query"] = query
         if filtro:
-            payload["filter"] = filtro
+            do_tipo_database = filtro.get("value") == "database"
+            payload["filter"] = {**filtro, "value": "data_source"} if do_tipo_database else filtro
 
         resultados: list[dict[str, Any]] = []
 
@@ -583,22 +647,28 @@ class NotionClient:
                 break
             payload["start_cursor"] = next_cursor
 
-        return resultados
+        if buscar_todos:
+            _avisar_se_cortada(data, "A busca")
+        return _databases_da_busca(resultados)
 
     # -- Databases ---------------------------------------------------------
 
     def get_database(self, database_id: str) -> dict[str, Any]:
-        """Busca os metadados de um database Notion.
+        """Busca os metadados de um database Notion, com as colunas em ``properties``.
 
-        Usa cache em memória quando ``cache_ttl > 0`` — o schema de um database
-        muda raramente, então evitar chamadas repetidas reduz latência e
-        consumo de rate limit. Falha no cache nunca quebra o fluxo.
+        São duas leituras: a do database e a do *data source* dele, onde as
+        colunas moram. Usa cache em memória quando ``cache_ttl > 0`` — o schema
+        de um database muda raramente, então evitar chamadas repetidas reduz
+        latência e consumo de rate limit. Falha no cache nunca quebra o fluxo.
 
         Args:
             database_id: ID do database.
 
         Returns:
-            A resposta JSON do database solicitado.
+            A resposta JSON do database solicitado, com ``properties`` e ``data_sources``.
+
+        Raises:
+            FonteDeDadosIndefinidaError: O database não tem exatamente uma fonte.
         """
 
         limpo = _validar_identificador(database_id, "database_id")
@@ -614,6 +684,12 @@ class NotionClient:
             path=f"/databases/{limpo}",
             idempotente=True,
         )
+        fonte_id = self._unica_fonte(limpo, resultado.get("data_sources"))
+        fonte = self.get_data_source(fonte_id)
+        resultado["properties"] = fonte.get("properties") or {}
+        if not fonte.get("title"):
+            # Database sem título: a API o chama de "New database", e só a fonte vem vazia.
+            resultado["title"] = []
 
         if self._cache_ttl > 0:
             self._cache_schema[limpo] = (time.monotonic(), deepcopy(resultado))
@@ -630,9 +706,11 @@ class NotionClient:
 
         if database_id is None:
             self._cache_schema.clear()
+            self._cache_fonte.clear()
         else:
             limpo = _validar_identificador(database_id, "database_id")
             self._cache_schema.pop(limpo, None)
+            self._cache_fonte.pop(limpo, None)
 
     def criar_database(
         self,
@@ -661,7 +739,8 @@ class NotionClient:
                 use um prefixo distinto por database, ou a API rejeita a criação.
 
         Returns:
-            A resposta JSON do database criado.
+            A resposta JSON do database criado. As colunas não vêm nela: leia-as
+            com :meth:`get_database`.
 
         Raises:
             ValueError: Se ``prefixo_id`` for usado e ``propriedades`` já
@@ -673,16 +752,17 @@ class NotionClient:
         payload: DatabaseCreatePayload = {
             "parent": {"type": "page_id", "page_id": pagina_limpa},
             "title": [{"type": "text", "text": {"content": titulo_limpo}}],
-            "properties": dict(propriedades),
+            "initial_data_source": {"properties": self._relacoes_por_fonte(propriedades)},
         }
         if prefixo_id is not None:
             prefixo_limpo = _validar_identificador(prefixo_id, "prefixo_id")
-            if "ID" in payload["properties"]:
+            if "ID" in propriedades:
                 raise ValueError(
                     "prefixo_id adiciona a propriedade 'ID' automaticamente; "
                     "remova a propriedade 'ID' de propriedades ou o atalho."
                 )
-            payload["properties"]["ID"] = {"unique_id": {"prefix": prefixo_limpo}}
+            colunas = payload["initial_data_source"]["properties"]
+            colunas["ID"] = {"unique_id": {"prefix": prefixo_limpo}}
         if is_inline:
             payload["is_inline"] = True
         if icone is not None:
@@ -720,23 +800,37 @@ class NotionClient:
         """
 
         limpo = _validar_identificador(database_id, "database_id")
-        payload: DatabaseUpdatePayload = {}
-        if titulo is not None:
-            titulo_limpo = _validar_identificador(titulo, "titulo")
-            payload["title"] = [{"type": "text", "text": {"content": titulo_limpo}}]
-        if propriedades is not None:
-            payload["properties"] = propriedades
-        if not payload:
+        if titulo is None and propriedades is None:
             raise ValueError("Informe titulo ou propriedades para atualizar o database.")
+        titulo_limpo = None if titulo is None else _validar_identificador(titulo, "titulo")
 
-        resultado = self._request_json(
-            method="PATCH",
-            path=f"/databases/{limpo}",
-            payload=payload,
-            idempotente=True,
-        )
+        # O título é do database; as colunas, da fonte.
+        resultado: dict[str, Any] = {}
+        if propriedades is not None:
+            fonte = self.atualizar_data_source(
+                self.resolver_data_source(limpo),
+                propriedades=self._relacoes_por_fonte(propriedades),
+            )
+            resultado = _fonte_como_database(fonte)
+        if titulo_limpo is not None:
+            resultado |= self.renomear_database(limpo, titulo_limpo)
         self.invalidar_cache(limpo)
         return resultado
+
+    def _relacoes_por_fonte(
+        self, propriedades: dict[str, dict[str, object]]
+    ) -> dict[str, dict[str, object]]:
+        """Aponta cada coluna de relação para a fonte do database alvo, como a API exige."""
+
+        adaptadas: dict[str, dict[str, object]] = {}
+        for nome, definicao in propriedades.items():
+            relacao = definicao.get("relation") if isinstance(definicao, dict) else None
+            if isinstance(relacao, dict) and "data_source_id" not in relacao:
+                resto = {chave: v for chave, v in relacao.items() if chave != "database_id"}
+                fonte_id = self.resolver_data_source(str(relacao.get("database_id") or ""))
+                definicao = {**definicao, "relation": {**resto, "data_source_id": fonte_id}}
+            adaptadas[nome] = definicao
+        return adaptadas
 
     def consultar_database(
         self,
@@ -745,7 +839,7 @@ class NotionClient:
         buscar_todos: bool = False,
         filtro: dict[str, object] | None = None,
     ) -> list[dict[str, Any]]:
-        """Consulta as páginas de um database com suporte a paginação.
+        """Consulta as páginas de um database, na fonte dele, com suporte a paginação.
 
         Args:
             database_id: ID do database.
@@ -758,37 +852,19 @@ class NotionClient:
 
         Raises:
             NotionConfigurationError: Se ``database_id`` for inválido.
+            FonteDeDadosIndefinidaError: O database não tem exatamente uma fonte.
             ValueError: Se ``page_size`` for menor que 1.
         """
 
         limpo = _validar_identificador(database_id, "database_id")
         if page_size < 1:
             raise ValueError("page_size deve ser maior que zero.")
-
-        payload: DatabaseQueryPayload = {"page_size": page_size}
-        if filtro:
-            payload["filter"] = filtro
-
-        resultados: list[dict[str, Any]] = []
-
-        while True:
-            data = self._request_json(
-                method="POST",
-                path=f"/databases/{limpo}/query",
-                payload=payload,
-                idempotente=True,
-            )
-            resultados.extend(data.get("results", []))
-
-            if not buscar_todos or not data.get("has_more"):
-                break
-
-            next_cursor = data.get("next_cursor")
-            if not next_cursor:
-                break
-            payload["start_cursor"] = next_cursor
-
-        return resultados
+        return self.consultar_data_source(
+            self.resolver_data_source(limpo),
+            page_size=page_size,
+            buscar_todos=buscar_todos,
+            filtro=filtro,
+        )
 
     # -- Data sources (databases do modelo novo) ---------------------------
 
@@ -797,8 +873,7 @@ class NotionClient:
 
         O Notion introduziu em 2025 o modelo multi-fonte: um database pode
         conter um ou mais *data sources*, e as linhas passam a ser consultadas
-        por fonte, não mais pelo database. Este método lê esse índice usando a
-        versão de API exigida, sem alterar a versão padrão das demais rotas.
+        por fonte, não mais pelo database.
 
         Args:
             database_id: ID do database.
@@ -817,7 +892,6 @@ class NotionClient:
             method="GET",
             path=f"/databases/{limpo}",
             idempotente=True,
-            version=NOTION_DATA_SOURCE_VERSION,
         )
         fontes = data.get("data_sources")
         return fontes if isinstance(fontes, list) else []
@@ -841,7 +915,6 @@ class NotionClient:
             method="GET",
             path=f"/data_sources/{limpo}",
             idempotente=True,
-            version=NOTION_DATA_SOURCE_VERSION,
         )
 
     def atualizar_data_source(
@@ -854,8 +927,7 @@ class NotionClient:
 
         No modelo novo do Notion as colunas vivem no *data source*, não no
         database. Criar/alterar propriedades — inclusive opções de ``status``,
-        ``select`` e alvos de ``relation`` — exige a versão 2025-09-03 e o
-        endpoint ``PATCH /data_sources/{id}``.
+        ``select`` e alvos de ``relation`` — usa ``PATCH /data_sources/{id}``.
 
         Args:
             data_source_id: ID da fonte de dados.
@@ -875,7 +947,6 @@ class NotionClient:
             path=f"/data_sources/{limpo}",
             payload={"properties": propriedades},
             idempotente=True,
-            version=NOTION_DATA_SOURCE_VERSION,
         )
 
     def criar_pagina_em_fonte(
@@ -909,7 +980,6 @@ class NotionClient:
                 "properties": propriedades,
             },
             idempotente=False,
-            version=NOTION_DATA_SOURCE_VERSION,
         )
 
     def consultar_data_source(
@@ -955,8 +1025,7 @@ class NotionClient:
                 path=f"/data_sources/{limpo}/query",
                 payload=payload,
                 idempotente=True,
-                version=NOTION_DATA_SOURCE_VERSION,
-            )
+                )
             resultados.extend(data.get("results", []))
 
             if not buscar_todos or not data.get("has_more"):
@@ -967,6 +1036,8 @@ class NotionClient:
                 break
             payload["start_cursor"] = next_cursor
 
+        if buscar_todos:
+            _avisar_se_cortada(data, f"A consulta à fonte {limpo}")
         return resultados
 
     def listar_modelos(self, data_source_id: str) -> list[dict[str, Any]]:
@@ -1004,8 +1075,7 @@ class NotionClient:
                 method="GET",
                 path=f"/data_sources/{limpo}/templates?{urlencode(params)}",
                 idempotente=True,
-                version=NOTION_DATA_SOURCE_VERSION,
-            )
+                )
             modelos.extend(m for m in data.get("templates", []) if isinstance(m, dict))
             cursor = data.get("next_cursor")
             if not data.get("has_more") or not cursor:
@@ -1088,7 +1158,7 @@ class NotionClient:
         database_id: str,
         propriedades: dict[str, dict[str, object]],
     ) -> dict[str, Any]:
-        """Cria uma nova página dentro de um database.
+        """Cria uma nova página dentro de um database, na fonte dele.
 
         Args:
             database_id: ID do database de destino.
@@ -1096,19 +1166,12 @@ class NotionClient:
 
         Returns:
             A resposta JSON da página criada.
+
+        Raises:
+            FonteDeDadosIndefinidaError: O database não tem exatamente uma fonte.
         """
 
-        limpo = _validar_identificador(database_id, "database_id")
-        payload: PageCreatePayload = {
-            "parent": {"database_id": limpo},
-            "properties": propriedades,
-        }
-        return self._request_json(
-            method="POST",
-            path="/pages",
-            payload=payload,
-            idempotente=False,
-        )
+        return self.criar_pagina_em_fonte(self.resolver_data_source(database_id), propriedades)
 
     def criar_subpagina(
         self,
@@ -1307,9 +1370,7 @@ class NotionClient:
 
         Usa ``in_trash``, e não ``archived``: a versão ``2026-03-11`` da API
         removeu ``archived`` de requisições e respostas
-        (https://developers.notion.com/reference/changes-by-version), e medido
-        em 2026-09-26 que a versão ``2022-06-28`` fixada aqui já aceita
-        ``in_trash``. É um dos passos que a troca de ``NOTION_VERSION`` exigirá.
+        (https://developers.notion.com/reference/changes-by-version).
 
         Args:
             page_id: ID da página.
@@ -1333,7 +1394,8 @@ class NotionClient:
         É a resolução de que precisam as operações que escrevem numa fonte
         (mover uma página para dentro do database, listar modelos nativos):
         com uma fonte só, ela é a escolha óbvia; com nenhuma ou com várias,
-        escolher sozinho gravaria no lugar errado.
+        escolher sozinho gravaria no lugar errado. A resposta fica em cache
+        pelo mesmo tempo do schema, para um lote não reler o database a cada linha.
 
         Args:
             database_id: ID do database.
@@ -1348,13 +1410,24 @@ class NotionClient:
             NotionHTTPError: Se a API responder com 4xx/5xx.
         """
 
+        limpo = _validar_identificador(database_id, "database_id")
+        instante, fonte_id = self._cache_fonte.get(limpo, (0.0, ""))
+        if fonte_id and time.monotonic() - instante < self._cache_ttl:
+            return fonte_id
+        return self._unica_fonte(limpo, self.listar_data_sources(limpo))
+
+    def _unica_fonte(self, database_id: str, data_sources: Any) -> str:
+        """O ID da fonte, guardado em cache, ou a recusa com a lista das que existem."""
+
         fontes = [
             (str(fonte.get("id") or ""), str(fonte.get("name") or ""))
-            for fonte in self.listar_data_sources(database_id)
+            for fonte in data_sources or []
             if isinstance(fonte, dict) and fonte.get("id")
         ]
         if len(fontes) != 1:
             raise FonteDeDadosIndefinidaError(database_id, fontes)
+        if self._cache_ttl > 0:
+            self._cache_fonte[database_id] = (time.monotonic(), fontes[0][0])
         return fontes[0][0]
 
     def mover_pagina(
@@ -1366,17 +1439,16 @@ class NotionClient:
     ) -> dict[str, Any]:
         """Move uma página para outra página, database ou *data source* — e confere.
 
-        Usa ``POST /pages/{id}/move`` (versão ``2025-09-03``), o endpoint de
-        mover do Notion. **Não** usa ``PATCH /pages/{id}`` com ``parent``:
-        medido em 2026-09-27, esse ``PATCH`` responde 200 e ignora o campo
-        (``parent`` e ``last_edited_time`` relidos inalterados), e a versão
-        anterior deste método reportava um movimento que não acontecia.
+        Usa ``POST /pages/{id}/move``, o endpoint de mover do Notion. **Não**
+        usa ``PATCH /pages/{id}`` com ``parent``: medido em 2026-09-27, esse
+        ``PATCH`` responde 200 e ignora o campo (``parent`` e
+        ``last_edited_time`` relidos inalterados), e a versão anterior deste
+        método reportava um movimento que não acontecia.
 
         Depois do pedido a página é **relida** e o ``parent`` comparado com o
         destino; se não bater, sobe :class:`MovimentoNaoAplicadoError`. Quando
-        o destino é um data source, a releitura (versão padrão) mostra o pai
-        como ``{"type": "database_id", ...}`` — o database dono da fonte —, e
-        é isso que se compara.
+        o destino é um data source, a releitura mostra como pai o database dono
+        da fonte, e é isso que se compara.
 
         Mover uma linha para **outro** database muda colunas, não só o lugar
         (medido em 2026-09-27): o Notion acrescenta ao schema do destino as
@@ -1434,7 +1506,6 @@ class NotionClient:
             payload=dict(payload),
             # Repetir o mesmo movimento leva ao mesmo lugar: é idempotente.
             idempotente=True,
-            version=NOTION_DATA_SOURCE_VERSION,
         )
 
         relida = self.obter_pagina(limpo)
@@ -1448,9 +1519,7 @@ class NotionClient:
         """Re-parenteia (move) um database para outra página.
 
         Move um database inteiro — com todas as suas linhas — para outra página,
-        sem recriá-lo. Diferente de :meth:`mover_pagina`, a rota de databases
-        exige a versão de API 2025-09-03 (a mesma dos *data sources*); a versão
-        padrão das demais chamadas não é alterada.
+        sem recriá-lo.
 
         Args:
             database_id: ID do database a mover.
@@ -1471,16 +1540,10 @@ class NotionClient:
             path=f"/databases/{limpo}",
             payload=payload,
             idempotente=True,
-            version=NOTION_DATA_SOURCE_VERSION,
         )
 
     def renomear_database(self, database_id: str, novo_titulo: str) -> dict[str, Any]:
         """Troca o título de um database, sem tocar no schema nem nas linhas.
-
-        :meth:`atualizar_database` também aceita ``titulo``, mas usa a versão
-        padrão da API; no modelo novo do Notion o ``PATCH /databases`` só aceita
-        a troca de título na versão 2025-09-03 — a mesma dos *data sources*.
-        Este método fixa essa versão, sem alterar a das demais chamadas.
 
         Args:
             database_id: ID do database a renomear.
@@ -1504,7 +1567,6 @@ class NotionClient:
             path=f"/databases/{limpo}",
             payload={"title": [{"type": "text", "text": {"content": titulo}}]},
             idempotente=True,
-            version=NOTION_DATA_SOURCE_VERSION,
         )
         self.invalidar_cache(limpo)
         return resultado
@@ -1761,9 +1823,9 @@ class NotionClient:
         *deprecated* e foi removido na versão ``2026-03-11`` — por isso nunca é
         usado aqui. Pela política de versionamento do Notion
         (https://developers.notion.com/reference/versioning), parâmetros
-        opcionais novos valem para todas as versões, inclusive a ``2022-06-28``
-        fixada neste cliente; isso foi conferido no workspace real em
-        2026-09-25 (``start`` e ``after_block`` respeitados; ``type`` inválido
+        opcionais novos valem para todas as versões; isso foi conferido no
+        workspace real em 2026-09-25, nas versões 2022-06-28 e 2025-09-03
+        (``start`` e ``after_block`` respeitados; ``type`` inválido
         recusado com a lista ``after_block``/``start``/``end``).
 
         **Resposta com posição:** a documentação diz que a resposta traz "os
@@ -1878,8 +1940,7 @@ class NotionClient:
         É o caminho documentado para desfazer :meth:`excluir_bloco`
         (https://developers.notion.com/reference/delete-a-block: "To restore
         the block with the API, use the Update a block"). ``in_trash`` é o campo
-        que a referência de Update a block lista; medido em 2026-09-26 que a
-        versão 2022-06-28 fixada aqui também o aceita. O bloco volta com o
+        que a referência de Update a block lista. O bloco volta com o
         mesmo ID e os filhos, mas **não** na posição original: no mesmo teste
         ele reapareceu no **fim** da lista de filhos do pai.
 

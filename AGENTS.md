@@ -244,7 +244,7 @@ Localize o alvo (os caminhos de `src/` são o arquivo a editar):
 | Cliente HTTP, retries, rate limit, erros da API; ler/editar propriedades de página (`obter_pagina`/`atualizar_pagina`); re-parent (`mover_pagina` usa `POST /pages/{id}/move` e relê o pai), File Upload, `resolver_data_source`, `listar_modelos` | `src/felixo_notion_mcp/integrations/notion_client.py` (o único que fala com a API do Notion) |
 | Schema de databases: comparação (`comparar_schema`), **leitura legível** (`descrever_database`, `DescricaoDatabase`, `Coluna`, `Relacao`) e valores que a API recusaria (`problemas_de_valores`, usada pela biblioteca e pelo importar-tarefas) | `src/felixo_notion_mcp/domain/schema.py` |
 | Lote de rascunhos de tarefas: validar, `chave:x` vira link, ligações simétricas declaradas, rodadas sem página repetida, seção "Tarefas relacionadas" | `src/felixo_notion_mcp/domain/rascunhos_de_tarefas.py` |
-| Importar e conferir um lote de tarefas (`importar-tarefas`, `notion.import_tasks`) | `src/felixo_notion_mcp/services/importacao_tarefas.py` |
+| Importar e conferir um lote de tarefas (`importar-tarefas`, `importar_tarefas`) | `src/felixo_notion_mcp/services/importacao_tarefas.py` |
 | Ligar linhas por relação nos dois sentidos (confere a outra ponta antes de gravar) | `src/felixo_notion_mcp/services/relacoes.py` |
 | Guarda contra escrever bloco solto em página que contém database; preservação de blocos não recriáveis na reescrita | `src/felixo_notion_mcp/services/conteudo.py` (`databases_da_pagina`, `TIPOS_NAO_RECRIAVEIS`); a exceção `EscritaAbaixoDeDatabaseError` mora em `src/felixo_notion_mcp/core/exceptions.py` |
 | Modelo de tarefas (`Tarefa`, `TaskList`) | `src/felixo_notion_mcp/domain/tasks.py` |
@@ -288,7 +288,7 @@ Localize o alvo (os caminhos de `src/` são o arquivo a editar):
 | Adaptadores GitHub/OpenRouter/Codex CLI/Notion | `src/felixo_notion_mcp/integrations/github.py`, `openrouter.py`, `codex_cli.py`, `notion.py` |
 | Rotas REST e leitura da requisição (os campos e a entrada são da operação, em `api/operations/`); settings, urls e ASGI do Django | `src/felixo_notion_mcp/api/http/rest/`; `src/felixo_notion_mcp/api/http/config/` |
 | Estado operacional local (modelos `Job` e `Lock`, migrações) | `src/felixo_notion_mcp/repositories/operations/` |
-| Operações que geram as ferramentas MCP `notion.*`, as rotas REST e parte dos comandos da CLI: criar ou mudar uma (nome, descrição, argumentos, campos da resposta, efeito e comando equivalente da CLI) | `src/felixo_notion_mcp/api/operations/`; o que a CLI tem e o MCP não, em `tests/contrato/test_paridade.py` |
+| Operações que geram as ferramentas MCP e que a CLI e as rotas REST chamam (o nome da função é o da ferramenta e o do comando): criar ou mudar uma (nome, descrição, argumentos, campos da resposta, efeito e comando equivalente da CLI) | `src/felixo_notion_mcp/api/operations/`; o que a CLI tem e o MCP não, em `tests/contrato/test_paridade.py` |
 | Servidor MCP: transporte, credencial, erros e instruções ao modelo | `src/felixo_notion_mcp/api/mcp/server.py` |
 | Interface web (kanban, filtros, exploração) | `front/src/` (o build vai para `src/felixo_notion_mcp/api/http/static/frontend/`, ignorado pelo git) |
 | Menu de entrada (Iniciar, Instalar/Setup, Configurar, Status) | `start_app.py` (a porta, na raiz) e `src/felixo_notion_mcp/api/launcher.py` (a implementação) |

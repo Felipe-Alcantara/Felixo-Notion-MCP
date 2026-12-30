@@ -48,3 +48,13 @@ def inteiro_nao_negativo(valor: int, campo: str) -> int:
     if valor < 0:
         raise ValueError(f"'{campo}' nao pode ser negativo")
     return valor
+
+
+def exigir_confirmacao(confirmar: bool, o_que_acontece: str) -> None:
+    """Recusa uma operação destrutiva chamada sem ``confirmar``."""
+
+    if not confirmar:
+        raise ValueError(
+            f"{o_que_acontece} Nada foi apagado: confirme com o usuário e repita com "
+            "confirmar=true."
+        )

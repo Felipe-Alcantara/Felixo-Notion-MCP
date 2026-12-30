@@ -1,17 +1,23 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 import requests
 import responses
+from tests.notion_falso import simular_database, url_das_linhas
 
 from felixo_notion_mcp import NotionClient
+from felixo_notion_mcp.core.avisos import coletar_avisos
 from felixo_notion_mcp.core.constants import NOTION_BASE_URL, NOTION_TOKEN_ENV
 from felixo_notion_mcp.core.exceptions import (
+    FonteDeDadosIndefinidaError,
     NotionConfigurationError,
     NotionConnectionError,
     NotionHTTPError,
     NotionInvalidResponseError,
 )
+from felixo_notion_mcp.services import inventario_github, schema
 
 TOKEN = "ntn_test_token"
 
@@ -56,16 +62,25 @@ def test_identificador_vazio_levanta():
 
 @responses.activate
 def test_get_database_ok():
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db123",
-        json={"id": "db123", "properties": {}},
-        status=200,
-    )
+    colunas = {"Nome": {"type": "title", "title": {}}}
+    simular_database("db123", {"title": [{"plain_text": "Livros"}], "properties": colunas})
     client = criar_client()
     data = client.get_database("db123")
-    assert data["id"] == "db123"
-    assert responses.calls[0].request.headers["Notion-Version"]
+    # As colunas são da fonte; o resto, do database.
+    assert (data["id"], data["object"], data["properties"]) == ("db123", "database", colunas)
+    assert data["title"] == [{"plain_text": "Livros"}]
+    assert {c.request.headers["Notion-Version"] for c in responses.calls} == {"2025-09-03"}
+
+
+@responses.activate
+def test_database_sem_titulo_continua_sem_titulo():
+    fontes = [{"id": "ds1", "name": "New database"}]
+    corpo = {"id": "db1", "title": [{"plain_text": "New database"}], "data_sources": fontes}
+    responses.add(responses.GET, f"{NOTION_BASE_URL}/databases/db1", json=corpo)
+    responses.add(
+        responses.GET, f"{NOTION_BASE_URL}/data_sources/ds1", json={"title": [], "properties": {}}
+    )
+    assert criar_client().get_database("db1")["title"] == []
 
 
 @responses.activate
@@ -87,14 +102,29 @@ def test_criar_pagina_envia_payload_esperado():
     responses.add(
         responses.POST,
         f"{NOTION_BASE_URL}/pages",
-        json={"id": "page1"},
+        json={
+            "object": "page",
+            "id": "page1",
+            "parent": {
+                "type": "data_source_id",
+                "data_source_id": "ds-db123",
+                "database_id": "db123",
+            },
+        },
         status=200,
     )
+    simular_database("db123")
     client = criar_client()
-    client.criar_pagina("db123", {"Nome": {"title": [{"text": {"content": "Oi"}}]}})
-    body = responses.calls[0].request.body
-    assert b'"database_id": "db123"' in body
+    criada = client.criar_pagina("db123", {"Nome": {"title": [{"text": {"content": "Oi"}}]}})
+    body = responses.calls[1].request.body
+    assert b'"data_source_id": "ds-db123"' in body
     assert b'"Nome"' in body
+    # Quem usa a biblioteca fala em databases: o pai da linha é o database.
+    assert criada["parent"] == {
+        "type": "database_id",
+        "database_id": "db123",
+        "data_source_id": "ds-db123",
+    }
 
 
 @responses.activate
@@ -147,37 +177,190 @@ def test_criar_subpagina_exige_titulo():
 
 @responses.activate
 def test_atualizar_database_envia_payload_e_invalida_cache():
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db123",
-        json={"id": "db123", "properties": {"Status": {"type": "status"}}},
-        status=200,
-    )
+    simular_database("db123", {"properties": {"Status": {"type": "status"}}})
+    simular_database("db123", {"properties": {"Etapa": {"type": "status"}}})
+    # O título é do database; as colunas, da fonte.
     responses.add(
         responses.PATCH,
         f"{NOTION_BASE_URL}/databases/db123",
-        json={"id": "db123", "title": [{"plain_text": "Tarefas"}]},
-        status=200,
+        json={"object": "database", "id": "db123", "title": [{"plain_text": "Tarefas"}]},
     )
     responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db123",
-        json={"id": "db123", "properties": {"Etapa": {"type": "status"}}},
-        status=200,
+        responses.PATCH,
+        f"{NOTION_BASE_URL}/data_sources/ds-db123",
+        json={
+            "object": "data_source",
+            "id": "ds-db123",
+            "parent": {"type": "database_id", "database_id": "db123"},
+            "properties": {"Etapa": {"type": "status"}},
+        },
     )
 
     client = NotionClient(token=TOKEN)
     assert "Status" in client.get_database("db123")["properties"]
-    client.atualizar_database(
+    atualizado = client.atualizar_database(
         "db123",
         titulo="Tarefas",
         propriedades={"Status": {"name": "Etapa"}},
     )
+    assert (atualizado["object"], atualizado["id"]) == ("database", "db123")
+    assert atualizado["title"] == [{"plain_text": "Tarefas"}]
+    assert "Etapa" in atualizado["properties"]
     assert "Etapa" in client.get_database("db123")["properties"]
 
-    body = responses.calls[1].request.body
-    assert b'"title":' in body
-    assert b'"Status": {"name": "Etapa"}' in body
+    corpos = {
+        c.request.path_url.removeprefix("/v1"): json.loads(c.request.body)
+        for c in responses.calls
+        if c.request.method == "PATCH"
+    }
+    assert corpos == {
+        "/databases/db123": {"title": [{"type": "text", "text": {"content": "Tarefas"}}]},
+        "/data_sources/ds-db123": {"properties": {"Status": {"name": "Etapa"}}},
+    }
+
+
+@responses.activate
+def test_relacao_aponta_para_a_fonte_do_database_alvo():
+    simular_database("alvo")
+    responses.add(responses.POST, f"{NOTION_BASE_URL}/databases", json={"id": "db1"})
+    relacao = {"relation": {"database_id": "alvo", "type": "dual_property", "dual_property": {}}}
+
+    criar_client().criar_database("page1", "Projetos", {"Nome": {"title": {}}, "Area": relacao})
+
+    corpo = json.loads(responses.calls[1].request.body)
+    assert "properties" not in corpo
+    assert corpo["initial_data_source"]["properties"] == {
+        "Nome": {"title": {}},
+        "Area": {
+            "relation": {
+                "data_source_id": "ds-alvo",
+                "type": "dual_property",
+                "dual_property": {},
+            }
+        },
+    }
+
+
+@responses.activate
+@pytest.mark.parametrize("fontes", [[], [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}]])
+def test_database_sem_fonte_unica_e_recusado(fontes):
+    corpo = {"id": "db1", "data_sources": fontes}
+    responses.add(responses.GET, f"{NOTION_BASE_URL}/databases/db1", json=corpo)
+    for chamar in (
+        lambda c: c.get_database("db1"),
+        lambda c: c.criar_pagina("db1", {}),
+        lambda c: c.consultar_database("db1"),
+        lambda c: c.atualizar_database("db1", propriedades={"A": None}),
+    ):
+        with pytest.raises(FonteDeDadosIndefinidaError) as erro:
+            chamar(criar_client())
+        assert erro.value.fontes == [(f["id"], f["name"]) for f in fontes]
+
+
+@responses.activate
+@pytest.mark.parametrize("fontes", [[], [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}]])
+@pytest.mark.parametrize(
+    "mudar",
+    [
+        lambda c: schema.garantir_coluna("db1", "Nota", {"number": {}}, cliente=c),
+        lambda c: schema.renomear_coluna("db1", "Nota", "Valor", cliente=c),
+        lambda c: schema.remover_coluna("db1", "Nota", cliente=c),
+        lambda c: inventario_github.garantir_coluna_hash("db1", cliente=c),
+    ],
+    ids=["garantir", "renomear", "remover", "hash"],
+)
+def test_mudar_coluna_nao_escolhe_a_fonte_sozinho(mudar, fontes):
+    corpo = {"id": "db1", "data_sources": fontes}
+    responses.add(responses.GET, f"{NOTION_BASE_URL}/databases/db1", json=corpo)
+
+    with pytest.raises(FonteDeDadosIndefinidaError):
+        mudar(criar_client())
+
+    assert {c.request.method for c in responses.calls} == {"GET"}
+
+
+@responses.activate
+def test_coluna_de_relacao_nao_escolhe_a_fonte_do_alvo_sozinha():
+    simular_database("db1")
+    alvo = {"id": "alvo", "data_sources": [{"id": "a"}, {"id": "b"}]}
+    responses.add(responses.GET, f"{NOTION_BASE_URL}/databases/alvo", json=alvo)
+    relacao = {"relation": {"database_id": "alvo", "dual_property": {}}}
+
+    with pytest.raises(FonteDeDadosIndefinidaError, match="alvo"):
+        schema.garantir_coluna("db1", "Area", relacao, cliente=criar_client())
+
+
+def test_versao_antiga_da_api_e_recusada_com_o_motivo():
+    with pytest.raises(NotionConfigurationError, match="2022-06-28.*2025-09-03"):
+        NotionClient(token=TOKEN, version="2022-06-28")
+    assert NotionClient(token=TOKEN, version="2026-03-11")
+
+
+@responses.activate
+def test_consulta_acima_do_limite_da_api_avisa_que_foi_cortada():
+    fim = {"type": "incomplete", "incomplete_reason": "query_result_limit_reached"}
+    url = f"{NOTION_BASE_URL}/data_sources/ds1/query"
+    paginas = [
+        {"results": [{"id": "a"}], "has_more": True, "next_cursor": "c", "request_status": fim},
+        {"results": [{"id": "b"}], "has_more": False, "request_status": fim},
+    ]
+    for pagina in paginas:
+        responses.add(responses.POST, url, json=pagina)
+    completa = {"results": [], "has_more": False, "request_status": {"type": "complete"}}
+    responses.add(responses.POST, url, json=completa)
+
+    with coletar_avisos() as avisos:
+        assert len(criar_client().consultar_data_source("ds1", buscar_todos=True)) == 2
+    (aviso,) = avisos
+    assert "ds1" in aviso and "10.000" in aviso
+
+    with coletar_avisos() as avisos:
+        criar_client().consultar_data_source("ds1", buscar_todos=True)
+    assert avisos == []
+
+
+@responses.activate
+def test_buscar_devolve_databases_e_nao_fontes():
+    def fonte(id_, database, nome):
+        return {
+            "object": "data_source",
+            "id": id_,
+            "title": [{"plain_text": nome}],
+            "url": f"https://notion.so/{database}",
+            "parent": {"type": "database_id", "database_id": database},
+            "database_parent": {"type": "page_id", "page_id": "pai"},
+            "properties": {"Nome": {"type": "title"}},
+        }
+
+    linha = {"type": "data_source_id", "data_source_id": "ds1", "database_id": "db1"}
+    pagina = {"object": "page", "id": "p1", "parent": linha}
+    responses.add(
+        responses.POST,
+        f"{NOTION_BASE_URL}/search",
+        json={
+            "results": [fonte("ds1", "db1", "A"), pagina, fonte("ds2", "db1", "B")],
+            "has_more": False,
+        },
+    )
+
+    itens = criar_client().buscar(filtro={"property": "object", "value": "database"})
+
+    assert json.loads(responses.calls[0].request.body)["filter"] == {
+        "property": "object",
+        "value": "data_source",
+    }
+    assert itens == [
+        {
+            "object": "database",
+            "id": "db1",
+            "title": [{"plain_text": "A"}],
+            "url": "https://notion.so/db1",
+            "parent": {"type": "page_id", "page_id": "pai"},
+            "properties": {"Nome": {"type": "title"}},
+            "data_sources": [{"id": "ds1", "name": "A"}, {"id": "ds2", "name": "B"}],
+        },
+        {"object": "page", "id": "p1", "parent": {**linha, "type": "database_id"}},
+    ]
 
 
 def test_atualizar_database_exige_campo():
@@ -230,15 +413,16 @@ def test_json_invalido_levanta():
 
 @responses.activate
 def test_consultar_database_buscar_todos_percorre_paginas():
+    simular_database("db123")
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/db123/query",
+        url_das_linhas("db123"),
         json={"results": [{"id": "a"}], "has_more": True, "next_cursor": "c1"},
         status=200,
     )
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/db123/query",
+        url_das_linhas("db123"),
         json={"results": [{"id": "b"}], "has_more": False},
         status=200,
     )
@@ -347,7 +531,7 @@ def test_mover_pagina_tipo_pai_invalido_levanta():
 
 
 @responses.activate
-def test_mover_database_usa_versao_data_source():
+def test_mover_database_manda_o_pai_novo():
     responses.add(
         responses.PATCH, f"{NOTION_BASE_URL}/databases/db1", json={"id": "db1"}, status=200
     )
@@ -359,7 +543,7 @@ def test_mover_database_usa_versao_data_source():
 
 
 @responses.activate
-def test_renomear_database_usa_versao_data_source():
+def test_renomear_database_manda_o_titulo_sem_espacos():
     responses.add(
         responses.PATCH, f"{NOTION_BASE_URL}/databases/db1", json={"id": "db1"}, status=200
     )
@@ -535,7 +719,8 @@ def test_criar_database_com_inline_icone_descricao_e_prefixo():
     assert corpo["is_inline"] is True
     assert corpo["icon"] == {"type": "emoji", "emoji": "📇"}
     assert corpo["description"][0]["text"]["content"] == "Cadastro de contas"
-    assert corpo["properties"]["ID"] == {"unique_id": {"prefix": "DVIP"}}
+    colunas = corpo["initial_data_source"]["properties"]
+    assert colunas["ID"] == {"unique_id": {"prefix": "DVIP"}}
 
 
 def test_criar_database_prefixo_id_conflita_com_propriedade_id():

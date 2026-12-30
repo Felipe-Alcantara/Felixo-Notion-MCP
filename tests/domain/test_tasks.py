@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 
+import pytest
 import responses
+from tests.notion_falso import fonte_de, simular_database, url_das_linhas
 
 from felixo_notion_mcp import CamposTarefa, NotionClient, TaskList, tarefa_de_pagina
 from felixo_notion_mcp.core.constants import NOTION_BASE_URL
@@ -78,9 +80,10 @@ def test_campos_configuraveis():
 
 @responses.activate
 def test_listar_retorna_tarefas():
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json={"results": [pagina_tarefa("t1", "A", "Entrada")], "has_more": False},
         status=200,
     )
@@ -90,14 +93,15 @@ def test_listar_retorna_tarefas():
 
 @responses.activate
 def test_listar_por_status_envia_filtro():
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json={"results": [], "has_more": False},
         status=200,
     )
     criar_tasklist().listar(status="Entrada")
-    corpo = json.loads(responses.calls[0].request.body)
+    corpo = json.loads(responses.calls[1].request.body)
     assert corpo["filter"] == {
         "property": "Etapa",
         "status": {"equals": "Entrada"},
@@ -106,14 +110,15 @@ def test_listar_por_status_envia_filtro():
 
 @responses.activate
 def test_listar_por_status_duracao_e_area_envia_filtro_composto():
+    simular_database(DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json={"results": [], "has_more": False},
         status=200,
     )
     criar_tasklist().listar(status="Entrada", duracao="Dias", areas=["area-1"])
-    corpo = json.loads(responses.calls[0].request.body)
+    corpo = json.loads(responses.calls[1].request.body)
     assert corpo["filter"] == {
         "and": [
             {"property": "Etapa", "status": {"equals": "Entrada"}},
@@ -128,12 +133,7 @@ def test_listar_por_status_duracao_e_area_envia_filtro_composto():
 
 @responses.activate
 def test_criar_envia_propriedades():
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json=SCHEMA_TAREFAS,
-        status=200,
-    )
+    simular_database(DB, SCHEMA_TAREFAS)
     responses.add(
         responses.POST,
         f"{NOTION_BASE_URL}/pages",
@@ -147,7 +147,7 @@ def test_criar_envia_propriedades():
         if chamada.request.method == "POST" and chamada.request.url.endswith("/pages")
     )
     corpo = json.loads(chamada_criacao.request.body)
-    assert corpo["parent"]["database_id"] == DB
+    assert corpo["parent"] == {"type": "data_source_id", "data_source_id": fonte_de(DB)}
     assert corpo["properties"]["Tarefa"]["title"][0]["text"]["content"] == "Nova tarefa"
     assert corpo["properties"]["Etapa"]["status"]["name"] == "Entrada"
     assert corpo["properties"]["Prazo"]["date"]["start"] == "2026-07-01"
@@ -155,7 +155,7 @@ def test_criar_envia_propriedades():
 
 
 @responses.activate
-def test_criar_descobre_titulo_e_omite_campos_de_tarefa_ausentes():
+def test_criar_em_database_generico_descobre_o_titulo_e_recusa_o_que_nao_cabe():
     schema_relatorios = {
         "id": DB,
         "title": [{"plain_text": "Relatórios diários"}],
@@ -168,46 +168,29 @@ def test_criar_descobre_titulo_e_omite_campos_de_tarefa_ausentes():
             },
         },
     }
-    pagina = {
-        "id": "relatorio-novo",
-        "url": "https://notion.so/relatorio-novo",
-        "properties": {
-            "Relatório": {
-                "type": "title",
-                "title": [{"plain_text": "Relatório — 25/08/2026"}],
-            }
-        },
-    }
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json=schema_relatorios,
-        status=200,
-    )
+    titulo = {"type": "title", "title": [{"plain_text": "25/08/2026"}]}
+    simular_database(DB, schema_relatorios)
     responses.add(
         responses.POST,
         f"{NOTION_BASE_URL}/pages",
-        json=pagina,
-        status=200,
+        json={"id": "novo", "url": "u", "properties": {"Relatório": titulo}},
     )
+    tasklist = criar_tasklist()
 
-    criado = criar_tasklist().criar(
-        "Relatório — 25/08/2026",
-        status="Entrada",
-        prazo="2026-08-25",
-        duracao="Dias",
-        areas=["area-1"],
-    )
+    with pytest.raises(ValueError) as recusa:
+        tasklist.criar(
+            "25/08/2026", status="Entrada", prazo="2026-08-25", duracao="Dias", areas=["a1"]
+        )
+    # Uma mensagem só, com tudo o que não cabe: quem chama corrige de uma vez.
+    for trecho in ("'Entrada' não é uma opção de 'Status'. Opções: Concluído", "prazo"):
+        assert trecho in str(recusa.value)
+    assert "duracao" in str(recusa.value) and "areas" in str(recusa.value)
+    assert not [c for c in responses.calls if c.request.method == "POST"]
 
-    chamada_criacao = next(
-        chamada for chamada in responses.calls if chamada.request.method == "POST"
-    )
-    corpo = json.loads(chamada_criacao.request.body)
+    # Nenhuma área, numa linha nova, não é um campo a gravar.
+    assert tasklist.criar("25/08/2026", areas=[]).nome == "25/08/2026"
+    corpo = json.loads(responses.calls[-1].request.body)
     assert list(corpo["properties"]) == ["Relatório"]
-    assert corpo["properties"]["Relatório"]["title"][0]["text"]["content"] == (
-        "Relatório — 25/08/2026"
-    )
-    assert criado.nome == "Relatório — 25/08/2026"
 
 
 # -- Atualizar / concluir --------------------------------------------------
@@ -250,15 +233,11 @@ def test_criar_com_duracao_e_areas():
         json=pagina_tarefa("novo", "Tarefa", duracao="Dias", areas=["a1"]),
         status=200,
     )
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json=SCHEMA_TAREFAS,
-        status=200,
-    )
+    simular_database(DB, SCHEMA_TAREFAS)
+    simular_database(AREAS_DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{AREAS_DB}/query",
+        url_das_linhas(AREAS_DB),
         json={"results": [pagina_area("a1", "Estudos")], "has_more": False},
         status=200,
     )
@@ -307,15 +286,11 @@ def test_editar_aceita_areas():
         json=pagina_tarefa("t1", "A", areas=["a1", "a2"]),
         status=200,
     )
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json=SCHEMA_TAREFAS,
-        status=200,
-    )
+    simular_database(DB, SCHEMA_TAREFAS)
+    simular_database(AREAS_DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{AREAS_DB}/query",
+        url_das_linhas(AREAS_DB),
         json={
             "results": [pagina_area("a1", "Estudos"), pagina_area("a2", "Trabalho")],
             "has_more": False,
@@ -381,15 +356,11 @@ def pagina_area(id_, nome):
 
 @responses.activate
 def test_opcoes_retorna_status_duracao_areas():
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json=SCHEMA_TAREFAS,
-        status=200,
-    )
+    simular_database(DB, SCHEMA_TAREFAS)
+    simular_database(AREAS_DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{AREAS_DB}/query",
+        url_das_linhas(AREAS_DB),
         json={
             "results": [pagina_area("a1", "Estudos"), pagina_area("a2", "Trabalho")],
             "has_more": False,
@@ -412,7 +383,7 @@ def test_opcoes_retorna_status_duracao_areas():
 def test_listar_enriquece_areas_nomes():
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{DB}/query",
+        url_das_linhas(DB),
         json={
             "results": [pagina_tarefa("t1", "A", areas=["a1"])],
             "has_more": False,
@@ -420,16 +391,12 @@ def test_listar_enriquece_areas_nomes():
         status=200,
     )
     # Schema para descobrir o database de áreas
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json=SCHEMA_TAREFAS,
-        status=200,
-    )
+    simular_database(DB, SCHEMA_TAREFAS)
     # Consulta ao database de áreas
+    simular_database(AREAS_DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{AREAS_DB}/query",
+        url_das_linhas(AREAS_DB),
         json={"results": [pagina_area("a1", "Estudos")], "has_more": False},
         status=200,
     )
@@ -445,15 +412,11 @@ def test_criar_enriquece_areas_nomes():
         json=pagina_tarefa("t1", "Nova", areas=["a1"]),
         status=200,
     )
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json=SCHEMA_TAREFAS,
-        status=200,
-    )
+    simular_database(DB, SCHEMA_TAREFAS)
+    simular_database(AREAS_DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{AREAS_DB}/query",
+        url_das_linhas(AREAS_DB),
         json={"results": [pagina_area("a1", "Estudos")], "has_more": False},
         status=200,
     )
@@ -471,15 +434,11 @@ def test_editar_enriquece_areas_nomes():
         json=pagina_tarefa("t1", "Editada", areas=["a1"]),
         status=200,
     )
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/{DB}",
-        json=SCHEMA_TAREFAS,
-        status=200,
-    )
+    simular_database(DB, SCHEMA_TAREFAS)
+    simular_database(AREAS_DB)
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/{AREAS_DB}/query",
+        url_das_linhas(AREAS_DB),
         json={"results": [pagina_area("a1", "Estudos")], "has_more": False},
         status=200,
     )

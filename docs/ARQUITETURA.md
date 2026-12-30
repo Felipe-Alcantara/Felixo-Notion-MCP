@@ -69,8 +69,8 @@ Os caminhos desta tabela são relativos a `src/felixo_notion_mcp/`.
 | `domain/` | **Regras puras**: transformar e comparar dados do Notion, sem rede e sem E/S própria. | `content.py` (Markdown ↔ blocos), `properties.py` e `readers.py` (escrever e ler propriedades), `schema.py` (comparar e descrever databases), `tasks.py` (`Tarefa`, `TaskList`), `valores_br.py`, `git_historico.py` |
 | `services/` | **Casos de uso**: uma função por intenção do usuário. Orquestram o domínio e as integrações; não conhecem HTTP nem argparse. | `tarefas.py`, `conteudo.py`, `relacoes.py`, `movimentacao.py`, `copia_corpo.py`, `modelos.py`, `schema.py`, `relatorios_diarios.py`, `relatorios_docx.py`, `publicacao.py`, `sincronizar_github.py`, `ingestao.py`, `inventory.py` |
 | `repositories/` | **Persistência** local: modelos do Django para o estado operacional (jobs e locks). Hoje só existe `operations/`. | `operations/models.py` (`Job`, `Lock`) e a migração `0001_initial` |
-| `integrations/` | **Quem fala com fora.** Só `notion_client.py` conversa com a API do Notion; os adaptadores de GitHub, OpenRouter e Codex CLI ficam aqui também. | `notion_client.py` (`NotionClient`: retries, rate limit, paginação), `notion.py` (fábrica de cliente e `TaskList` a partir da configuração), `github.py`, `openrouter.py`, `codex_cli.py`, `downloads.py` |
-| `api/` | **As bordas**: traduzem entrada e saída e delegam. Sem regra de negócio. | `cli/` (`notion_tasks.py`, `unificada.py`, `erros.py`, `atualizacao_nativa.py`), `operations/` (cada operação declarada uma vez), `mcp/server.py` (gerado dela), `http/` (`config/`, `rest/`, que chama as operações, `templates/`, `static/`), `launcher.py` (o menu) |
+| `integrations/` | **Quem fala com fora.** Só `notion_client.py` conversa com a API do Notion; os adaptadores de GitHub, OpenRouter e Codex CLI ficam aqui também. | `notion_client.py` (`NotionClient`: retries, rate limit, paginação e a resolução database → data source da API `2025-09-03`), `notion.py` (fábrica de cliente e `TaskList` a partir da configuração), `github.py`, `openrouter.py`, `codex_cli.py`, `downloads.py` |
+| `api/` | **As bordas**: traduzem entrada e saída e delegam. Sem regra de negócio. | `cli/` (`notion_tasks.py`, `unificada.py`, `erros.py`, `atualizacao_nativa.py`), `operations/` (cada operação declarada uma vez; a CLI, o MCP e o REST a chamam), `mcp/server.py` (gerado dela), `http/` (`config/`, `rest/`, que chama as operações, `templates/`, `static/`), `launcher.py` (o menu) |
 | `core/` | **Fundação** que todas as camadas podem usar: não depende de nenhuma outra. | `config.py` (ambiente e `.env`), `workspaces.py` (perfis), `exceptions.py` (`NotionSyncError` e derivadas), `backups.py`, `logging.py`, `constants.py`, `utils.py`, `origem.py` |
 
 Fora do pacote:
@@ -195,9 +195,6 @@ cada módulo foram substituídos pelos da raiz. `AGENTS.md`, `CLAUDE.md`, `IA.md
 Esta etapa só reorganiza. Estas peças estão desenhadas na spec e **abertas a quem quiser
 ajudar**:
 
-- **O resto da CLI a partir do registro de operações** (`api/operations/`), como o MCP e o REST
-  já são: 11 comandos já saem dele. Faltam também as ferramentas MCP para o que hoje só a CLI
-  tem (etapa 2, no [plano](superpowers/plans/2026-12-29-etapa-2-nucleo.md)).
 - **Modo hospedado**: servidor MCP acessível por URL, com contas, OAuth e isolamento por
   pessoa (etapa 3).
 - **Migração dos consumidores** (Felixo AI Core e Felixo Editor) e a **distribuição**

@@ -7,7 +7,7 @@
 > [Openia](https://github.com/Felipe-Alcantara/Openia).
 >
 > **Quem usa hoje**: a tradução de Markdown (`notion-tasks traduzir` e a ferramenta MCP
-> `notion.translate_markdown`, em `services/traducao.py`). O copiloto de tarefas deste guia
+> `traduzir`, em `services/traducao.py`). O copiloto de tarefas deste guia
 > (`services/ia.py`) está pronto e testado, mas só por Python: a CLI, o MCP e a API não o
 > expõem.
 >

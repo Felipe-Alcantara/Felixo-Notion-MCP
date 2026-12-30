@@ -8,12 +8,10 @@ from __future__ import annotations
 PYTHON_MINIMO = (3, 11)
 
 NOTION_BASE_URL = "https://api.notion.com/v1"
-NOTION_VERSION = "2022-06-28"
 
-#: Versão da API exigida pelos endpoints de *data sources* (databases com o
-#: modelo novo, multi-fonte, introduzido pelo Notion em 2025). É enviada apenas
-#: nas chamadas de data source, sem alterar a versão padrão das demais rotas.
-NOTION_DATA_SOURCE_VERSION = "2025-09-03"
+#: Versão da API que o cliente envia por padrão. Desde ela, as colunas e as linhas de um
+#: database moram nos *data sources* dele, e não no database. O cliente resolve isso sozinho.
+NOTION_VERSION = "2025-09-03"
 
 #: Versão exigida pela Views API (``/views``, lançada em 2026-03-19): é a única
 #: que esses endpoints aceitam, e vai só nessas chamadas.

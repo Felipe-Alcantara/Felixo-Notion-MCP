@@ -14,6 +14,9 @@ import pytest
 
 from felixo_notion_mcp import Tarefa
 from felixo_notion_mcp.api.cli import notion_tasks as cli
+from felixo_notion_mcp.services import inventario_github as svc_inventario
+from felixo_notion_mcp.services import relatorios_diarios as svc_relatorios
+from felixo_notion_mcp.services import relatorios_docx as svc_relatorios_docx
 
 
 class FakeTaskList:
@@ -203,6 +206,9 @@ class FakeClient:
         self.chamadas.append(("listar_data_sources", database_id))
         return [{"id": "ds1", "name": "Tarefas"}]
 
+    def resolver_data_source(self, database_id):
+        return self.listar_data_sources(database_id)[0]["id"]
+
     def consultar_database(self, database_id, buscar_todos=False):
         return self.areas if database_id == "areas-db" else self.paginas
 
@@ -305,6 +311,9 @@ class FakeCloneClient(FakeClient):
         fonte = "f_origem" if database_id == "db1" else "f_clone"
         return [{"id": fonte, "name": nome}]
 
+    def resolver_data_source(self, database_id):
+        return self.listar_data_sources(database_id)[0]["id"]
+
     def get_data_source(self, data_source_id):
         if data_source_id == "f_origem":
             return {
@@ -312,7 +321,8 @@ class FakeCloneClient(FakeClient):
                     "Tarefa": {"type": "title", "title": {}},
                     "Esforço": {"type": "status", "status": {"options": [{"name": "Dias"}]}},
                 },
-                "parent": {"type": "page_id", "page_id": "pagina_pai"},
+                "parent": {"type": "database_id", "database_id": "db1"},
+                "database_parent": {"type": "page_id", "page_id": "pagina_pai"},
             }
         return {"properties": {}}
 
@@ -343,6 +353,9 @@ class FakeDatabaseClient(FakeClient):
 
     def listar_data_sources(self, database_id):
         return [{"id": "ds1", "name": "Principal"}]
+
+    def resolver_data_source(self, database_id):
+        return self.listar_data_sources(database_id)[0]["id"]
 
     def consultar_data_source(self, data_source_id, page_size=100, buscar_todos=False, filtro=None):
         return [
@@ -378,6 +391,9 @@ class FakeExemploClient(FakeClient):
     def listar_data_sources(self, database_id):
         self.chamadas.append(("listar_data_sources", database_id))
         return [{"id": "ds1", "name": "Tarefas"}]
+
+    def resolver_data_source(self, database_id):
+        return self.listar_data_sources(database_id)[0]["id"]
 
     def consultar_data_source(self, data_source_id, page_size=100, buscar_todos=False, filtro=None):
         self.chamadas.append(("consultar_data_source", data_source_id))
@@ -2525,7 +2541,7 @@ def test_atualizar_github_passa_contas_e_database(monkeypatch):
         capturado["sincronizar_readme"] = kwargs["sincronizar_readme"]
         return _ResumoFake()
 
-    monkeypatch.setattr(cli.svc_inventario, "atualizar_repos", fake_atualizar)
+    monkeypatch.setattr(svc_inventario, "atualizar_repos", fake_atualizar)
     monkeypatch.setattr(cli, "GitHubClient", lambda *a, **k: object())
 
     codigo, saida = _executar(
@@ -2541,7 +2557,7 @@ def test_atualizar_github_passa_contas_e_database(monkeypatch):
 def test_atualizar_github_sem_readme(monkeypatch):
     capturado = {}
     monkeypatch.setattr(
-        cli.svc_inventario,
+        svc_inventario,
         "atualizar_repos",
         lambda c, d, **k: capturado.update(k) or _ResumoFake(),
     )
@@ -2568,7 +2584,7 @@ def test_atualizar_github_sem_readme(monkeypatch):
 def test_atualizar_github_sem_readme_por_conta(monkeypatch, flags, sincronizar, contas):
     capturado = {}
     monkeypatch.setattr(
-        cli.svc_inventario,
+        svc_inventario,
         "atualizar_repos",
         lambda c, d, **k: capturado.update(k) or _ResumoFake(),
     )
@@ -2584,7 +2600,7 @@ def test_atualizar_github_sem_readme_por_conta(monkeypatch, flags, sincronizar, 
 def test_atualizar_github_sem_arquivados(monkeypatch):
     capturado = {}
     monkeypatch.setattr(
-        cli.svc_inventario,
+        svc_inventario,
         "atualizar_repos",
         lambda c, d, **k: capturado.update(k) or _ResumoFake(),
     )
@@ -2599,7 +2615,7 @@ def test_atualizar_github_sem_arquivados(monkeypatch):
 def test_atualizar_github_apenas_mudancas(monkeypatch):
     capturado = {}
     monkeypatch.setattr(
-        cli.svc_inventario,
+        svc_inventario,
         "atualizar_repos",
         lambda c, d, **k: capturado.update(k) or _ResumoFake(),
     )
@@ -2619,7 +2635,7 @@ def test_atualizar_github_exige_contas(monkeypatch):
 
 
 def test_atualizar_github_humano_resume(monkeypatch):
-    monkeypatch.setattr(cli.svc_inventario, "atualizar_repos", lambda c, d, **k: _ResumoFake())
+    monkeypatch.setattr(svc_inventario, "atualizar_repos", lambda c, d, **k: _ResumoFake())
     monkeypatch.setattr(cli, "GitHubClient", lambda *a, **k: object())
     codigo, saida = _executar(["atualizar-github", "--contas", "x", "--database", "db1"])
     assert codigo == 0
@@ -2644,7 +2660,7 @@ def test_exportar_docx_passa_periodo_database_e_saida(monkeypatch, tmp_path: Pat
             "arquivos": [],
         }
 
-    monkeypatch.setattr(cli.svc_relatorios_docx, "exportar_relatorios_docx", fake_exportar)
+    monkeypatch.setattr(svc_relatorios_docx, "exportar_relatorios_docx", fake_exportar)
 
     codigo, saida = _executar(
         [
@@ -2674,7 +2690,7 @@ def test_exportar_docx_usa_env_especifico_antes_do_database_padrao(monkeypatch, 
     monkeypatch.setenv("NOTION_REPORTS_DATABASE_ID", "db-relatorios")
     monkeypatch.setenv("NOTION_DATABASE_ID", "db-tarefas")
     monkeypatch.setattr(
-        cli.svc_relatorios_docx,
+        svc_relatorios_docx,
         "exportar_relatorios_docx",
         lambda **kwargs: capturado.update(kwargs)
         or {
@@ -2705,7 +2721,7 @@ def test_exportar_docx_usa_env_especifico_antes_do_database_padrao(monkeypatch, 
 
 def test_exportar_docx_humano_resume(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
-        cli.svc_relatorios_docx,
+        svc_relatorios_docx,
         "exportar_relatorios_docx",
         lambda **kwargs: {
             "database_id": "db1",
@@ -2887,27 +2903,6 @@ def test_importar_planilha_relata_motivo_das_falhas(tmp_path):
     ]
 
 
-def test_importar_planilha_aceita_resultado_de_starter_anterior(tmp_path, monkeypatch):
-    planilha = tmp_path / "contas.csv"
-    planilha.write_text("Nome\nConta A\n", encoding="utf-8")
-
-    class ResultadoLegado:
-        criados = 1
-        atualizados = 0
-        erros = 0
-        itens_processados = 1
-
-    monkeypatch.setattr(cli.svc_ingestao, "ingerir", lambda *args, **kwargs: ResultadoLegado())
-
-    codigo, saida = _executar(
-        ["--json", "importar-planilha", "db1", str(planilha)],
-        client=FakeNovosClient(),
-    )
-
-    assert codigo == 0
-    assert saida["dados"]["falhas"] == []
-
-
 def test_anexar_arquivo_sobe_e_grava_propriedade(tmp_path):
     arquivo = tmp_path / "rel.docx"
     arquivo.write_bytes(b"x")
@@ -2961,14 +2956,16 @@ def test_guia_inclui_comandos_novos():
 class FakeSchemaClient(FakeClient):
     """Cliente que sustenta o fluxo de ``garantir-coluna``."""
 
-    def __init__(self, propriedades: dict, *, com_data_source: bool = True) -> None:
+    def __init__(self, propriedades: dict) -> None:
         super().__init__()
         self._propriedades = dict(propriedades)
-        self._com_data_source = com_data_source
 
     def listar_data_sources(self, database_id):
         self.chamadas.append(("listar_data_sources", database_id))
-        return [{"id": "ds1"}] if self._com_data_source else []
+        return [{"id": "ds1"}]
+
+    def resolver_data_source(self, database_id):
+        return self.listar_data_sources(database_id)[0]["id"]
 
     def get_data_source(self, data_source_id):
         return {"properties": self._propriedades}
@@ -3059,32 +3056,6 @@ def test_garantir_coluna_relacao_usa_data_source_do_alvo():
                         "type": "dual_property",
                         "dual_property": {},
                         "data_source_id": "ds1",
-                    }
-                }
-            },
-        ),
-    ) in cliente.chamadas
-
-
-def test_garantir_coluna_relacao_sem_data_source_usa_database_id():
-    cliente = FakeSchemaClient({"Nome": {"type": "title", "title": {}}}, com_data_source=False)
-
-    codigo, _ = _executar(
-        ["--json", "garantir-coluna", "db1", "Projeto", "relacao", "--relacionar-com", "db-alvo"],
-        client=cliente,
-    )
-
-    assert codigo == 0
-    assert (
-        "atualizar_database",
-        (
-            "db1",
-            {
-                "Projeto": {
-                    "relation": {
-                        "database_id": "db-alvo",
-                        "type": "dual_property",
-                        "dual_property": {},
                     }
                 }
             },
@@ -3386,7 +3357,7 @@ def test_relatorio_do_dia_escreve_corpo_e_resumo_curto(monkeypatch):
         chamadas_escrita.append((page_id, markdown))
         return markdown.count("\n") + 1
 
-    monkeypatch.setattr(cli.svc_relatorios, "escrever_conteudo", falso_escrever)
+    monkeypatch.setattr(svc_relatorios, "escrever_conteudo", falso_escrever)
 
     cliente = ClienteRelatorioDiario()
     codigo, saida = _executar(
@@ -3419,7 +3390,7 @@ def test_relatorio_do_dia_escreve_corpo_e_resumo_curto(monkeypatch):
 
 def test_relatorio_do_dia_avisa_quando_propriedade_vira_relato(monkeypatch):
     monkeypatch.setattr(
-        cli.svc_relatorios, "escrever_conteudo", lambda *a, **k: 1
+        svc_relatorios, "escrever_conteudo", lambda *a, **k: 1
     )
     texto_grande = "x" * 500
 
@@ -3446,7 +3417,7 @@ def test_relatorio_do_dia_avisa_quando_propriedade_vira_relato(monkeypatch):
 
 def test_relatorio_do_dia_permite_corpo_vazio_quando_pedido(monkeypatch):
     monkeypatch.setattr(
-        cli.svc_relatorios, "escrever_conteudo", lambda *a, **k: 0
+        svc_relatorios, "escrever_conteudo", lambda *a, **k: 0
     )
     codigo, saida = _executar(
         [
@@ -3502,11 +3473,6 @@ def test_abrir_a_cli_nao_carrega_python_docx():
         check=True,
     )
     assert resultado.stdout.strip() == ""
-
-
-def test_exportar_docx_continua_carregando_o_servico_real():
-    assert cli.svc_relatorios_docx.__name__ == "felixo_notion_mcp.services.relatorios_docx"
-    assert callable(cli.svc_relatorios_docx.exportar_relatorios_docx)
 
 
 class FakeAparenciaClient:

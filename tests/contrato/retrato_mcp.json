@@ -1,287 +1,133 @@
 {
-  "notion.append_content": {
+  "ajustar_imagem": {
     "annotations": {
       "destructiveHint": false,
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Anexa conteudo (em Markdown) ao final de uma pagina do Notion.\n\nFerramenta de escrita (write) — requer confirmacao do usuario.\n\nArgs:\n    page_id: ID da pagina que recebera o conteudo.\n    markdown: Texto em Markdown a anexar (titulos, listas, codigo, etc.).\n\nReturns:\n    Um dict com ``id``, ``blocos_anexados`` (quantidade de blocos criados) e\n    ``blocos_criados`` (``id`` e ``tipo`` de cada bloco de topo).",
+    "description": "Reduz largura e peso de uma imagem local (JPEG), até caber em ``limite_mb`` se informado.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
-        "markdown": {
-          "title": "Markdown",
+        "destino": {
+          "type": "string"
+        },
+        "largura": {
+          "default": 1400,
+          "type": "integer"
+        },
+        "limite_mb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "origem": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "origem",
+        "destino"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "ajustar_imagemDictOutput",
+      "type": "object"
+    }
+  },
+  "anexar_arquivo": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Sobe um arquivo local e o acrescenta numa coluna de arquivos de uma linha.\n\nAceita até 20 MB, ou 5 MB no plano gratuito do Notion.\n\nArgs:\n    page_id: Linha de database que recebe o anexo.\n    caminho: Arquivo local a subir.\n    propriedade: Nome da coluna de arquivos.\n    substituir: Troca os anexos existentes em vez de acrescentar.\n\nReturns:\n    Um dict com ``upload_id``, ``arquivo`` e ``total_anexos``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "caminho": {
           "type": "string"
         },
         "page_id": {
-          "title": "Page Id",
           "type": "string"
+        },
+        "propriedade": {
+          "default": "Arquivos e mídia",
+          "type": "string"
+        },
+        "substituir": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [
         "page_id",
-        "markdown"
+        "caminho"
       ],
-      "title": "append_contentArguments",
       "type": "object"
     },
     "outputSchema": {
       "additionalProperties": true,
-      "title": "append_contentDictOutput",
+      "title": "anexar_arquivoDictOutput",
       "type": "object"
     }
   },
-  "notion.article_to_pdf": {
+  "apagar_bloco": {
     "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Gera o PDF de um Markdown com metadados (Edge/Chrome headless). Cria arquivo local.",
+    "description": "Manda um bloco para a lixeira.\n\nO bloco é lido antes. Subpágina e database levam junto tudo o que está dentro, e por isso\nsão recusados sem ``forcar_tipos_arriscados``.\n\nArgs:\n    block_id: ID do bloco a apagar.\n    forcar_tipos_arriscados: Aceita apagar uma subpágina ou um database inteiro.\n    confirmar: Tem de ser verdadeiro; sem ele nada é apagado.\n\nReturns:\n    Um dict com ``id``, ``apagado`` (True), ``tipo``, ``resumo`` (o texto que saiu) e\n    ``tem_filhos``.\n\nDESTRUTIVA: confirme com o usuário e mande confirmar=true.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
-        "autor": {
-          "title": "Autor",
+        "block_id": {
           "type": "string"
         },
-        "caminho_markdown": {
-          "title": "Caminho Markdown",
-          "type": "string"
-        },
-        "licenca": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Licenca"
-        },
-        "pasta_cache_imagens": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Pasta Cache Imagens"
-        },
-        "saida_pdf": {
-          "title": "Saida Pdf",
-          "type": "string"
-        },
-        "url_original": {
-          "title": "Url Original",
-          "type": "string"
-        }
-      },
-      "required": [
-        "caminho_markdown",
-        "saida_pdf",
-        "url_original",
-        "autor"
-      ],
-      "title": "article_to_pdfArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "article_to_pdfDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.carry_over_daily_log": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": false,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Cria o dia no Registro diário levando as tarefas não concluídas do dia anterior.\n\nFerramenta de escrita — requer confirmação do usuário (``dry_run`` só mostra a\nprévia). ``data`` em ``AAAA-MM-DD``; a origem é ``origem_id`` ou o último dia\nregistrado antes. Tarefa pendente vai inteira (passos e notas), bloco a bloco;\nconcluída fica na origem. ``valores`` são colunas com informação real (nunca\ninvente rotina); ``fecho`` é o Markdown depois das tarefas (anotações e resumo).\nSe o dia já existe, nada muda e ``criado`` volta ``False``.",
-    "inputSchema": {
-      "properties": {
-        "data": {
-          "title": "Data",
-          "type": "string"
-        },
-        "database_id": {
-          "title": "Database Id",
-          "type": "string"
-        },
-        "dry_run": {
+        "confirmar": {
           "default": false,
-          "title": "Dry Run",
           "type": "boolean"
         },
-        "fecho": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Fecho"
-        },
-        "origem_id": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Origem Id"
-        },
-        "status": {
-          "default": "Aberto",
-          "title": "Status",
-          "type": "string"
-        },
-        "valores": {
-          "anyOf": [
-            {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Valores"
-        }
-      },
-      "required": [
-        "database_id",
-        "data"
-      ],
-      "title": "carry_over_daily_logArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "carry_over_daily_logDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.clone_database": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": false,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Clona um database com todas as propriedades, sem vinculo com a origem.\n\nFerramenta de escrita (write) — requer confirmacao do usuario. Replica o\nschema completo (status, select, relacoes) num database novo. Relacoes que a\norigem fazia consigo mesma viram auto-relacoes do clone; relacoes para outros\ndatabases sao preservadas. Opcionalmente copia as linhas, com as ligacoes entre\nelas. Se falhar no meio, o clone incompleto vai para a lixeira.\n\nArgs:\n    database_id: ID do database de origem.\n    titulo: Titulo do clone (padrao: ``\"<origem> (copia)\"``).\n    pagina_destino: ID da pagina onde criar o clone (padrao: a pai da origem).\n    com_linhas: Quando verdadeiro, copia tambem as linhas da origem.\n    relacoes: ``\"auto-novo\"`` (padrao) ou ``\"texto\"`` (relacoes viram texto).\n\nReturns:\n    Um dict com ``id``, ``data_source_id``, ``titulo``, ``propriedades`` e\n    ``linhas_copiadas``.",
-    "inputSchema": {
-      "properties": {
-        "com_linhas": {
+        "forcar_tipos_arriscados": {
           "default": false,
-          "title": "Com Linhas",
           "type": "boolean"
-        },
-        "database_id": {
-          "title": "Database Id",
-          "type": "string"
-        },
-        "pagina_destino": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Pagina Destino"
-        },
-        "relacoes": {
-          "default": "auto-novo",
-          "title": "Relacoes",
-          "type": "string"
-        },
-        "titulo": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Titulo"
         }
       },
       "required": [
-        "database_id"
+        "block_id"
       ],
-      "title": "clone_databaseArguments",
       "type": "object"
     },
     "outputSchema": {
       "additionalProperties": true,
-      "title": "clone_databaseDictOutput",
+      "title": "apagar_blocoDictOutput",
       "type": "object"
     }
   },
-  "notion.conclude_task": {
+  "aparencia": {
     "annotations": {
       "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Conclui uma tarefa no Notion com o status de conclusao informado.\n\nFerramenta de escrita (write) — requer confirmacao do usuario.\n\nArgs:\n    task_id: ID da tarefa no Notion.\n    status_concluido: Nome da etapa que representa conclusão.\n                      (ex.: \"Concluída\").\n\nReturns:\n    A tarefa concluida com id, nome, status, prazo e url.",
+    "description": "Define o ícone e/ou a capa de uma página (emoji, URL ou imagem local).\n\nO que a página já tem é mantido, a não ser com ``substituir``. Imagem local acima do limite\nde upload sobe comprimida.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
-        "status_concluido": {
-          "title": "Status Concluido",
-          "type": "string"
-        },
-        "task_id": {
-          "title": "Task Id",
-          "type": "string"
-        }
-      },
-      "required": [
-        "task_id",
-        "status_concluido"
-      ],
-      "title": "conclude_taskArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "conclude_taskDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.create_database": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": false,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Cria um database numa pagina, com schema tipado.\n\nFerramenta de escrita (write) — requer confirmacao do usuario.\n\nArgs:\n    pagina_id: ID da pagina que recebe o database.\n    titulo: Titulo do database.\n    propriedades: Mapeamento ``coluna -> tipo`` (titulo, texto, numero,\n        data, select, multi_select, checkbox, email, url, telefone,\n        pessoas, arquivos). Sem coluna 'titulo', uma propriedade \"Nome\"\n        e criada automaticamente.\n    is_inline: Cria embutido no corpo da pagina.\n    icone: Emoji usado como icone.\n    descricao: Descricao do database.\n    prefixo_id: Cria propriedade \"ID\" (unique_id) com este prefixo —\n        o prefixo e unico por workspace.\n\nReturns:\n    Um dict com ``id``, ``titulo``, ``url`` e ``propriedades``.",
-    "inputSchema": {
-      "properties": {
-        "descricao": {
+        "capa": {
           "anyOf": [
             {
               "type": "string"
@@ -290,8 +136,7 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Descricao"
+          "default": null
         },
         "icone": {
           "anyOf": [
@@ -302,602 +147,157 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Icone"
+          "default": null
         },
-        "is_inline": {
+        "page_id": {
+          "type": "string"
+        },
+        "substituir": {
           "default": false,
-          "title": "Is Inline",
           "type": "boolean"
-        },
-        "pagina_id": {
-          "title": "Pagina Id",
-          "type": "string"
-        },
-        "prefixo_id": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Prefixo Id"
-        },
-        "propriedades": {
-          "anyOf": [
-            {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Propriedades"
-        },
-        "titulo": {
-          "title": "Titulo",
-          "type": "string"
         }
       },
       "required": [
-        "pagina_id",
-        "titulo"
+        "page_id"
       ],
-      "title": "create_databaseArguments",
       "type": "object"
     },
     "outputSchema": {
       "additionalProperties": true,
-      "title": "create_databaseDictOutput",
+      "title": "aparenciaDictOutput",
       "type": "object"
     }
   },
-  "notion.create_task": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": false,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Cria uma nova tarefa no Notion.\n\nFerramenta de escrita (write) — requer confirmacao do usuario.\n\nArgs:\n    nome: Titulo da tarefa (obrigatorio).\n    status: Etapa inicial (ex.: \"Entrada\"). Opcional.\n    prazo: Data no formato AAAA-MM-DD. Opcional.\n\nReturns:\n    A tarefa criada com id, nome, status, prazo e url.",
-    "inputSchema": {
-      "properties": {
-        "nome": {
-          "title": "Nome",
-          "type": "string"
-        },
-        "prazo": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Prazo"
-        },
-        "status": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Status"
-        }
-      },
-      "required": [
-        "nome"
-      ],
-      "title": "create_taskArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "create_taskDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.delete_block": {
-    "annotations": {
-      "destructiveHint": true,
-      "idempotentHint": true,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Apaga (arquiva) um bloco do Notion. DESTRUTIVO — requer confirmacao.\n\nA anotacao ``destructiveHint`` sinaliza ao cliente que esta operacao remove\nconteudo; o cliente so deve executa-la apos confirmacao explicita do usuario.\n\nArgs:\n    block_id: ID do bloco a apagar.\n\nReturns:\n    Um dict com ``id`` e ``apagado`` (True).",
-    "inputSchema": {
-      "properties": {
-        "block_id": {
-          "title": "Block Id",
-          "type": "string"
-        }
-      },
-      "required": [
-        "block_id"
-      ],
-      "title": "delete_blockArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "delete_blockDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.discover_articles": {
+  "artigo_markdown": {
     "annotations": {
       "destructiveHint": false,
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Lista os artigos de um site (feed, sitemap e links da página inicial). Leitura.",
+    "description": "Baixa uma página e extrai título, data, texto, links, imagens e markdown. Leitura.\n\n``markdown`` traz só o miolo, com as imagens no lugar e o bloco de metadados que a\n``artigo_pdf`` lê.",
     "inputSchema": {
-      "properties": {
-        "site": {
-          "title": "Site",
-          "type": "string"
-        },
-        "usar_pagina_inicial": {
-          "default": true,
-          "title": "Usar Pagina Inicial",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "site"
-      ],
-      "title": "discover_articlesArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "discover_articlesDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.edit_block": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Substitui o texto de um bloco existente por uma linha de Markdown.\n\nFerramenta de escrita idempotente — requer confirmacao do usuario.\n\nO bloco e lido antes: texto sem prefixo mantem o tipo atual, e num bloco de\ncodigo o texto inteiro e o codigo, com o recuo inicial. \"5. \", \"- \" e \"> \"\nde outro tipo sao o comeco do texto (\"5. Desligar\" num titulo grava o titulo\n\"5. Desligar\"). Os demais prefixos de outro tipo, varias linhas (fora de\ncodigo) e texto que perderia mencao, equacao, sublinhado ou cor sao\nrecusados antes de gravar; num bloco desses, use ``notion.replace_text``.\n\nArgs:\n    block_id: ID do bloco a editar.\n    markdown: Nova linha de conteudo, em Markdown.\n\nReturns:\n    Um dict com ``id`` e ``editado`` (True).",
-    "inputSchema": {
-      "properties": {
-        "block_id": {
-          "title": "Block Id",
-          "type": "string"
-        },
-        "markdown": {
-          "title": "Markdown",
-          "type": "string"
-        }
-      },
-      "required": [
-        "block_id",
-        "markdown"
-      ],
-      "title": "edit_blockArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "edit_blockDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.ensure_daily_log_day": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": false,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Cria a linha de um dia no Registro diário só se ela não existir (nunca duplica).\n\nFerramenta de escrita — requer confirmação do usuário. ``data`` em ``AAAA-MM-DD``.\nO título vira ``DD-MM-AAAA``; ``valores`` são outras colunas com informação real\n(nunca invente rotina); ``conteudo`` é o corpo em Markdown, escrito depois das\npropriedades. Se o dia já existe, nada muda e ``criado`` volta ``False``.",
-    "inputSchema": {
-      "properties": {
-        "conteudo": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Conteudo"
-        },
-        "data": {
-          "title": "Data",
-          "type": "string"
-        },
-        "database_id": {
-          "title": "Database Id",
-          "type": "string"
-        },
-        "status": {
-          "default": "Aberto",
-          "title": "Status",
-          "type": "string"
-        },
-        "valores": {
-          "anyOf": [
-            {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Valores"
-        }
-      },
-      "required": [
-        "database_id",
-        "data"
-      ],
-      "title": "ensure_daily_log_dayArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "ensure_daily_log_dayDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.estimate_daily_log": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Estima horas, hora de acordar, sono e produtividade de cada dia do Registro diário.\n\nUsa os commits do GitHub de ``autor`` (``GITHUB_TOKEN`` no ambiente para ver\nrepositórios privados) e os blocos ``HH:MM–HH:MM`` dos relatórios diários\n(``relatorios_id``). ``trabalho`` são trechos de nome que contam como trabalho; o\nresto conta como projeto pessoal. Sem ``aplicar`` só mostra; com ``aplicar`` grava\nnos campos vazios (escrita — requer confirmação), e ``sobrescrever`` troca também\nos preenchidos. Banho nunca é estimado. Datas em ``AAAA-MM-DD``.",
-    "inputSchema": {
-      "properties": {
-        "aplicar": {
-          "default": false,
-          "title": "Aplicar",
-          "type": "boolean"
-        },
-        "ate": {
-          "title": "Ate",
-          "type": "string"
-        },
-        "autor": {
-          "title": "Autor",
-          "type": "string"
-        },
-        "database_id": {
-          "title": "Database Id",
-          "type": "string"
-        },
-        "de": {
-          "title": "De",
-          "type": "string"
-        },
-        "relatorios_id": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Relatorios Id"
-        },
-        "sobrescrever": {
-          "default": false,
-          "title": "Sobrescrever",
-          "type": "boolean"
-        },
-        "trabalho": {
-          "anyOf": [
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Trabalho"
-        }
-      },
-      "required": [
-        "database_id",
-        "de",
-        "ate",
-        "autor"
-      ],
-      "title": "estimate_daily_logArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "estimate_daily_logDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.extract_article": {
-    "annotations": {
-      "destructiveHint": false,
-      "openWorldHint": true,
-      "readOnlyHint": true
-    },
-    "description": "Baixa uma página e extrai título, data, texto, links, imagens e markdown. Leitura.\n\n``markdown`` traz só o miolo, com as imagens no lugar e o bloco de metadados que a\n``notion.article_to_pdf`` lê.",
-    "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "url": {
-          "title": "Url",
           "type": "string"
         }
       },
       "required": [
         "url"
       ],
-      "title": "extract_articleArguments",
       "type": "object"
     },
     "outputSchema": {
       "additionalProperties": true,
-      "title": "extract_articleDictOutput",
+      "title": "artigo_markdownDictOutput",
       "type": "object"
     }
   },
-  "notion.generate_cover": {
+  "artigo_pdf": {
     "annotations": {
       "destructiveHint": false,
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Desenha uma capa 1500x600 original (tipografia e formas abstratas). Cria arquivo local.",
+    "description": "Gera o PDF de um Markdown com metadados (Edge/Chrome headless). Cria arquivo local.\n\n``licenca`` é um aviso opcional no rodapé (\"MIT\", \"CC BY 4.0\"), e ``titular``, o dono dos\ndireitos. Com ``pasta_cache_imagens``, as imagens são reduzidas a ``largura_imagens`` e\n``qualidade_imagens`` antes de entrar.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
-        "estilo": {
-          "default": "claro",
-          "title": "Estilo",
+        "autor": {
           "type": "string"
         },
-        "saida_png": {
-          "title": "Saida Png",
+        "caminho_markdown": {
           "type": "string"
         },
-        "subtitulo": {
-          "title": "Subtitulo",
-          "type": "string"
-        },
-        "titulo": {
-          "title": "Titulo",
-          "type": "string"
-        }
-      },
-      "required": [
-        "titulo",
-        "subtitulo",
-        "saida_png"
-      ],
-      "title": "generate_coverArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "generate_coverDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.import_articles": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": false,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Grava rascunhos (``<chave>.json``/``.md``) numa biblioteca sem duplicar nem apagar.\n\n``<chave>.sinopse.md``, opcional, abre o corpo da linha nova; ``sem_sinopse`` lista as que\nficaram sem.\n\nFerramenta de escrita — requer confirmação. ``dry_run`` (padrão) só mostra o plano.",
-    "inputSchema": {
-      "properties": {
-        "database_id": {
-          "title": "Database Id",
-          "type": "string"
-        },
-        "dry_run": {
-          "default": true,
-          "title": "Dry Run",
-          "type": "boolean"
-        },
-        "nao_completar": {
-          "anyOf": [
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Nao Completar"
-        },
-        "opcoes_livres": {
-          "anyOf": [
-            {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Opcoes Livres"
-        },
-        "pasta_rascunhos": {
-          "title": "Pasta Rascunhos",
-          "type": "string"
-        }
-      },
-      "required": [
-        "pasta_rascunhos",
-        "database_id"
-      ],
-      "title": "import_articlesArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "import_articlesDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.import_spreadsheet": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": false,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Importa uma planilha local (.xlsx/.csv) para um database do Notion.\n\nFerramenta de escrita (write) — requer confirmacao do usuario. O import e\nidempotente: cada linha faz upsert pela propriedade \"Origem\"\n(arquivo:linha), entao reexecutar atualiza em vez de duplicar.\n\nArgs:\n    database_id: Database de destino.\n    caminho: Arquivo .xlsx (requer openpyxl) ou .csv local.\n    aba: Aba do .xlsx (padrao: a ativa).\n    coluna_titulo: Coluna usada como titulo da linha (padrao: a primeira).\n    tipos: Mapeamento ``coluna -> tipo`` (numero, data, select, checkbox,\n        email, url, telefone; padrao: texto). Numeros e datas aceitam o\n        formato brasileiro; valores invalidos vao para \"Observações\".\n    renomear: Mapeamento ``coluna -> nome da propriedade`` no Notion.\n\nReturns:\n    Um dict com ``criados``, ``atualizados``, ``erros`` e\n    ``itens_processados``.",
-    "inputSchema": {
-      "properties": {
-        "aba": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Aba"
-        },
-        "caminho": {
-          "title": "Caminho",
-          "type": "string"
-        },
-        "coluna_titulo": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Coluna Titulo"
-        },
-        "database_id": {
-          "title": "Database Id",
-          "type": "string"
-        },
-        "renomear": {
-          "anyOf": [
-            {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Renomear"
-        },
-        "tipos": {
-          "anyOf": [
-            {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Tipos"
-        }
-      },
-      "required": [
-        "database_id",
-        "caminho"
-      ],
-      "title": "import_spreadsheetArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "import_spreadsheetDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.import_tasks": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": false,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Grava um lote de rascunhos como tarefas num database, sem duplicar.\n\nFerramenta de escrita — requer confirmação do usuário (``dry_run`` só valida e\nmostra o plano). ``pasta`` tem ``<chave>.json`` (``chave``, ``titulo``,\n``propriedades``, ``relacoes`` com ``alvo``/``coluna``/``motivo``) e ``<chave>.md``\n(o corpo); ``lote.json`` opcional traz as ``propriedades`` comuns e ``simetricas``\n(relações de mão única do próprio database que são simétricas, como \"Subtarefas\nrelacionadas\"; sem a declaração, elas são recusadas, porque podem ser hierarquia).\nValida tudo pelo schema antes de escrever, pula títulos que já existem, escreve\ncorpo só em página vazia, liga as relações nos dois sentidos e escreve \"Tarefas\nrelacionadas\" nas duas pontas. ``conferir`` relê tudo ao fim e devolve ``problemas``.",
-    "inputSchema": {
-      "properties": {
-        "conferir": {
-          "default": false,
-          "title": "Conferir",
-          "type": "boolean"
-        },
-        "database_id": {
-          "title": "Database Id",
-          "type": "string"
-        },
-        "dry_run": {
-          "default": false,
-          "title": "Dry Run",
-          "type": "boolean"
-        },
-        "paralelo": {
-          "default": 4,
-          "title": "Paralelo",
+        "largura_imagens": {
+          "default": 1400,
           "type": "integer"
         },
-        "pasta": {
-          "title": "Pasta",
+        "licenca": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pasta_cache_imagens": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "qualidade_imagens": {
+          "default": 82,
+          "type": "integer"
+        },
+        "saida_pdf": {
           "type": "string"
         },
-        "so": {
+        "tempo_limite_s": {
+          "default": 300,
+          "type": "integer"
+        },
+        "titular": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "url_original": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "caminho_markdown",
+        "saida_pdf",
+        "url_original",
+        "autor"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "artigo_pdfDictOutput",
+      "type": "object"
+    }
+  },
+  "atualizar_github": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Sincroniza o database GITHUB com os repositórios das contas: propriedades e README.\n\nArgs:\n    contas: Contas do GitHub, handles ou URLs de perfil.\n    database_id: Database de destino (padrão: o de tarefas configurado).\n    sem_readme: Atualiza só as propriedades.\n    sem_arquivados: Ignora repositórios arquivados.\n    apenas_mudancas: Pula repositório sem mudança desde a última vez.\n    contas_sem_readme: Contas em que o README não é copiado.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "apenas_mudancas": {
+          "default": false,
+          "type": "boolean"
+        },
+        "contas": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "contas_sem_readme": {
           "anyOf": [
             {
               "items": {
@@ -909,59 +309,9 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "So"
-        }
-      },
-      "required": [
-        "pasta",
-        "database_id"
-      ],
-      "title": "import_tasksArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "import_tasksDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.list_database_rows": {
-    "annotations": {
-      "destructiveHint": false,
-      "openWorldHint": true,
-      "readOnlyHint": true
-    },
-    "description": "Lista as linhas (paginas) de um database do Notion.\n\nFerramenta de leitura (read) — nao modifica dados. Resolve os *data sources*\ndo database (modelo novo do Notion) e devolve as linhas normalizadas. Use\nquando notion.read_page_content indicar que o ID e um database.\n\nArgs:\n    database_id: ID do database.\n\nReturns:\n    Um dict com ``id`` e ``linhas`` (cada uma com id, titulo e url). A lista\n    vem vazia se o database nao tiver data source acessivel a integracao.",
-    "inputSchema": {
-      "properties": {
+          "default": null
+        },
         "database_id": {
-          "title": "Database Id",
-          "type": "string"
-        }
-      },
-      "required": [
-        "database_id"
-      ],
-      "title": "list_database_rowsArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "list_database_rowsDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.list_tasks": {
-    "annotations": {
-      "destructiveHint": false,
-      "openWorldHint": true,
-      "readOnlyHint": true
-    },
-    "description": "Lista tarefas do Notion, opcionalmente filtrando por status.\n\nFerramenta de leitura (read) — nao modifica dados.\n\nArgs:\n    status: Nome da etapa para filtrar (ex.: \"Entrada\").\n            Se omitido, lista todas.\n\nReturns:\n    Lista de tarefas com id, nome, status, prazo e url.",
-    "inputSchema": {
-      "properties": {
-        "status": {
           "anyOf": [
             {
               "type": "string"
@@ -970,210 +320,390 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Status"
-        }
-      },
-      "title": "list_tasksArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "properties": {
-        "result": {
-          "items": {
-            "additionalProperties": true,
-            "type": "object"
-          },
-          "title": "Result",
-          "type": "array"
-        }
-      },
-      "required": [
-        "result"
-      ],
-      "title": "list_tasksOutput",
-      "type": "object"
-    }
-  },
-  "notion.move_database": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Move (re-parenteia) um database inteiro para outra pagina.\n\nFerramenta de escrita idempotente — requer confirmacao do usuario.\n\nArgs:\n    database_id: ID do database a mover.\n    novo_pai_id: ID da pagina que recebera o database.\n\nReturns:\n    Um dict com ``id`` e ``novo_pai``.",
-    "inputSchema": {
-      "properties": {
-        "database_id": {
-          "title": "Database Id",
-          "type": "string"
+          "default": null
         },
-        "novo_pai_id": {
-          "title": "Novo Pai Id",
-          "type": "string"
+        "sem_arquivados": {
+          "default": false,
+          "type": "boolean"
+        },
+        "sem_readme": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [
-        "database_id",
-        "novo_pai_id"
+        "contas"
       ],
-      "title": "move_databaseArguments",
       "type": "object"
     },
     "outputSchema": {
       "additionalProperties": true,
-      "title": "move_databaseDictOutput",
+      "title": "atualizar_githubDictOutput",
       "type": "object"
     }
   },
-  "notion.move_page": {
+  "atualizar_pagina_projeto": {
     "annotations": {
       "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Move (re-parenteia) uma pagina para outra pagina ou database.\n\nFerramenta de escrita idempotente — requer confirmacao do usuario.\nATENCAO: mover uma pagina que CONTEM databases e aceito pela API mas\nsilenciosamente ignorado; nesse caso use notion.move_database em cada\ndatabase e descarte a pagina vazia.\n\nArgs:\n    page_id: ID da pagina a mover.\n    novo_pai_id: ID do novo pai.\n    tipo_pai: ``\"page_id\"`` (padrao) ou ``\"database_id\"``.\n\nReturns:\n    Um dict com ``id``, ``novo_pai`` e ``tipo_pai``.",
+    "description": "Atualiza uma página de projeto com os metadados do GitHub informados.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
-        "novo_pai_id": {
-          "title": "Novo Pai Id",
+        "atualizado_em": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "descricao": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "estrelas": {
+          "default": 0,
+          "type": "integer"
+        },
+        "forks": {
+          "default": 0,
+          "type": "integer"
+        },
+        "homepage": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "linguagem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "nome_completo": {
           "type": "string"
         },
         "page_id": {
-          "title": "Page Id",
           "type": "string"
         },
-        "tipo_pai": {
-          "default": "page_id",
-          "title": "Tipo Pai",
-          "type": "string"
+        "privado": {
+          "default": false,
+          "type": "boolean"
+        },
+        "topicos": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "url_html": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
         "page_id",
-        "novo_pai_id"
+        "nome_completo"
       ],
-      "title": "move_pageArguments",
       "type": "object"
     },
     "outputSchema": {
       "additionalProperties": true,
-      "title": "move_pageDictOutput",
+      "title": "atualizar_pagina_projetoDictOutput",
       "type": "object"
     }
   },
-  "notion.move_status": {
+  "baixar_corpos": {
     "annotations": {
       "destructiveHint": false,
-      "idempotentHint": true,
+      "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Move uma tarefa para outro status no Notion.\n\nFerramenta de escrita (write) — requer confirmacao do usuario.\n\nArgs:\n    task_id: ID da tarefa no Notion.\n    status: Nova etapa (ex.: \"Assim que possível\").\n\nReturns:\n    A tarefa atualizada com id, nome, status, prazo e url.",
+    "description": "Baixa para uma pasta local o Markdown das páginas de um ``inventario``.\n\nNão altera o Notion. É demorado e retomável: repetir pula o que já baixou. Use ``limite``\npara rodar em partes.\n\nArgs:\n    inventario: JSON gravado por ``inventario``.\n    destino: Pasta dos ``<id>.md``.\n    ignorar_caminhos: Prefixos de caminho a pular, com \" / \" entre níveis.\n    ignorar_databases: IDs de databases a pular.\n    somente_databases: Só as linhas destes databases.\n    priorizar: Expressão regular: nos databases grandes, baixa antes as linhas que casam.\n    limite: No máximo N páginas nesta rodada.\n    trabalhadores: Downloads simultâneos (o Notion limita cerca de 3 por segundo).\n    incluir_arquivados: Baixa também os itens arquivados.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
-        "status": {
-          "title": "Status",
+        "destino": {
           "type": "string"
         },
-        "task_id": {
-          "title": "Task Id",
+        "ignorar_caminhos": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ignorar_databases": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "incluir_arquivados": {
+          "default": false,
+          "type": "boolean"
+        },
+        "inventario": {
           "type": "string"
+        },
+        "limite": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "priorizar": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "somente_databases": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "trabalhadores": {
+          "default": 3,
+          "type": "integer"
         }
       },
       "required": [
-        "task_id",
-        "status"
+        "inventario",
+        "destino"
       ],
-      "title": "move_statusArguments",
       "type": "object"
     },
     "outputSchema": {
       "additionalProperties": true,
-      "title": "move_statusDictOutput",
+      "title": "baixar_corposDictOutput",
       "type": "object"
     }
   },
-  "notion.read_page_content": {
+  "blocos": {
     "annotations": {
       "destructiveHint": false,
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Le uma pagina completa do Notion: propriedades PRIMEIRO, depois o corpo.\n\nFerramenta de leitura (read) — nao modifica dados. Propriedades e corpo sao\npartes da MESMA pagina; comece a leitura pelas ``propriedades`` (ha paginas\ncom mais informacao nas colunas do que no corpo) e so entao leia o\n``markdown``. Se o resultado indicar ``tipo: database``, o alvo e um\ndatabase: trabalhe nas LINHAS (localize a certa e atualize-a) em vez de\nescrever blocos soltos abaixo dele.\n\nArgs:\n    page_id: ID da pagina cujo conteudo sera lido.\n\nReturns:\n    Um dict com ``id``, ``tipo``, ``propriedades`` (coluna -> valor\n    preenchido) e ``markdown`` (vazio se a pagina nao tiver corpo); para\n    databases, ``linhas`` no lugar de ``propriedades``.",
+    "description": "Lista os blocos de uma página COM o ID de cada um, para editar, inserir depois ou apagar.\n\nArgs:\n    page_id: ID da página.\n    contendo: Só os blocos cujo texto contém este trecho.\n    completo: Traz o Markdown inteiro de cada bloco (o ``preview`` corta em 100 caracteres).\n    recursivo: Desce nos blocos com filhos, com ``nivel`` e ``pai_id``.\n    metadados: Traz autores, datas e ``tem_filhos``.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
+        "completo": {
+          "default": false,
+          "type": "boolean"
+        },
+        "contendo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "metadados": {
+          "default": false,
+          "type": "boolean"
+        },
         "page_id": {
-          "title": "Page Id",
           "type": "string"
+        },
+        "recursivo": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [
         "page_id"
       ],
-      "title": "read_page_contentArguments",
       "type": "object"
     },
     "outputSchema": {
-      "additionalProperties": {
-        "type": "string"
-      },
-      "title": "read_page_contentDictOutput",
+      "additionalProperties": true,
+      "title": "blocosDictOutput",
       "type": "object"
     }
   },
-  "notion.replace_text": {
+  "blog_para_biblioteca": {
     "annotations": {
       "destructiveHint": false,
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Troca um trecho do texto de um bloco e preserva o resto.\n\nFerramenta de escrita (write) — requer confirmacao do usuario.\n\nMencoes, equacoes, links, cores e sublinhado ficam como estavam: e o caminho\npara os blocos que ``notion.edit_block`` recusa. O trecho e texto puro, nao\nMarkdown, e precisa caber dentro de uma formatacao so.\n\nArgs:\n    block_id: ID do bloco.\n    antigo: Trecho a procurar, como aparece na pagina.\n    novo: Texto que entra no lugar; vazio apaga o trecho.\n    todas: Troca todas as ocorrencias; sem isso, mais de uma e recusada.\n\nReturns:\n    Um dict com ``id``, ``editado`` (True), ``ocorrencias`` (quantas foram\n    trocadas) e ``markdown`` (o bloco como ficou).",
+    "description": "Transforma os posts de um blog Hugo local em PDFs e rascunhos para ``importar_artigos``.\n\nNão altera o Notion. ``mapa`` é o arquivo (ou o nome de um embutido) que liga categorias a\ncolunas; ``pdfs`` e ``rascunhos`` são as pastas de saída.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
-        "antigo": {
-          "title": "Antigo",
+        "base_url": {
           "type": "string"
         },
-        "block_id": {
-          "title": "Block Id",
+        "largura_imagens": {
+          "default": 1400,
+          "type": "integer"
+        },
+        "licenca": {
+          "default": "",
           "type": "string"
         },
-        "novo": {
-          "title": "Novo",
+        "limite": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "limite_upload_mb": {
+          "default": 5,
+          "type": "number"
+        },
+        "mapa": {
           "type": "string"
         },
-        "todas": {
+        "paralelo": {
+          "default": 4,
+          "type": "integer"
+        },
+        "pasta_cache_imagens": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pdfs": {
+          "type": "string"
+        },
+        "qualidade_imagens": {
+          "default": 82,
+          "type": "integer"
+        },
+        "rascunhos": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "so_rascunhos": {
           "default": false,
-          "title": "Todas",
           "type": "boolean"
+        },
+        "tempo_limite_s": {
+          "default": 300,
+          "type": "integer"
         }
       },
       "required": [
-        "block_id",
-        "antigo",
-        "novo"
+        "repo",
+        "base_url",
+        "mapa",
+        "pdfs",
+        "rascunhos"
       ],
-      "title": "replace_textArguments",
       "type": "object"
     },
     "outputSchema": {
       "additionalProperties": true,
-      "title": "replace_textDictOutput",
+      "title": "blog_para_bibliotecaDictOutput",
       "type": "object"
     }
   },
-  "notion.search": {
+  "buscar": {
     "annotations": {
       "destructiveHint": false,
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Pesquisa paginas e databases visiveis a integracao no Notion.\n\nFerramenta de leitura (read) — nao modifica dados.\n\nArgs:\n    query: Texto para casar com o titulo. Se omitido, lista tudo o que e\n           visivel a integracao.\n\nReturns:\n    Lista de itens com id, tipo (page/database), titulo e url.",
+    "description": "Pesquisa páginas e databases visíveis à integração pelo título; sem ``query``, lista tudo.\n\nReturns:\n    Lista de itens com id, tipo (page/database), titulo e url.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "query": {
           "anyOf": [
@@ -1184,11 +714,9 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Query"
+          "default": null
         }
       },
-      "title": "searchArguments",
       "type": "object"
     },
     "outputSchema": {
@@ -1207,311 +735,298 @@
       "required": [
         "result"
       ],
-      "title": "searchOutput",
+      "title": "buscarOutput",
       "type": "object"
     }
   },
-  "notion.set_page_appearance": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Define o ícone e/ou a capa de uma página (emoji, URL ou imagem local).\n\nFerramenta de escrita — requer confirmação do usuário. Ícone ou capa que a página\njá tem são mantidos, a não ser com ``substituir``. Imagem local acima do limite\nde upload sobe comprimida.",
-    "inputSchema": {
-      "properties": {
-        "capa": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Capa"
-        },
-        "icone": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Icone"
-        },
-        "page_id": {
-          "title": "Page Id",
-          "type": "string"
-        },
-        "substituir": {
-          "default": false,
-          "title": "Substituir",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "page_id"
-      ],
-      "title": "set_page_appearanceArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "set_page_appearanceDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.sort_view": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Ordena uma view de database por uma propriedade (Views API) e confere por releitura.\n\nFerramenta de escrita idempotente — requer confirmação do usuário. Substitui a\nordenação anterior. Sem ``view_id``, usa a primeira view de tabela do database.\n``direcao``: ``desc``/``decrescente`` ou ``asc``/``crescente``.",
-    "inputSchema": {
-      "properties": {
-        "database_id": {
-          "title": "Database Id",
-          "type": "string"
-        },
-        "direcao": {
-          "default": "desc",
-          "title": "Direcao",
-          "type": "string"
-        },
-        "nome": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Nome"
-        },
-        "propriedade": {
-          "title": "Propriedade",
-          "type": "string"
-        },
-        "view_id": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "View Id"
-        }
-      },
-      "required": [
-        "database_id",
-        "propriedade"
-      ],
-      "title": "sort_viewArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": true,
-      "title": "sort_viewDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.translate_markdown": {
+  "buscar_conteudo": {
     "annotations": {
       "destructiveHint": false,
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Traduz um Markdown pelo OpenRouter, deixando blocos de código intactos.",
+    "description": "Procura uma expressão regular no texto completo baixado por ``baixar_corpos``.\n\n``buscar`` casa só o título; esta lê a ``pasta`` local. Por padrão ignora acentos e caixa.\n``margem`` são os caracteres de cada lado do trecho; ``max_trechos``, quantos por página;\n``limite``, o máximo de páginas.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
-        "idioma": {
-          "default": "português do Brasil",
-          "title": "Idioma",
+        "com_acentos": {
+          "default": false,
+          "type": "boolean"
+        },
+        "diferenciar_caixa": {
+          "default": false,
+          "type": "boolean"
+        },
+        "expressao": {
           "type": "string"
         },
-        "modelo": {
+        "limite": {
           "anyOf": [
             {
-              "type": "string"
+              "type": "integer"
             },
             {
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Modelo"
+          "default": null
         },
-        "texto": {
-          "title": "Texto",
+        "margem": {
+          "default": 90,
+          "type": "integer"
+        },
+        "max_trechos": {
+          "default": 4,
+          "type": "integer"
+        },
+        "pasta": {
           "type": "string"
         }
       },
       "required": [
-        "texto"
+        "pasta",
+        "expressao"
       ],
-      "title": "translate_markdownArguments",
-      "type": "object"
-    },
-    "outputSchema": {
-      "additionalProperties": {
-        "type": "string"
-      },
-      "title": "translate_markdownDictOutput",
-      "type": "object"
-    }
-  },
-  "notion.update_github_inventory": {
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": true,
-      "readOnlyHint": false
-    },
-    "description": "Re-sincroniza o database GITHUB com propriedades e README.\n\nFerramenta de escrita idempotente — requer confirmacao do usuario.\n\nArgs:\n    contas: Contas GitHub, handles ou URLs de perfil.\n    database_id: Database de destino. Se omitido, usa NOTION_DATABASE_ID.\n    sem_readme: Quando verdadeiro, atualiza so propriedades.\n    sem_arquivados: Quando verdadeiro, ignora repositorios arquivados.\n    apenas_mudancas: Quando verdadeiro, pula paginas existentes sem mudanca.",
-    "inputSchema": {
-      "properties": {
-        "apenas_mudancas": {
-          "default": false,
-          "title": "Apenas Mudancas",
-          "type": "boolean"
-        },
-        "contas": {
-          "items": {
-            "type": "string"
-          },
-          "title": "Contas",
-          "type": "array"
-        },
-        "database_id": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Database Id"
-        },
-        "sem_arquivados": {
-          "default": false,
-          "title": "Sem Arquivados",
-          "type": "boolean"
-        },
-        "sem_readme": {
-          "default": false,
-          "title": "Sem Readme",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "contas"
-      ],
-      "title": "update_github_inventoryArguments",
       "type": "object"
     },
     "outputSchema": {
       "additionalProperties": true,
-      "title": "update_github_inventoryDictOutput",
+      "title": "buscar_conteudoDictOutput",
       "type": "object"
     }
   },
-  "notion.update_project_page": {
+  "clonar_database": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Clona um database com todas as colunas, sem vínculo com a origem.\n\nRelações que a origem fazia consigo mesma viram auto-relações do clone; as de outros\ndatabases são preservadas. Se falhar no meio, o clone incompleto vai para a lixeira.\n\nArgs:\n    database_id: ID do database de origem.\n    titulo: Título do clone (padrão: ``\"<origem> (cópia)\"``).\n    pagina_destino: Página onde criar o clone (padrão: a pai da origem).\n    com_linhas: Copia também as linhas, com as ligações entre elas.\n    relacoes: ``\"auto-novo\"`` (padrão) ou ``\"texto\"`` (relações viram texto).\n\nReturns:\n    Um dict com ``id``, ``data_source_id``, ``titulo``, ``propriedades`` e\n    ``linhas_copiadas``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "com_linhas": {
+          "default": false,
+          "type": "boolean"
+        },
+        "database_id": {
+          "type": "string"
+        },
+        "pagina_destino": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "relacoes": {
+          "default": "auto-novo",
+          "type": "string"
+        },
+        "titulo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "database_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "clonar_databaseDictOutput",
+      "type": "object"
+    }
+  },
+  "clonar_estrutura": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Copia a forma de uma página de projeto para outra, sem o conteúdo da origem.\n\nLeva os títulos das subpáginas e o schema dos databases. ``ignorados`` diz o que não foi.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "pagina_destino_id": {
+          "type": "string"
+        },
+        "pagina_referencia_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pagina_referencia_id",
+        "pagina_destino_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "clonar_estruturaDictOutput",
+      "type": "object"
+    }
+  },
+  "coletar_artigos": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Lista os artigos de um site (feed, sitemap e links da página inicial). Leitura.\n\n``extrair`` baixa também cada artigo, com texto, markdown e contagem de palavras: a resposta\nfica grande, então prefira ``artigo_markdown`` num artigo só.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "extrair": {
+          "default": false,
+          "type": "boolean"
+        },
+        "site": {
+          "type": "string"
+        },
+        "usar_pagina_inicial": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "site"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "coletar_artigosDictOutput",
+      "type": "object"
+    }
+  },
+  "concluir": {
     "annotations": {
       "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Atualiza uma página de projeto com metadados normalizados do GitHub.\n\nFerramenta de escrita idempotente — requer confirmacao do usuario.",
+    "description": "Conclui uma tarefa. ``status_concluido`` é a etapa de conclusão (ex.: \"Concluída\").\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
-        "atualizado_em": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Atualizado Em"
-        },
-        "descricao": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Descricao"
-        },
-        "estrelas": {
-          "default": 0,
-          "title": "Estrelas",
-          "type": "integer"
-        },
-        "forks": {
-          "default": 0,
-          "title": "Forks",
-          "type": "integer"
-        },
-        "homepage": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Homepage"
-        },
-        "linguagem": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Linguagem"
-        },
-        "nome_completo": {
-          "title": "Nome Completo",
+        "status_concluido": {
           "type": "string"
         },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "status_concluido"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "concluirDictOutput",
+      "type": "object"
+    }
+  },
+  "conteudo": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Lê uma página completa: propriedades PRIMEIRO, depois o corpo em Markdown.\n\nPropriedades e corpo são partes da MESMA página; há páginas com mais informação nas colunas\ndo que no corpo. Se vier ``tipo: database`` ou ``databases_dentro``, o conteúdo de verdade\nsão as LINHAS: localize a certa e trabalhe nela, em vez de escrever blocos soltos abaixo da\ntabela.\n\nArgs:\n    page_id: ID da página (ou do database) a ler.\n\nReturns:\n    Um dict com ``id``, ``tipo``, ``propriedades`` (coluna -> valor preenchido) e\n    ``markdown`` (vazio se não houver corpo); para databases, ``linhas`` no lugar de\n    ``propriedades``. ``databases_dentro`` e ``aviso`` só vêm quando há o que avisar.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
         "page_id": {
-          "title": "Page Id",
           "type": "string"
-        },
-        "privado": {
+        }
+      },
+      "required": [
+        "page_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "conteudoDictOutput",
+      "type": "object"
+    }
+  },
+  "copiar_corpo": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Copia o corpo de uma página para o fim de outra, bloco a bloco, sem passar por Markdown.\n\nPreserva tabela, colunas, callout e menção. Subpágina, database e arquivo hospedado no\nNotion ficam em ``ignorados``.\n\nArgs:\n    origem_id: Página de onde ler.\n    destino_id: Página que recebe os blocos.\n    so_se_vazio: Não escreve se o destino já tiver algum bloco.\n    mesmo_com_database: Aceita um destino que contém database.\n    dry_run: Só mostra a contagem por tipo.\n    conferir: Relê o destino e compara a contagem.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "conferir": {
           "default": false,
-          "title": "Privado",
           "type": "boolean"
         },
-        "topicos": {
+        "destino_id": {
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        },
+        "mesmo_com_database": {
+          "default": false,
+          "type": "boolean"
+        },
+        "origem_id": {
+          "type": "string"
+        },
+        "so_se_vazio": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "origem_id",
+        "destino_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "copiar_corpoDictOutput",
+      "type": "object"
+    }
+  },
+  "criar": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Cria uma linha no database de tarefas ou em qualquer outro, com colunas e corpo.\n\nArgs:\n    nome: Título da linha.\n    status: Etapa inicial (ex.: \"Entrada\").\n    prazo: Data no formato AAAA-MM-DD.\n    duracao: Esforço (ex.: \"Dias\").\n    areas: IDs das áreas da vida.\n    database_id: Database de destino, se não for o de tarefas.\n    propriedades: Outras colunas, ``nome -> valor`` (listas em CSV). Confira os nomes em\n        ``schema``. Uma URL do GitHub em \"URL de referência\" resolve \"Projeto\".\n    conteudo: Corpo da linha, em Markdown.\n    pular_existente: Se já houver linha com este título, devolve o ID dela e não cria.\n    estrito: Recusa URL, projeto ou título fora do padrão antes de gravar.\n    dry_run: Só confere e mostra o plano.\n\nReturns:\n    A linha criada, com os campos de ``listar`` e o que foi gravado a mais. Campo que não\n    cabe no database é recusado antes de criar. Se algo falhar depois da criação, o erro\n    traz o ID: complete a linha, não crie outra.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "areas": {
           "anyOf": [
             {
               "items": {
@@ -1523,10 +1038,9 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Topicos"
+          "default": null
         },
-        "url_html": {
+        "conteudo": {
           "anyOf": [
             {
               "type": "string"
@@ -1535,62 +1049,2607 @@
               "type": "null"
             }
           ],
-          "default": null,
-          "title": "Url Html"
+          "default": null
+        },
+        "database_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        },
+        "duracao": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "estrito": {
+          "default": false,
+          "type": "boolean"
+        },
+        "nome": {
+          "type": "string"
+        },
+        "prazo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "propriedades": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pular_existente": {
+          "default": false,
+          "type": "boolean"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
-        "page_id",
-        "nome_completo"
+        "nome"
       ],
-      "title": "update_project_pageArguments",
       "type": "object"
     },
     "outputSchema": {
       "additionalProperties": true,
-      "title": "update_project_pageDictOutput",
+      "title": "criarDictOutput",
       "type": "object"
     }
   },
-  "notion.upload_file": {
+  "criar_database": {
     "annotations": {
       "destructiveHint": false,
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Sobe um arquivo local e anexa numa propriedade de arquivos.\n\nAceita ate 20 MB, ou 5 MB no plano gratuito do Notion.\n\nFerramenta de escrita (write) — requer confirmacao do usuario. Por padrao\no anexo e acrescentado aos existentes, sem apagar nada.\n\nArgs:\n    page_id: Linha de database que recebe o anexo.\n    caminho: Arquivo local a subir.\n    propriedade: Nome da propriedade de arquivos (padrao: \"Arquivos e mídia\").\n    substituir: Troca os anexos existentes em vez de acrescentar.\n\nReturns:\n    Um dict com ``upload_id``, ``arquivo`` e ``total_anexos``.",
+    "description": "Cria um database numa página, com colunas tipadas.\n\nArgs:\n    pagina_id: Página que recebe o database.\n    titulo: Título do database.\n    propriedades: ``coluna -> tipo`` (titulo, texto, numero, data, select, multi_select,\n        checkbox, email, url, telefone, pessoas, arquivos; ``select:A,B`` já cria opções).\n        Sem coluna 'titulo', a coluna \"Nome\" é criada.\n    is_inline: Cria embutido no corpo da página.\n    icone: Emoji usado como ícone.\n    descricao: Descrição do database.\n    prefixo_id: Cria a coluna \"ID\" (unique_id) com este prefixo, único no workspace.\n\nReturns:\n    Um dict com ``id``, ``titulo``, ``url`` e ``propriedades``.\n\nGrava: confirme com o usuário antes.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
-        "caminho": {
-          "title": "Caminho",
-          "type": "string"
+        "descricao": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
-        "page_id": {
-          "title": "Page Id",
-          "type": "string"
+        "icone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
-        "propriedade": {
-          "default": "Arquivos e mídia",
-          "title": "Propriedade",
-          "type": "string"
-        },
-        "substituir": {
+        "is_inline": {
           "default": false,
-          "title": "Substituir",
           "type": "boolean"
+        },
+        "pagina_id": {
+          "type": "string"
+        },
+        "prefixo_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "propriedades": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "titulo": {
+          "type": "string"
         }
       },
       "required": [
-        "page_id",
-        "caminho"
+        "pagina_id",
+        "titulo"
       ],
-      "title": "upload_fileArguments",
       "type": "object"
     },
     "outputSchema": {
       "additionalProperties": true,
-      "title": "upload_fileDictOutput",
+      "title": "criar_databaseDictOutput",
+      "type": "object"
+    }
+  },
+  "criar_subpagina": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Cria uma página dentro de outra. Para linha de database, use ``criar``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "markdown": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pagina_pai_id": {
+          "type": "string"
+        },
+        "titulo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pagina_pai_id",
+        "titulo"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "criar_subpaginaDictOutput",
+      "type": "object"
+    }
+  },
+  "database_atual": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Database de tarefas em uso: id, título, URL e fontes de dados.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "database_atualDictOutput",
+      "type": "object"
+    }
+  },
+  "databases": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Lista os databases visíveis à integração, na ordem do Notion.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Result",
+          "type": "array"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "databasesOutput",
+      "type": "object"
+    }
+  },
+  "editar": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Edita um ou mais campos de uma tarefa; mover e concluir são mudar o ``status``.\n\nOs valores aceitos em ``status`` e ``duracao`` estão em ``opcoes``. ``areas`` são IDs, e a\nlista vazia tira todas. Para outra coluna, use ``editar_linha``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "areas": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "duracao": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "nome": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "prazo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "editarDictOutput",
+      "type": "object"
+    }
+  },
+  "editar_bloco": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Substitui o texto de um bloco existente por uma linha de Markdown.\n\nO bloco é lido antes: texto sem prefixo mantém o tipo atual, e num bloco de código o texto\ninteiro é o código, com o recuo inicial. \"5. \", \"- \" e \"> \" de outro tipo são o começo do\ntexto (\"5. Desligar\" num título grava o título \"5. Desligar\"). Os demais prefixos de outro\ntipo, várias linhas (fora de código) e texto que perderia menção, equação, sublinhado ou cor\nsão recusados antes de gravar; num bloco desses, use ``trocar_trecho``.\n\nArgs:\n    block_id: ID do bloco a editar.\n    markdown: Nova linha de conteúdo, em Markdown.\n    aceitar_perda_de_formatacao: Grava mesmo perdendo menção, equação, sublinhado ou cor.\n        Só com o aval do usuário para aquela perda.\n\nReturns:\n    Um dict com ``id``, ``editado`` (True), ``tipo``, ``markdown`` (o bloco como ficou) e\n    ``editado_em``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "aceitar_perda_de_formatacao": {
+          "default": false,
+          "type": "boolean"
+        },
+        "block_id": {
+          "type": "string"
+        },
+        "markdown": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "block_id",
+        "markdown"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "editar_blocoDictOutput",
+      "type": "object"
+    }
+  },
+  "editar_linha": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Edita as colunas de uma linha de qualquer database. Faça ISTO antes de escrever o corpo.\n\nArgs:\n    page_id: ID da linha.\n    valores: ``coluna -> valor novo``. Listas (multi_select, relação) em CSV; texto vazio\n        limpa a coluna. Uma URL do GitHub em \"URL de referência\" resolve \"Projeto\".\n    acrescentos: ``coluna de texto -> texto`` a somar ao fim do que já está lá.\n    estrito: Recusa URL, projeto ou título fora do padrão antes de gravar.\n    dry_run: Só mostra o plano.\n\nReturns:\n    Um dict com ``id`` e ``atualizadas`` (coluna -> tipo da coluna gravada). Para ver o\n    valor como ficou, leia a linha com ``conteudo``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "acrescentos": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        },
+        "estrito": {
+          "default": false,
+          "type": "boolean"
+        },
+        "page_id": {
+          "type": "string"
+        },
+        "valores": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "page_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "editar_linhaDictOutput",
+      "type": "object"
+    }
+  },
+  "escrever": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Acrescenta conteúdo (em Markdown) a uma página, no fim dela ou num ponto escolhido.\n\nNão apaga nada.\n\nArgs:\n    page_id: ID da página que recebe o conteúdo.\n    markdown: Texto em Markdown (títulos, listas, código, etc.). O recuo é conteúdo.\n    apos: ID do bloco depois do qual o conteúdo entra.\n    inicio: Põe o conteúdo no começo da página.\n    mesmo_com_database: Escreve mesmo que a página contenha um database. Quase nunca é o\n        que se quer: o conteúdo dela são as linhas.\n\nReturns:\n    Um dict com ``id``, ``blocos_anexados`` (quantidade), ``blocos_criados`` (``id`` e\n    ``tipo`` de cada bloco de topo) e ``posicao``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "apos": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "inicio": {
+          "default": false,
+          "type": "boolean"
+        },
+        "markdown": {
+          "type": "string"
+        },
+        "mesmo_com_database": {
+          "default": false,
+          "type": "boolean"
+        },
+        "page_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "page_id",
+        "markdown"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "escreverDictOutput",
+      "type": "object"
+    }
+  },
+  "exemplo": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Traz de 2 a 4 linhas de um database (o de tarefas, se omitido) com colunas e corpo.\n\nServe para ver o padrão de preenchimento antes de criar uma linha.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "database_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "n": {
+          "default": 3,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "exemploDictOutput",
+      "type": "object"
+    }
+  },
+  "exportar_docx": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Exporta relatórios diários para DOCX numa pasta local, um arquivo por dia.\n\nNão altera o Notion. ``de`` e ``ate`` em ``AAAA-MM-DD``; ``campo_data`` é a coluna de data\ndo filtro.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "ate": {
+          "type": "string"
+        },
+        "campo_data": {
+          "default": "Data",
+          "type": "string"
+        },
+        "database_id": {
+          "type": "string"
+        },
+        "de": {
+          "type": "string"
+        },
+        "saida": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "database_id",
+        "de",
+        "ate",
+        "saida"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "exportar_docxDictOutput",
+      "type": "object"
+    }
+  },
+  "garantir_coluna": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Acrescenta uma coluna a um database, se ela ainda não existir. Não apaga nada.\n\nArgs:\n    database_id: ID do database.\n    nome_coluna: Nome da coluna.\n    tipo: titulo, texto, numero, data, select, multi_select, checkbox, email, url,\n        telefone, pessoas, arquivos ou relacao.\n    opcoes: Opções iniciais de select e multi_select.\n    relacionar_com: Database alvo, obrigatório no tipo ``relacao``. O Notion cria a coluna\n        espelho lá.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "database_id": {
+          "type": "string"
+        },
+        "nome_coluna": {
+          "type": "string"
+        },
+        "opcoes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "relacionar_com": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tipo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "database_id",
+        "nome_coluna",
+        "tipo"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "garantir_colunaDictOutput",
+      "type": "object"
+    }
+  },
+  "gerar_capa": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Desenha uma capa 1500x600 original (tipografia e formas abstratas). Cria arquivo local.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "estilo": {
+          "default": "claro",
+          "type": "string"
+        },
+        "saida_png": {
+          "type": "string"
+        },
+        "subtitulo": {
+          "type": "string"
+        },
+        "titulo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "titulo",
+        "subtitulo",
+        "saida_png"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "gerar_capaDictOutput",
+      "type": "object"
+    }
+  },
+  "importar_artigo": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Lê uma página como artigo para publicar: título, Markdown e imagens com legenda.\n\nNão altera o Notion. O Markdown é o de blog (listas compactas, numeração real): não o regrave\nno Notion. Com ``pasta_imagens``, baixa as imagens para lá; sem ela, devolve as URLs, que\nexpiram em cerca de 1 hora.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "page_id": {
+          "type": "string"
+        },
+        "pasta_imagens": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "page_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "importar_artigoDictOutput",
+      "type": "object"
+    }
+  },
+  "importar_artigos": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Grava rascunhos (``<chave>.json``/``.md``) numa biblioteca sem duplicar nem apagar.\n\n``<chave>.sinopse.md``, opcional, abre o corpo da linha nova; ``sem_sinopse`` lista as que\nficaram sem.\n\nArgs:\n    pasta_rascunhos: Pasta local com os rascunhos.\n    database_id: Database de destino.\n    opcoes_livres: Colunas em que qualquer opção nova de select pode ser criada.\n    nao_completar: ``\"COLUNA=VALOR\"``: linha com esse valor não é completada.\n    dry_run: Só mostra o plano.\n    opcoes_novas: ``\"COLUNA=VALOR\"``: opções de select que podem ser criadas.\n    paralelo: Linhas gravadas ao mesmo tempo.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "database_id": {
+          "type": "string"
+        },
+        "dry_run": {
+          "default": true,
+          "type": "boolean"
+        },
+        "nao_completar": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "opcoes_livres": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "opcoes_novas": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "paralelo": {
+          "default": 1,
+          "type": "integer"
+        },
+        "pasta_rascunhos": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pasta_rascunhos",
+        "database_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "importar_artigosDictOutput",
+      "type": "object"
+    }
+  },
+  "importar_planilha": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Importa uma planilha local (.xlsx/.csv) para um database do Notion.\n\nRepetir atualiza em vez de duplicar: cada linha é achada pela coluna \"Origem\" (arquivo:linha)\nou pela ``chave``.\n\nArgs:\n    database_id: Database de destino.\n    caminho: Arquivo .xlsx ou .csv local.\n    aba: Aba do .xlsx (padrão: a ativa).\n    coluna_titulo: Coluna que vira o título da linha (padrão: a primeira).\n    tipos: ``coluna -> tipo`` (numero, data, select, checkbox, email, url, telefone;\n        padrão: texto). Números e datas aceitam o formato brasileiro; valor inválido vai\n        para \"Observações\".\n    renomear: ``coluna -> nome da propriedade`` no Notion.\n    chave: Coluna que identifica a linha no lugar do número dela, para planilha que muda\n        de ordem.\n    dry_run: Só simula.\n\nReturns:\n    Um dict com ``criados``, ``atualizados``, ``erros``, ``itens_processados``,\n    ``falhas`` (o motivo de cada erro), ``conflitos`` e ``simulado``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "aba": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "caminho": {
+          "type": "string"
+        },
+        "chave": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "coluna_titulo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "database_id": {
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        },
+        "renomear": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tipos": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "database_id",
+        "caminho"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "importar_planilhaDictOutput",
+      "type": "object"
+    }
+  },
+  "importar_tarefas": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Grava um lote de rascunhos como tarefas num database, sem duplicar.\n\n``dry_run`` só valida e mostra o plano. ``pasta`` tem ``<chave>.json`` (``chave``, ``titulo``,\n``propriedades``, ``relacoes`` com ``alvo``/``coluna``/``motivo``) e ``<chave>.md``\n(o corpo); ``lote.json`` opcional traz as ``propriedades`` comuns e ``simetricas``\n(relações de mão única do próprio database que são simétricas, como \"Subtarefas\nrelacionadas\"; sem a declaração, elas são recusadas, porque podem ser hierarquia).\nValida tudo pelo schema antes de escrever, pula títulos que já existem, escreve\ncorpo só em página vazia, liga as relações nos dois sentidos e escreve \"Tarefas\nrelacionadas\" nas duas pontas. ``conferir`` relê tudo ao fim e devolve ``problemas``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "conferir": {
+          "default": false,
+          "type": "boolean"
+        },
+        "database_id": {
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        },
+        "paralelo": {
+          "default": 4,
+          "type": "integer"
+        },
+        "pasta": {
+          "type": "string"
+        },
+        "so": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "pasta",
+        "database_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "importar_tarefasDictOutput",
+      "type": "object"
+    }
+  },
+  "inspecionar_estrutura": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Lê a árvore de subpáginas e databases de uma página, até ``profundidade`` níveis.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "pagina_id": {
+          "type": "string"
+        },
+        "profundidade": {
+          "default": 3,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pagina_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "inspecionar_estruturaDictOutput",
+      "type": "object"
+    }
+  },
+  "inventario": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Grava num JSON local cada página e database visível, com datas, caminho e colunas.\n\nNão altera o Notion. Leva cerca de 1 minuto para 4 mil itens. O arquivo é a entrada de\n``baixar_corpos``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "filtro": {
+          "anyOf": [
+            {
+              "enum": [
+                "page",
+                "database"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "saida": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "saida"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "inventarioDictOutput",
+      "type": "object"
+    }
+  },
+  "ler": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Lê uma tarefa do database de tarefas pelo ID. Para qualquer outra página, ``conteudo``.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "lerDictOutput",
+      "type": "object"
+    }
+  },
+  "ler_bloco": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Lê um bloco pelo ID: Markdown inteiro com os filhos, tipo, pai e datas.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "block_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "block_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "ler_blocoDictOutput",
+      "type": "object"
+    }
+  },
+  "limpar": {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Apaga de uma vez o corpo de uma página.\n\nO que não se recria a partir de Markdown (imagem, arquivo, subpágina, database...) fica, com\no motivo em ``blocos_preservados``; ``apagar_tudo`` leva também esses. Para desfazer, passe\n``blocos_apagados_ids`` a ``restaurar_bloco``. Sem ``confirmar``, nada muda.\n\nDESTRUTIVA: confirme com o usuário e mande confirmar=true.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "apagar_tudo": {
+          "default": false,
+          "type": "boolean"
+        },
+        "confirmar": {
+          "default": false,
+          "type": "boolean"
+        },
+        "page_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "page_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "limparDictOutput",
+      "type": "object"
+    }
+  },
+  "linhas": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Lista as linhas (páginas) de um database. Use quando ``conteudo`` disser que o ID é um.\n\nArgs:\n    database_id: ID do database.\n    completo: Traz também as propriedades preenchidas de cada linha.\n\nReturns:\n    Um dict com ``id`` e ``linhas`` (cada uma com id, titulo e url). A lista vem vazia se\n    o database não tiver data source acessível à integração.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "completo": {
+          "default": false,
+          "type": "boolean"
+        },
+        "database_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "database_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "linhasDictOutput",
+      "type": "object"
+    }
+  },
+  "listar": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Lista as tarefas do database de tarefas, todas ou só as que passam nos filtros.\n\nArgs:\n    status: Nome da etapa (ex.: \"Entrada\").\n    duracao: Nome do esforço (ex.: \"Dias\").\n    areas: IDs das áreas da vida.\n\nReturns:\n    Tarefas com id, nome, status, prazo, duracao, areas (IDs), areas_nomes e url.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "areas": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "duracao": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "title": "Result",
+          "type": "array"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "listarOutput",
+      "type": "object"
+    }
+  },
+  "mapear": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Resume o que a integração vê: totais, raízes, títulos repetidos e órfãos.\n\nNão altera o Notion. ``saida`` (JSON) e ``html`` gravam o mapa completo em arquivos locais,\ncom as linhas de cada database.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "html": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "limite_duplicatas": {
+          "default": 10,
+          "type": "integer"
+        },
+        "page_size": {
+          "default": 100,
+          "type": "integer"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "saida": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "mapearDictOutput",
+      "type": "object"
+    }
+  },
+  "modelos_listar": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Lista os modelos nativos (templates) de um database.\n\n``fonte`` é o data source, para o database que tem mais de um.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "database_id": {
+          "type": "string"
+        },
+        "fonte": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "database_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "modelos_listarDictOutput",
+      "type": "object"
+    }
+  },
+  "modelos_preencher": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Preenche os modelos vazios de um database com nome, colunas e corpo.\n\n``manifesto`` é um JSON local: lista de ``{\"nome\", \"arquivo\" (Markdown) ou \"copiar_de\" (página\nde origem), \"propriedades\"}``. Modelo já preenchido fica como está. ``dry_run`` só mostra\nqual receberia cada item.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "database_id": {
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        },
+        "fonte": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "manifesto": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "database_id",
+        "manifesto"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "modelos_preencherDictOutput",
+      "type": "object"
+    }
+  },
+  "montar_estrutura_projeto": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Aplica numa página o padrão fixo de projeto do workspace.\n\nSão as seções \"Acompanhamento\" (4 subpáginas) e \"Planejamento e documentação\" (2 databases).\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "pagina_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pagina_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "montar_estrutura_projetoDictOutput",
+      "type": "object"
+    }
+  },
+  "mover": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Move uma tarefa para outro status (o nome da etapa, como em ``opcoes``).\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "task_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "status"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "moverDictOutput",
+      "type": "object"
+    }
+  },
+  "mover_database": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Move um database inteiro para outra página.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "database_id": {
+          "type": "string"
+        },
+        "novo_pai_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "database_id",
+        "novo_pai_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "mover_databaseDictOutput",
+      "type": "object"
+    }
+  },
+  "mover_pagina": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Move uma página para outra página ou database, prevendo o que muda nas colunas.\n\nMovimento que perderia o valor de uma coluna é recusado antes de mover, com a lista das\nperdas. Depois de mover, o pai é relido. Página que CONTÉM databases não se move por aqui (a\nAPI aceita e ignora): use ``mover_database`` em cada um.\n\nArgs:\n    page_id: ID da página a mover.\n    novo_pai_id: ID do novo pai.\n    tipo_pai: ``\"page_id\"`` (padrão), ``\"database_id\"`` ou ``\"data_source_id\"``.\n    dry_run: Só devolve a previsão, sem mover.\n    aceitar_perdas: Move mesmo perdendo valores de colunas.\n\nReturns:\n    Um dict com ``id``, ``novo_pai``, ``tipo_pai``, ``dry_run``, a previsão das colunas\n    (acrescentadas no destino, perdidas, mantidas e calculadas) e ``aviso``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "aceitar_perdas": {
+          "default": false,
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        },
+        "novo_pai_id": {
+          "type": "string"
+        },
+        "page_id": {
+          "type": "string"
+        },
+        "tipo_pai": {
+          "default": "page_id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "page_id",
+        "novo_pai_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "mover_paginaDictOutput",
+      "type": "object"
+    }
+  },
+  "normalizar_nomes": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Renomeia colunas e opções de um database (o de tarefas, se omitido) para nomes claros.\n\n``dry_run`` (padrão) só mostra o plano.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "database_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dry_run": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "normalizar_nomesDictOutput",
+      "type": "object"
+    }
+  },
+  "opcoes": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Valores aceitos em status, duração e áreas do database de tarefas.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "opcoesDictOutput",
+      "type": "object"
+    }
+  },
+  "ordenar_view": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Ordena uma view de database por uma propriedade e confere por releitura.\n\nSubstitui a ordenação anterior. Sem ``view_id``, usa a primeira view do ``tipo`` (``table``,\n``board``, ``list``...) no database, ou a de ``nome``. ``direcao``: ``desc`` ou ``asc``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "database_id": {
+          "type": "string"
+        },
+        "direcao": {
+          "default": "desc",
+          "type": "string"
+        },
+        "nome": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "propriedade": {
+          "type": "string"
+        },
+        "tipo": {
+          "default": "table",
+          "type": "string"
+        },
+        "view_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "database_id",
+        "propriedade"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "ordenar_viewDictOutput",
+      "type": "object"
+    }
+  },
+  "registrar_publicacao": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Grava na linha do artigo a URL do post e o status de publicado.\n\nAcha as colunas pelo tipo e pelo nome e nunca inventa coluna nem opção: sem certeza, não\ngrava e diz por quê em ``avisos``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "page_id": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "page_id",
+        "url"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "registrar_publicacaoDictOutput",
+      "type": "object"
+    }
+  },
+  "registro_diario_estimar": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Estima horas, hora de acordar, sono e produtividade de cada dia do Registro diário.\n\nUsa os commits do GitHub de ``autor`` (``GITHUB_TOKEN`` no ambiente para ver\nrepositórios privados) e os blocos ``HH:MM–HH:MM`` dos relatórios diários\n(``relatorios_id``). ``trabalho`` são trechos de nome que contam como trabalho; o\nresto conta como projeto pessoal. Sem ``aplicar`` só mostra; com ``aplicar`` grava\nnos campos vazios, e ``sobrescrever`` troca também\nos preenchidos. Banho nunca é estimado. Datas em ``AAAA-MM-DD``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "aplicar": {
+          "default": false,
+          "type": "boolean"
+        },
+        "ate": {
+          "type": "string"
+        },
+        "autor": {
+          "type": "string"
+        },
+        "database_id": {
+          "type": "string"
+        },
+        "de": {
+          "type": "string"
+        },
+        "relatorios_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sobrescrever": {
+          "default": false,
+          "type": "boolean"
+        },
+        "trabalho": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "database_id",
+        "de",
+        "ate",
+        "autor"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "registro_diario_estimarDictOutput",
+      "type": "object"
+    }
+  },
+  "registro_diario_garantir": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Cria a linha de um dia no Registro diário só se ela não existir (nunca duplica).\n\n``data`` em ``AAAA-MM-DD``. O título vira ``DD-MM-AAAA``; ``valores`` são outras\ncolunas com informação real\n(nunca invente rotina); ``conteudo`` é o corpo em Markdown, escrito depois das\npropriedades. Se o dia já existe, nada muda e ``criado`` volta ``False``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "conteudo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "data": {
+          "type": "string"
+        },
+        "database_id": {
+          "type": "string"
+        },
+        "status": {
+          "default": "Aberto",
+          "type": "string"
+        },
+        "valores": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "database_id",
+        "data"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "registro_diario_garantirDictOutput",
+      "type": "object"
+    }
+  },
+  "registro_diario_pendencias": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Cria o dia no Registro diário levando as tarefas não concluídas do dia anterior.\n\n``dry_run`` só mostra a prévia. ``data`` em ``AAAA-MM-DD``; a origem é ``origem_id``\nou o último dia\nregistrado antes. Tarefa pendente vai inteira (passos e notas), bloco a bloco;\nconcluída fica na origem. ``valores`` são colunas com informação real (nunca\ninvente rotina); ``fecho`` é o Markdown depois das tarefas (anotações e resumo).\nSe o dia já existe, nada muda e ``criado`` volta ``False``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "data": {
+          "type": "string"
+        },
+        "database_id": {
+          "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        },
+        "fecho": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "origem_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "default": "Aberto",
+          "type": "string"
+        },
+        "valores": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "database_id",
+        "data"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "registro_diario_pendenciasDictOutput",
+      "type": "object"
+    }
+  },
+  "relacionar": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Liga duas linhas por uma coluna de relação, NOS DOIS SENTIDOS.\n\nPela API, a relação de mão única só aparece no lado gravado; esta operação descobre isso e\ngrava as duas pontas, sem tirar as ligações que já existem. ``desfazer`` remove a ligação.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "coluna": {
+          "type": "string"
+        },
+        "desfazer": {
+          "default": false,
+          "type": "boolean"
+        },
+        "page_a": {
+          "type": "string"
+        },
+        "page_b": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "page_a",
+        "page_b",
+        "coluna"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "relacionarDictOutput",
+      "type": "object"
+    }
+  },
+  "relatorio_do_dia": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Cria ou complementa a linha de um dia num database de Relatórios diários.\n\nIdempotente pela data: num dia que já existe, o corpo novo entra depois do que já estava e\nas colunas ficam como estão.\n\nArgs:\n    database_id: Database dos relatórios.\n    corpo: O relato completo, em Markdown. SEMPRE vai aqui, nunca numa coluna.\n    data: ``AAAA-MM-DD`` (padrão: hoje).\n    resumo: Uma frase que se entende sozinha.\n    o_que_fiz: Poucas linhas.\n    bloqueios: Limitações, resumidas.\n    proximos_passos: O que vem depois.\n    status: Valor da coluna \"Status\".\n    area: Valor da coluna \"Área\".\n    permitir_corpo_vazio: Uso excepcional: grava só as colunas.\n\nReturns:\n    Um dict com ``data``, ``id``, ``acao``, ``blocos_escritos``, ``url`` e, se uma coluna\n    ficou longa demais, ``avisos``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "area": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bloqueios": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "corpo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "data": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "database_id": {
+          "type": "string"
+        },
+        "o_que_fiz": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "permitir_corpo_vazio": {
+          "default": false,
+          "type": "boolean"
+        },
+        "proximos_passos": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "resumo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "database_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "relatorio_do_diaDictOutput",
+      "type": "object"
+    }
+  },
+  "relatorios_do_git": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Reconstrói relatórios diários do histórico de vários repositórios locais, um por dia.\n\nIdempotente pela data: dia que já tem relatório é complementado, nunca sobrescrito, e as\ncolunas dele ficam intactas, porque costumam contar o mesmo dia com mais contexto.\n\nArgs:\n    database_id: Database dos relatórios.\n    repositorios: ``nome no relatório -> caminho do repositório``.\n    descobrir: Pastas a varrer (até 3 níveis); inclui todo repositório git encontrado.\n    desde: Primeiro dia, ``AAAA-MM-DD``.\n    ate: Último dia, ``AAAA-MM-DD``.\n    autor: Filtro de autor, como ``git --author``.\n    area: Valor da coluna \"Área\" nos dias novos.\n    status: Valor da coluna \"Status\" nos dias novos.\n    sem_estatisticas: Não coleta arquivos e linhas por commit.\n    dry_run: Só mostra os dias que seriam escritos.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "area": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ate": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "autor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "database_id": {
+          "type": "string"
+        },
+        "descobrir": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "desde": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        },
+        "repositorios": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sem_estatisticas": {
+          "default": false,
+          "type": "boolean"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "database_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "relatorios_do_gitDictOutput",
+      "type": "object"
+    }
+  },
+  "remover_coluna": {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Remove uma coluna de um database, com os valores dela em TODAS as linhas.\n\nNão há como desfazer pela API. A coluna de título é recusada. Sem ``confirmar``, nada muda.\n\nDESTRUTIVA: confirme com o usuário e mande confirmar=true.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "coluna": {
+          "type": "string"
+        },
+        "confirmar": {
+          "default": false,
+          "type": "boolean"
+        },
+        "database_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "database_id",
+        "coluna"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "remover_colunaDictOutput",
+      "type": "object"
+    }
+  },
+  "renomear_coluna": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Renomeia uma coluna de um database, sem tocar no tipo, nas opções nem nas linhas.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "database_id": {
+          "type": "string"
+        },
+        "nome_atual": {
+          "type": "string"
+        },
+        "novo_nome": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "database_id",
+        "nome_atual",
+        "novo_nome"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "renomear_colunaDictOutput",
+      "type": "object"
+    }
+  },
+  "renomear_database": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Troca o título de um database.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "database_id": {
+          "type": "string"
+        },
+        "novo_titulo": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "database_id",
+        "novo_titulo"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "renomear_databaseDictOutput",
+      "type": "object"
+    }
+  },
+  "reordenar_bloco": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Move um bloco de texto para outra posição da mesma página. Ele ganha um ID NOVO.\n\nA API não move blocos: isto grava um backup local em JSON, cria a cópia e só então apaga o\noriginal. Subpágina, database, tabela, imagem e bloco com filhos são recusados. Informe\n``apos`` (ID do bloco irmão) ou ``inicio``. Para inserir texto novo, use ``escrever``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "apos": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bloco_id": {
+          "type": "string"
+        },
+        "dir_backup": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "inicio": {
+          "default": false,
+          "type": "boolean"
+        },
+        "pagina_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pagina_id",
+        "bloco_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "reordenar_blocoDictOutput",
+      "type": "object"
+    }
+  },
+  "restaurar_bloco": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Tira blocos da lixeira pelo ID: desfaz ``apagar_bloco``, ``limpar`` e\n``substituir_conteudo``.\n\nO bloco volta no FIM da página, com o mesmo ID e os filhos. Subpágina e database não voltam\npor aqui: restaure pela Lixeira do Notion.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "block_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "block_ids"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "restaurar_blocoDictOutput",
+      "type": "object"
+    }
+  },
+  "schema": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Descreve as colunas de um database: tipo, opções válidas, calculadas e relações.\n\nLEIA ISTO antes de escrever num database que você não conhece: o nome da coluna tem de ser\nexato, e a relação de mão única precisa de ``relacionar``. ``so_editaveis`` deixa de fora o\nque o Notion calcula.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "database_id": {
+          "type": "string"
+        },
+        "so_editaveis": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "database_id"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "schemaDictOutput",
+      "type": "object"
+    }
+  },
+  "sinopses_gravar": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Grava as sinopses de uma pasta no corpo das páginas, sem apagar nada.\n\nRepetir não duplica. ``complemento`` usa o formato B, depois da Sinopse atual; ``log`` é um\nJSON local que guarda o que já foi feito.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "complemento": {
+          "default": false,
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "type": "boolean"
+        },
+        "log": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "paralelo": {
+          "default": 3,
+          "type": "integer"
+        },
+        "pasta": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pasta"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "sinopses_gravarDictOutput",
+      "type": "object"
+    }
+  },
+  "sinopses_pendentes": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Separa as linhas sem sinopse e grava em ``saida`` os dossiês para quem vai redigir.\n\nNão altera o Notion. Com ``repo_blog`` (Hugo) e ``base_url``, usa o texto do post.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "coluna_data": {
+          "default": "Data de lançamento",
+          "type": "string"
+        },
+        "coluna_url": {
+          "default": "URL da fonte",
+          "type": "string"
+        },
+        "database_id": {
+          "type": "string"
+        },
+        "lote": {
+          "default": 25,
+          "type": "integer"
+        },
+        "paralelo": {
+          "default": 3,
+          "type": "integer"
+        },
+        "repo_blog": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "saida": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "database_id",
+        "saida"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "sinopses_pendentesDictOutput",
+      "type": "object"
+    }
+  },
+  "sinopses_validar": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Confere os ``<id>.md`` de sinopse de uma pasta antes de ``sinopses_gravar``.\n\nFalha com a lista dos problemas. ``complemento`` valida o formato B; ``ids_esperados``, que\nnenhum arquivo falte.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "coluna_autor": {
+          "default": "Author",
+          "type": "string"
+        },
+        "coluna_data": {
+          "default": "Data de lançamento",
+          "type": "string"
+        },
+        "complemento": {
+          "default": false,
+          "type": "boolean"
+        },
+        "database_id": {
+          "type": "string"
+        },
+        "ids_esperados": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pasta": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "database_id",
+        "pasta"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "sinopses_validarDictOutput",
+      "type": "object"
+    }
+  },
+  "substituir_conteudo": {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Troca o corpo inteiro de uma página.\n\nPara mudar um trecho, use ``trocar_trecho`` ou ``editar_bloco``. Imagem, arquivo, subpágina\ne outros blocos que não se recriam a partir de Markdown ficam, e o texto novo entra depois\ndeles; ``blocos_preservados`` diz o motivo de cada um.\n\nArgs:\n    page_id: ID da página.\n    markdown: O corpo novo.\n    apagar_tudo: Apaga também os blocos que não se recriam.\n    mesmo_com_database: Aceita uma página que contém um database.\n    confirmar: Tem de ser verdadeiro; sem ele nada muda.\n\nReturns:\n    O que ``escrever`` devolve, mais ``blocos_apagados``, ``blocos_apagados_ids`` e\n    ``blocos_preservados``.\n\nDESTRUTIVA: confirme com o usuário e mande confirmar=true.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "apagar_tudo": {
+          "default": false,
+          "type": "boolean"
+        },
+        "confirmar": {
+          "default": false,
+          "type": "boolean"
+        },
+        "markdown": {
+          "type": "string"
+        },
+        "mesmo_com_database": {
+          "default": false,
+          "type": "boolean"
+        },
+        "page_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "page_id",
+        "markdown"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "substituir_conteudoDictOutput",
+      "type": "object"
+    }
+  },
+  "traduzir": {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Traduz um Markdown por IA, com blocos de código e metadados intactos.\n\nArgs:\n    texto: O Markdown a traduzir.\n    idioma: Idioma de destino.\n    modelo: Modelo do provedor (sem isto, o padrão dele).\n    provedor: ``openrouter`` usa a ``OPENROUTER_API_KEY``; ``codex`` GASTA A COTA da conta\n        do ChatGPT logada no Codex CLI da máquina.\n    titulo: Título já traduzido, para texto com bloco de metadados; o de origem fica em\n        ``titulo_original``.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "idioma": {
+          "default": "português do Brasil",
+          "type": "string"
+        },
+        "modelo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "provedor": {
+          "default": "openrouter",
+          "enum": [
+            "openrouter",
+            "codex"
+          ],
+          "type": "string"
+        },
+        "texto": {
+          "type": "string"
+        },
+        "titulo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "texto"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "traduzirDictOutput",
+      "type": "object"
+    }
+  },
+  "trocar_trecho": {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Troca um trecho do texto de um bloco e preserva o resto.\n\nMenções, equações, links, cores e sublinhado ficam como estavam: é o caminho para os blocos\nque ``editar_bloco`` recusa. O trecho é texto puro, não Markdown, e precisa caber dentro de\numa formatação só.\n\nArgs:\n    block_id: ID do bloco.\n    antigo: Trecho a procurar, como aparece na página.\n    novo: Texto que entra no lugar; vazio apaga o trecho.\n    todas: Troca todas as ocorrências; sem isso, mais de uma é recusada.\n\nReturns:\n    Um dict com ``id``, ``editado`` (True), ``tipo``, ``ocorrencias`` (quantas foram\n    trocadas), ``markdown`` (o bloco como ficou) e ``editado_em``.\n\nGrava: confirme com o usuário antes.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "antigo": {
+          "type": "string"
+        },
+        "block_id": {
+          "type": "string"
+        },
+        "novo": {
+          "type": "string"
+        },
+        "todas": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "block_id",
+        "antigo",
+        "novo"
+      ],
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "trocar_trechoDictOutput",
       "type": "object"
     }
   }

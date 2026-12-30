@@ -15,6 +15,7 @@ import pytest
 pytest.importorskip("django")
 
 import responses  # noqa: E402
+from tests.notion_falso import simular_database, url_das_linhas
 
 from felixo_notion_mcp.core.constants import NOTION_BASE_URL  # noqa: E402
 
@@ -82,12 +83,15 @@ def test_database_atual_sem_configuracao_e_400(client, monkeypatch):
 
 
 @responses.activate
-def test_databases_lista_id_titulo_e_url(client):
+def test_databases_lista_id_titulo_e_url_em_ordem_de_titulo(client):
     responses.add(
         responses.POST,
         f"{NOTION_BASE_URL}/search",
         json={
-            "results": [{"id": "db1", "url": "u1", "title": [{"plain_text": "Livros"}]}],
+            "results": [
+                {"id": "db2", "title": [{"plain_text": "revistas"}]},
+                {"id": "db1", "url": "u1", "title": [{"plain_text": "Livros"}]},
+            ],
             "has_more": False,
         },
     )
@@ -95,16 +99,17 @@ def test_databases_lista_id_titulo_e_url(client):
     resposta = client.get("/api/databases", {"query": "Liv"})
 
     assert resposta.status_code == 200
-    assert resposta.json() == {"databases": [{"id": "db1", "titulo": "Livros", "url": "u1"}]}
+    assert resposta.json() == {
+        "databases": [
+            {"id": "db1", "titulo": "Livros", "url": "u1"},
+            {"id": "db2", "titulo": "revistas", "url": ""},
+        ]
+    }
 
 
 @responses.activate
 def test_database_detalhe_traz_colunas_e_linhas(client):
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db1",
-        json={"data_sources": [{"id": "ds1", "name": "Livros"}]},
-    )
+    simular_database("db1", {"data_sources": [{"id": "ds1", "name": "Livros"}]})
     responses.add(
         responses.GET,
         f"{NOTION_BASE_URL}/data_sources/ds1",
@@ -156,22 +161,22 @@ def test_tarefa_sai_com_os_oito_campos(client):
     }
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/db_tarefas/query",
+        url_das_linhas("db_tarefas"),
         json={"results": [pagina], "has_more": False},
     )
     responses.add(responses.PATCH, f"{NOTION_BASE_URL}/pages/t1", json=pagina)
-    responses.add(
-        responses.GET,
-        f"{NOTION_BASE_URL}/databases/db_tarefas",
-        json={
+    simular_database(
+        "db_tarefas",
+        {
             "properties": {
                 "Áreas da vida": {"type": "relation", "relation": {"database_id": "db_areas"}}
             }
         },
     )
+    simular_database("db_areas")
     responses.add(
         responses.POST,
-        f"{NOTION_BASE_URL}/databases/db_areas/query",
+        url_das_linhas("db_areas"),
         json={"results": [area], "has_more": False},
     )
     esperada = {

@@ -16,6 +16,7 @@ from typing import Any
 from unittest import mock
 
 from felixo_notion_mcp.api.cli import notion_tasks as cli
+from felixo_notion_mcp.services import historico_repositorios as svc_historico
 
 DATABASE = "30296e2d-cd39-4cf3-8bbd-3fb2f53c0195"
 DATABASE_RELATORIOS = "62971953-ca6e-4aaa-97c7-320e0cfd4ae7"
@@ -573,7 +574,7 @@ def test_descoberta_nao_duplica_repositorio_ja_nomeado(tmp_path, monkeypatch):
         capturados.extend(r.nome for r in repositorios)
         return []
 
-    monkeypatch.setattr(cli.svc_historico, "consolidar_dias", _consolidar)
+    monkeypatch.setattr(svc_historico, "consolidar_dias", _consolidar)
 
     codigo, _ = cli.executar(
         [

@@ -126,6 +126,10 @@ _LEITORES: dict[Any, Callable[[Any, str], Any]] = {
 }
 
 
+#: Opções de ``criar`` que a rota ignora: ela só cria no database de tarefas.
+_SO_FORA_DO_REST = ("database_id", "propriedades", "conteudo", "pular_existente")
+
+
 def _argumentos(
     operacao: Callable[..., Any], dados: dict[str, Any], *, menos: tuple[str, ...] = ()
 ) -> dict[str, Any]:
@@ -194,7 +198,7 @@ def tarefas(request: HttpRequest) -> JsonResponse:
     if request.method == "GET":
 
         def _listar() -> JsonResponse:
-            itens = op_tarefas.listar_completo(
+            itens = op_tarefas.listar(
                 _contexto(),
                 status=request.GET.get("status") or None,
                 duracao=request.GET.get("duracao") or None,
@@ -205,8 +209,10 @@ def tarefas(request: HttpRequest) -> JsonResponse:
         return _responder(_listar)
 
     def _criar() -> JsonResponse:
-        argumentos = _argumentos(op_tarefas.criar_completo, _corpo_json(request))
-        return JsonResponse(op_tarefas.criar_completo(_contexto(), **argumentos), status=201)
+        argumentos = _argumentos(
+            op_tarefas.criar, _corpo_json(request), menos=_SO_FORA_DO_REST
+        )
+        return JsonResponse(op_tarefas.criar(_contexto(), **argumentos), status=201)
 
     return _responder(_criar)
 
@@ -245,7 +251,8 @@ def databases(request: HttpRequest) -> JsonResponse:
 
     def _listar() -> JsonResponse:
         itens = op_databases.databases(_contexto(), request.GET.get("query") or None)
-        return JsonResponse({"databases": itens})
+        em_ordem = sorted(itens, key=lambda d: d["titulo"].lower())
+        return JsonResponse({"databases": [{**d, "url": d["url"] or ""} for d in em_ordem]})
 
     return _responder(_listar)
 

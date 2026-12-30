@@ -41,6 +41,7 @@ from felixo_notion_mcp.integrations.github import (
     extrair_login,
 )
 from felixo_notion_mcp.integrations.notion_client import NotionClient
+from felixo_notion_mcp.services.schema import garantir_coluna
 
 # Limite defensivo do tamanho do README importado (Markdown bruto).
 MAX_README_CHARS = 100_000
@@ -258,29 +259,14 @@ def garantir_coluna_hash(
     """Garante que a coluna de hash do README exista no database.
 
     Databases criados antes desta coluna não a têm, e gravar o hash falharia.
-    Esta função a adiciona quando falta, sem mexer em nada se já existe. Usa o
-    *data source* (modelo novo do Notion) quando o database expõe um; cai para o
-    endpoint clássico de database caso contrário. Devolve ``True`` se criou a
-    coluna, ``False`` se já existia.
+    Esta função a adiciona quando falta, sem mexer em nada se já existe. Devolve
+    ``True`` se criou a coluna, ``False`` se já existia.
     """
 
     campos = campos or CamposGitHub()
-    nova = {campos.readme_hash: {"rich_text": {}}}
-
-    fontes = cliente.listar_data_sources(database_id)
-    if fontes:
-        data_source_id = str(fontes[0].get("id") or "")
-        fonte = cliente.get_data_source(data_source_id)
-        if campos.readme_hash in fonte.get("properties", {}):
-            return False
-        cliente.atualizar_data_source(data_source_id, propriedades=nova)
-        return True
-
-    database = cliente.get_database(database_id)
-    if campos.readme_hash in database.get("properties", {}):
-        return False
-    cliente.atualizar_database(database_id, propriedades=nova)
-    return True
+    return garantir_coluna(
+        database_id, campos.readme_hash, {"rich_text": {}}, cliente=cliente
+    )
 
 
 def _pagina_existente(

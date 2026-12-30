@@ -75,22 +75,22 @@ def test_com_pasta_baixa_cada_imagem_e_aponta_o_markdown_para_ela(tmp_path):
     pasta = tmp_path / "meu-post"
     pasta.mkdir()
     # Sobra de uma importação anterior: a imagem nova não pode reaproveitá-la.
-    (pasta / "notion-01.png").write_bytes(b"antiga")
+    (pasta / "notion-p1-01.png").write_bytes(b"antiga")
     cliente = ClienteFalso(blocos=[_imagem(FOTO), _imagem(outra), _imagem(FOTO)])
 
     artigo = svc.importar_artigo("p1", cliente=cliente, pasta_imagens=pasta)
 
     assert artigo["markdown"] == (
-        "![foto](./meu-post/notion-01.png)\n\n"
-        "![foto](./meu-post/notion-02.png)\n\n"
-        "![foto](./meu-post/notion-01.png)"
+        "![foto](./meu-post/notion-p1-01.png)\n\n"
+        "![foto](./meu-post/notion-p1-02.png)\n\n"
+        "![foto](./meu-post/notion-p1-01.png)"
     )
-    assert (pasta / "notion-01.png").read_bytes() == b"foto"
-    assert (pasta / "notion-02.png").read_bytes() == b"outra"
+    assert (pasta / "notion-p1-01.png").read_bytes() == b"foto"
+    assert (pasta / "notion-p1-02.png").read_bytes() == b"outra"
     assert [i["arquivo"] for i in artigo["imagens"]] == [
-        "./meu-post/notion-01.png",
-        "./meu-post/notion-02.png",
-        "./meu-post/notion-01.png",
+        "./meu-post/notion-p1-01.png",
+        "./meu-post/notion-p1-02.png",
+        "./meu-post/notion-p1-01.png",
     ]
     assert artigo["avisos"] == []
     assert len(responses.calls) == 2
@@ -100,14 +100,35 @@ def test_com_pasta_baixa_cada_imagem_e_aponta_o_markdown_para_ela(tmp_path):
 def test_imagem_que_expirou_e_erro_e_guarda_a_copia_antiga(tmp_path, monkeypatch):
     monkeypatch.setattr("felixo_notion_mcp.integrations.downloads.time.sleep", lambda _s: None)
     responses.add(responses.GET, FOTO, status=403)
-    (tmp_path / "notion-01.png").write_bytes(b"antiga")
+    (tmp_path / "notion-p1-01.png").write_bytes(b"antiga")
 
     with pytest.raises(DownloadErro, match="403"):
         svc.importar_artigo(
             "p1", cliente=ClienteFalso(blocos=[_imagem(FOTO)]), pasta_imagens=tmp_path
         )
 
-    assert (tmp_path / "notion-01.png").read_bytes() == b"antiga"
+    assert (tmp_path / "notion-p1-01.png").read_bytes() == b"antiga"
+
+
+@responses.activate
+def test_dois_artigos_na_mesma_pasta_nao_se_sobrescrevem(tmp_path):
+    outra = "https://s3.exemplo.com/outra.png"
+    responses.add(responses.GET, FOTO, body=b"do primeiro")
+    responses.add(responses.GET, outra, body=b"do segundo")
+    paginas = {
+        "3e691f95-497e-816b-b57e-e8ae6be6d500": FOTO,
+        "3e691f95-497e-816b-b57e-e8ae6be6d511": outra,
+    }
+
+    arquivos = [
+        svc.importar_artigo(
+            pagina, cliente=ClienteFalso(blocos=[_imagem(url)]), pasta_imagens=tmp_path
+        )["imagens"][0]["arquivo"]
+        for pagina, url in paginas.items()
+    ]
+
+    nomes = [arquivo.rsplit("/", 1)[1] for arquivo in arquivos]
+    assert [(tmp_path / nome).read_bytes() for nome in nomes] == [b"do primeiro", b"do segundo"]
 
 
 def test_artigo_sem_imagem_nao_cria_a_pasta(tmp_path):

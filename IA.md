@@ -1260,3 +1260,127 @@ tarefa e a montagem das colunas de `criar-database`.
 **Limitações.** (a) A suíte rodou só na CI, e nada foi conferido no Notion real. (b) Achado e não corrigido: em
 `notion.ensure_daily_log_day` e `notion.carry_over_daily_log`, o Markdown do corpo perde o recuo da primeira linha, o defeito que
 `append_content` e `edit_block` tinham até 2026-10-26.
+
+## [2026-12-30] Etapa 2, parte 10: ferramentas MCP sem ponto e em português, com os nomes antigos ainda aceitos
+
+**Contexto.** A API do Claude só aceita `[a-zA-Z0-9_-]` em nome de ferramenta, e as 31 se chamavam `notion.<inglês>`. O
+mantenedor liberou a troca em 30/12. As partes 8 e 9 dependiam dela.
+
+**Decisão.**
+
+- **O nome da ferramenta é o da função da operação**, igual ao comando da CLI com `_`. A única exceção é `trocar_trecho`, que na
+  CLI é `editar-bloco --trocar`.
+- **`tools/list` mostra só os novos; `tools/call` aceita os dois** até a 0.7.0. Listar os dois dobraria o contexto do modelo.
+  `tests/contrato/nomes_antigos_mcp.json` guarda os argumentos de cada antigo, e o teste falha se uma chamada que valia deixar
+  de valer.
+- **`apagar_bloco` só executa com `confirmar=true`.** O AI Core pergunta antes de ferramentas com `delete` no nome, e o nome
+  novo não casa com essa regra. Pelo nome antigo, nada muda.
+- **`listar`, `criar`, `mover` e `concluir` devolvem os oito campos** no MCP, na CLI e no REST. As versões de cinco campos saíram.
+- **O corpo do Registro diário guarda o recuo da primeira linha** (`markdown_opcional`), o achado da parte 8.
+
+**Limitações.** (a) Regra de permissão do cliente escrita com o nome antigo não vale para o novo, nem para bloquear: está em
+`docs/MCP.md`. (b) Conferido em 30/12: nem `~/.claude.json`, nem `~/.codex/config.toml`, nem um processo em execução usavam este
+servidor nesta máquina. A lista de servidores do AI Core não foi aberta, porque guarda segredos.
+
+## [2026-12-30] Etapa 2, parte 8 (fim): a operação tem as opções da CLI, e o MCP devolve o envelope de erro dela
+
+**Contexto.** Em 29/12, 20 comandos ficaram fora do registro porque a operação deles tinha menos opções ou respondia diferente,
+e completá-la mudava o MCP. Com os nomes decididos, dava para completar.
+
+**Decisão.**
+
+- **Contrato antes da troca:** `tests/contrato/test_delegacao_cli.py` prende o que cada comando entrega ao serviço e o que
+  responde. Passou sobre o código antigo num commit só de testes.
+- **`escrever --substituir` é a operação `substituir_conteudo`**, destrutiva e com `confirmar`. `escrever` só acrescenta.
+- **`apagar_bloco` lê o alvo antes** e recusa subpágina e database sem `forcar_tipos_arriscados`; **`mover_pagina` prevê** as
+  colunas que se perderiam. Vale também pelos nomes antigos.
+- **`aceitar_perda_de_formatacao` entrou no MCP**, revendo a decisão de 29/12: recusar continua sendo o padrão.
+- **`Contexto` leva o GitHub e o progresso.** `criar_github` tira do ambiente a decisão de qual token usar, metade da limitação (b)
+  de 29/12; o OpenRouter ainda lê a chave dele do ambiente.
+- **Erro do MCP = envelope da CLI**, sem "notion-tasks" nos comandos citados e sem o perfil ativo no 404. `EscritaAbaixoDeDatabaseError`,
+  por exemplo, chegava ao modelo como "Error executing tool", sem motivo.
+
+**Muda na CLI.** Link sem ID em `ordenar-view`, `importar-tarefas` e nas opções `--origem` e `--relatorios` do `registro-diario` sai
+com o código `id_invalido`, como nos outros comandos (era `validacao`). A mensagem e o código de saída são os mesmos.
+
+**Limitações.** (a) Provado com duplos, não no Notion real. (b) `criar` e `editar-linha` ainda têm regra na borda (preflight de
+`Projeto`, corpo da linha nova): vai com a parte 9.
+
+## [2026-12-30] Etapa 2, parte 9: todo comando da CLI tem ferramenta MCP, com conjunto essencial e orçamento de contexto
+
+**Contexto.** 37 comandos só existiam na CLI. A spec (3.2) pede paridade, dois conjuntos e um teto medido em teste.
+
+**Decisão.**
+
+- **Os 37 viraram operações**, e a CLI passou a chamá-las. O contrato deles foi preso antes, sobre o código antigo.
+- **`services/linhas.py`** recebeu a regra que morava em `notion_tasks.py`: preflight de `Projeto`, corpo da linha nova e o erro que
+  leva o ID (`CriacaoIncompletaError`). Com isso o `criar` do MCP serve a qualquer database, com colunas e corpo numa chamada.
+- **`importar_artigo` e `registrar_publicacao`** entraram com ferramenta e comando.
+- **`essencial=True`** marca 16 operações. `mcp start --conjunto essencial` anuncia só elas; o padrão é `completo`, como na spec.
+- **O teto é em caracteres** (`tests/contrato/test_orcamento_mcp.py`): 56 mil no completo, 13 mil no essencial. Para caber, o aviso
+  de confirmação saiu das descrições e o servidor o acrescenta pelo efeito, e o `title` que o pydantic repete em cada campo sai do
+  schema.
+- **Arquivo local que não existe** vira erro de validação com o caminho; antes, o modelo só via "Error executing tool".
+
+**Muda para quem usa hoje.** O cliente MCP que carrega tudo passa de 26,6 mil para 53,8 mil caracteres de definições. Quem não quiser,
+`--conjunto essencial`. A CLI ganhou `importar-artigo` e `registrar-publicacao`; nada saiu.
+
+**Limitações.** (a) Provado com duplos, não no Notion real. (b) O tamanho em tokens é estimado. (c) Lote por arquivo segue só na
+CLI. (d) As ferramentas de disco ainda não têm `disponibilidade = local`: é da etapa 3.
+
+## [2026-12-30] Etapa 2, parte 11: API do Notion `2025-09-03` como padrão, medida antes no workspace real
+
+**Contexto.** O cliente mandava `2022-06-28` e usava a versão nova só em algumas rotas. A spec (3.4) pede a nova como padrão,
+medida no workspace real antes da troca. O mantenedor liberou em 30/12, só para leitura.
+
+**Decisão.**
+
+- **A adaptação mora no `NotionClient`.** Na versão nova, colunas e linhas são do *data source*. Quem chama segue com `database_id`
+  e recebe o formato de antes: `get_database` traz `properties`, `buscar` devolve databases e o pai de uma linha é o database.
+  Nenhum serviço mudou.
+- **`criar_database` manda as colunas em `initial_data_source`, `atualizar_database` as manda para a fonte, e a relação aponta para
+  a fonte do database alvo**, como a API exige.
+- **Database com zero ou várias fontes é recusado** (`FonteDeDadosIndefinidaError`), com a lista delas.
+- **O ID da fonte fica em cache** pelo tempo do schema.
+- `NOTION_DATA_SOURCE_VERSION` saiu: é a versão padrão. A Views API continua na `2026-03-11`.
+
+**O que foi medido (30/12, perfil `felipe`, escrita barrada no script).** 118 databases com os mesmos campos e a mesma ordem nas duas
+versões; 73 respostas da CLI comparadas, sem diferença que venha do código, fora o `data_source_id` a mais em `pai_atual`
+(`mover-pagina --dry-run`); 621 requisições no lugar de 590. O detalhe está no plano da etapa.
+
+**Achado na medição.** Database sem título vem como "New database" no `GET /databases` da versão nova, e só a fonte vem com o título
+vazio. O cliente usa a fonte para saber, e o título continua vazio.
+
+**Limitações.** (a) Nenhuma escrita foi feita no Notion real. Criar linha e mexer em coluna já usavam essas rotas em produção; criar
+database, não. (b) Num database com várias fontes, a busca mostra o nome da primeira.
+
+## [2026-12-30] Etapa 2: o que a revisão dos PRs achou, e a prova de escrita na API nova
+
+**Contexto.** Uma revisão independente dos PRs #42 a #46 achou dez defeitos. Todos se confirmaram no código; dois já estavam na main.
+
+**Decisão.**
+
+- **Argumento que a ferramenta não tem é recusado**, com a lista dos que existem. O SDK o descartava calado: `criar` com `dry_run`
+  criava a linha. `criar` ganhou `dry_run` e `estrito`, e um teste cobra `dry_run` de toda ferramenta cujo comando o tenha.
+- **`tests/contrato/test_seguranca_mcp.py` prova a confirmação pelo efeito**: sem `confirmar`, nenhuma escrita sai; com ele, sai.
+  Vale para toda operação `DESTRUTIVA`, inclusive as futuras. Conferido por mutação: tirar a trava de cada uma reprova o teste.
+- **Mudar coluna usa a fonte única** (`resolver_data_source`) e recusa o database com várias. A escolha da primeira também estava no
+  hash do README e no alvo de uma relação nova. O caminho "database sem data source" saiu: a API nova não o tem.
+- **`criar` recusa o campo que não cabe**, na `TaskList`, para toda borda, revendo a decisão de 29/12 de ignorá-lo. Na CLI, isso
+  passa a valer para `--prazo`, `--duracao` e `--area`; no REST, status que não existe é 400 com as opções.
+- **`version` anterior a `2025-09-03` é recusada ao criar o cliente.** Antes, a mensagem mandava compartilhar o database.
+- **`core/avisos.py`**: consulta cortada em 10 mil resultados (`request_status`) chega à resposta do MCP e da CLI, e não só ao log.
+- **Clonar sem destino acha a página pai** em `database_parent`, subindo pelos blocos quando o database está numa coluna. O teste
+  antigo simulava um pai que a API não devolve.
+- **As imagens de um artigo levam o fim do ID da página no nome** (`notion-<página>-01.png`).
+
+**Muda na CLI.** `registro-diario pendencias`, `registro-diario estimar` e `importar-tarefas` devolvem o código próprio da recusa (por
+exemplo `conteudo_invalido`, com `detalhes.problemas`), como `registro-diario garantir` já fazia; era sempre `validacao`. A mensagem e o
+código de saída são os mesmos.
+
+**Prova de escrita (30/12, API real).** Dentro de uma subpágina de teste: criar, renomear e clonar database, criar e editar linha,
+renomear e remover coluna. A fonte herda o título ao criar e ao renomear. A subpágina foi para a lixeira, e a página que a continha ficou
+com o mesmo corpo; só a data de última edição mudou.
+
+**Limitações.** (a) O aviso de consulta cortada foi provado com a rede simulada: nenhum database real passa de 10 mil linhas. (b) Quem
+decide pelo que já existe (`--pular-existentes`, importações, relatório do dia) segue adiante com a lista cortada, só com o aviso.

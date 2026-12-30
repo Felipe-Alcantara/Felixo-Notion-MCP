@@ -12,8 +12,8 @@ from felixo_notion_mcp.api.operations.entrada import (
 from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
 
 
-@operacao("notion.ensure_daily_log_day", Efeito.CRIACAO, cli="registro-diario garantir")
-def garantir_dia(
+@operacao(Efeito.CRIACAO, cli="registro-diario garantir", antigo="notion.ensure_daily_log_day")
+def registro_diario_garantir(
     contexto: Contexto,
     database_id: str,
     data: str,
@@ -23,8 +23,8 @@ def garantir_dia(
 ) -> dict[str, Any]:
     """Cria a linha de um dia no Registro diário só se ela não existir (nunca duplica).
 
-    Ferramenta de escrita — requer confirmação do usuário. ``data`` em ``AAAA-MM-DD``.
-    O título vira ``DD-MM-AAAA``; ``valores`` são outras colunas com informação real
+    ``data`` em ``AAAA-MM-DD``. O título vira ``DD-MM-AAAA``; ``valores`` são outras
+    colunas com informação real
     (nunca invente rotina); ``conteudo`` é o corpo em Markdown, escrito depois das
     propriedades. Se o dia já existe, nada muda e ``criado`` volta ``False``.
     """
@@ -36,15 +36,15 @@ def garantir_dia(
     return svc.garantir_dia(
         texto_obrigatorio(database_id, "database_id"),
         date.fromisoformat(texto_obrigatorio(data, "data")),
-        status=texto_obrigatorio(status, "status"),
+        status=status.strip(),
         valores=valores or {},
         conteudo=markdown_opcional(conteudo),
         cliente=contexto.cliente,
     )
 
 
-@operacao("notion.carry_over_daily_log", Efeito.CRIACAO, cli="registro-diario pendencias")
-def levar_pendencias(
+@operacao(Efeito.CRIACAO, cli="registro-diario pendencias", antigo="notion.carry_over_daily_log")
+def registro_diario_pendencias(
     contexto: Contexto,
     database_id: str,
     data: str,
@@ -56,8 +56,8 @@ def levar_pendencias(
 ) -> dict[str, Any]:
     """Cria o dia no Registro diário levando as tarefas não concluídas do dia anterior.
 
-    Ferramenta de escrita — requer confirmação do usuário (``dry_run`` só mostra a
-    prévia). ``data`` em ``AAAA-MM-DD``; a origem é ``origem_id`` ou o último dia
+    ``dry_run`` só mostra a prévia. ``data`` em ``AAAA-MM-DD``; a origem é ``origem_id``
+    ou o último dia
     registrado antes. Tarefa pendente vai inteira (passos e notas), bloco a bloco;
     concluída fica na origem. ``valores`` são colunas com informação real (nunca
     invente rotina); ``fecho`` é o Markdown depois das tarefas (anotações e resumo).
@@ -72,7 +72,7 @@ def levar_pendencias(
         texto_obrigatorio(database_id, "database_id"),
         date.fromisoformat(texto_obrigatorio(data, "data")),
         origem_id=texto_opcional(origem_id),
-        status=texto_obrigatorio(status, "status"),
+        status=status.strip(),
         valores=valores or {},
         fecho=markdown_opcional(fecho),
         dry_run=dry_run,
@@ -80,8 +80,8 @@ def levar_pendencias(
     )
 
 
-@operacao("notion.estimate_daily_log", Efeito.ALTERACAO, cli="registro-diario estimar")
-def estimar_periodo(
+@operacao(Efeito.ALTERACAO, cli="registro-diario estimar", antigo="notion.estimate_daily_log")
+def registro_diario_estimar(
     contexto: Contexto,
     database_id: str,
     de: str,
@@ -98,13 +98,12 @@ def estimar_periodo(
     repositórios privados) e os blocos ``HH:MM–HH:MM`` dos relatórios diários
     (``relatorios_id``). ``trabalho`` são trechos de nome que contam como trabalho; o
     resto conta como projeto pessoal. Sem ``aplicar`` só mostra; com ``aplicar`` grava
-    nos campos vazios (escrita — requer confirmação), e ``sobrescrever`` troca também
+    nos campos vazios, e ``sobrescrever`` troca também
     os preenchidos. Banho nunca é estimado. Datas em ``AAAA-MM-DD``.
     """
 
     from datetime import date
 
-    from felixo_notion_mcp.integrations.github import GitHubClient
     from felixo_notion_mcp.services import registro_diario as svc
 
     return svc.estimar_periodo(
@@ -112,7 +111,7 @@ def estimar_periodo(
         date.fromisoformat(texto_obrigatorio(de, "de")),
         date.fromisoformat(texto_obrigatorio(ate, "ate")),
         autor=texto_obrigatorio(autor, "autor"),
-        github=GitHubClient(),
+        github=contexto.criar_github(),
         relatorios_id=texto_opcional(relatorios_id),
         trabalho=list(trabalho or []),
         aplicar=aplicar,

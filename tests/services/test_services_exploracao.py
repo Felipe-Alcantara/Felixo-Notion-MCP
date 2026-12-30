@@ -45,9 +45,9 @@ class FakeClient:
         return self._linhas
 
 
-def test_listar_databases_ordena_por_titulo():
+def test_listar_databases_mantem_a_ordem_do_notion():
     itens = svc.listar_databases(cliente=FakeClient())
-    assert [d["titulo"] for d in itens] == ["Alfa", "Zebra"]
+    assert [d["titulo"] for d in itens] == ["Zebra", "Alfa"]
 
 
 def test_descrever_database_sem_fonte_volta_vazio():

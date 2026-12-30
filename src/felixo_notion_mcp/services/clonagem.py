@@ -436,17 +436,23 @@ def _copiar_linhas(
 
 
 def _pagina_pai(cliente: NotionClient, database_id: str) -> str:
-    """Descobre a página pai de um database (para criar o clone ao lado)."""
+    """Descobre a página pai de um database (para criar o clone ao lado).
 
-    info = cliente.get_data_source(_fonte_unica(cliente, database_id)["id"])
-    parent = info.get("parent", {})
-    pagina = parent.get("page_id")
-    if not pagina:
+    O ``parent`` da fonte é o próprio database; o pai dele vem em ``database_parent``. Um
+    database dentro de coluna ou toggle tem um bloco como pai, e a API só cria database em
+    página: sobe até ela.
+    """
+
+    fonte = cliente.get_data_source(_fonte_unica(cliente, database_id)["id"])
+    pai = fonte.get("database_parent") or {}
+    while pai.get("type") == "block_id":
+        pai = cliente.obter_bloco(pai["block_id"]).get("parent") or {}
+    if not pai.get("page_id"):
         raise ValueError(
             "Não foi possível resolver a página pai da origem; informe "
-            "pagina_destino explicitamente."
+            "pagina_destino explicitamente (na CLI, --pagina)."
         )
-    return pagina
+    return pai["page_id"]
 
 
 def _nome_title(schema: dict[str, Any]) -> str:

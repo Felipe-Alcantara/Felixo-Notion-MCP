@@ -85,7 +85,8 @@ O que vale a pena guardar, e por quanto tempo:
 Cache é otimização: a falha em ler/gravar o cache nunca deve quebrar o fluxo principal.
 O `NotionClient` mantém o schema de `get_database` em memória por 5 minutos por padrão,
 retorna cópias defensivas e oferece `invalidar_cache(database_id)` ou
-`invalidar_cache()` para expiração explícita.
+`invalidar_cache()` para expiração explícita. O ID da fonte de dados de cada database fica
+em cache pelo mesmo tempo, para um lote não reler o database a cada linha.
 
 ---
 

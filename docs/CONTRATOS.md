@@ -96,7 +96,8 @@ listar, criar, editar, mover e concluir funcionam sem configurar nada:
 - Na dúvida (duas colunas `status` sem nome de status, uma data chamada só "Data"), nada é
   escolhido, para não gravar na coluna errada.
 - Com checkbox, o status é `Concluída` ou `Não concluída`.
-- Numa coluna detectada só entra opção que já existe: editar recusa outra e criar a ignora.
+- Só entra opção que já existe: editar e criar recusam outra. Criar recusa também o campo que não
+  tem coluna no database, antes de gravar, e a mensagem lista tudo o que não coube.
 - `duracao` e `areas` não são detectadas.
 
 No database principal, o vocabulário canônico da fonte é: `Tarefa`, `Etapa`,

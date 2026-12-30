@@ -35,6 +35,20 @@ seções 3, 7 e 8.
 4. **Campos do registro entram quando alguém os lê.** `disponibilidade` e o logger por conta são
    da etapa 3; `conjunto` entra com o orçamento de contexto (parte 9).
 
+## Decisões de 30/12/2026
+
+O mantenedor liberou as partes que dependiam dele ("pode ir fazendo tudo, de ponta a ponta"). Valeu
+a recomendação da spec, com estas escolhas:
+
+- **Nomes (parte 10):** a ferramenta tem o nome da função, igual ao comando da CLI com `_`. Só os
+  nomes novos aparecem em `tools/list`, porque listar os dois dobraria o contexto. Os `notion.*`
+  seguem aceitos em `tools/call`, com os argumentos de antes, e saem na 0.7.0. O contrato deles é
+  `tests/contrato/nomes_antigos_mcp.json`.
+- **Destrutiva pede `confirmar=true`**, como o `--sim` da CLI. O nome antigo não pede, porque não
+  pedia.
+- **`listar`, `criar`, `mover` e `concluir` devolvem os oito campos** da tarefa em toda borda. As
+  cópias de cinco campos saíram.
+
 ## Partes
 
 Feitas em 29/12/2026: 1 ([#32](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/32)), 2 ([#33](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/33)), 3 ([#34](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/34)), 4
@@ -43,8 +57,9 @@ Feitas em 29/12/2026: 1 ([#32](https://github.com/Felipe-Alcantara/Felixo-Notion
 ([#37](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/37)) e 7
 ([#38](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/38)), esta sem ferramenta nem comando ainda.
 A 8 está feita em parte: tarefas ([#39](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/39)),
-databases ([#40](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/40)) e páginas (no PR
-que trouxe esta linha). As demais estão abertas.
+databases ([#40](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/40)) e páginas
+([#41](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/41)). A 10 veio antes do resto da 8 e
+da 9, que dependiam dos nomes. A 8, a 9 e a 11 terminaram em 30/12.
 
 | # | Parte | Pronta quando |
 | --- | --- | --- |
@@ -57,17 +72,15 @@ que trouxe esta linha). As demais estão abertas.
 | 7 | **`importar_artigo` e `registrar_publicacao`** (do Felixo Editor) e o **conversor único de Markdown**, por testes de caracterização com os casos dos dois | casos do blog e do starter passam no mesmo conversor |
 | 8 | **CLI a partir do registro**, um grupo de comandos por PR | retrato da CLI e testes de saída idênticos |
 | 9 | **As operações que só a CLI tem entram no MCP**, com `essencial`/`completo` e orçamento de contexto | teste de paridade sem lista de faltas |
-| 10 | **Nomes sem ponto** no MCP (`editar_linha`) | ver "Depende do mantenedor" |
-| 11 | **API `2025-09-03` como padrão** | ver "Depende do mantenedor" |
+| 10 | **Nomes sem ponto** no MCP (`editar_linha`) | nomes novos na lista, antigos aceitos na chamada |
+| 11 | **API `2025-09-03` como padrão** | leituras iguais às da versão anterior no workspace real |
 
 As partes 5 a 9 não dependem umas das outras, só da 4.
 
 Pontos a resolver dentro das partes:
 
 - **5 (resolvido):** o REST filtra por `duracao` e `area` e devolve oito campos por tarefa;
-  `notion.list_tasks` aceita só `status` e devolve cinco. As operações completas entraram sem
-  ferramenta (`mcp=None`), e as duas ferramentas seguem como recorte delas. Juntar os pares
-  muda o contrato do MCP: fica para a parte 10.
+  `notion.list_tasks` aceitava só `status` e devolvia cinco. A parte 10 juntou os pares.
 - **6 (resolvido):** `listar` com filtro e `editar` não leem o schema. Eles tentam com as colunas
   padrão e só o leem se o Notion recusar (400, que não grava nada). Quem usa as colunas padrão
   continua com uma requisição.
@@ -75,47 +88,66 @@ Pontos a resolver dentro das partes:
   `registrar_publicacao`, e o conversor ganhou `artigo=True`. Falta declará-las como operações, o
   que exige o nome no MCP; só o comando na CLI também não dá, porque a paridade recusa comando
   sem ferramenta.
-- **8 (parada num ponto limpo):** 11 comandos chamam a operação, e a função `cmd_*` ficou só com a
-  leitura dos argumentos. O que falta está em "O que a CLI ainda não tira do registro".
-- **9:** operação nova precisa de nome no MCP. Decidir a parte 10 antes evita criar nome que
-  depois muda.
+- **8 (feita):** todo comando que tem operação chama a operação, e a função `cmd_*` ficou com a
+  leitura dos argumentos e o que é do terminal: arquivo, lote com progresso, `desfazer`.
 
-## O que a CLI ainda não tira do registro
+## Como a parte 8 terminou
 
-Já saem dele: `listar`, `ler`, `criar`, `editar`, `opcoes`, `criar-database`, `clonar-database`,
-`mover-database`, `buscar`, `anexar-arquivo` e `aparencia`. O contrato deles é
-`tests/contrato/test_saida_cli.py`: antes de mover outro comando, acrescente-o ali e prove que o
-teste passa sobre o código antigo.
+- **A operação ganhou as opções da CLI**, e com isso a ferramenta também. Todo parâmetro novo é
+  opcional, e nenhum campo de resposta saiu.
+- **`escrever --substituir` virou a operação `substituir_conteudo`**, destrutiva: a mesma ferramenta
+  não pode ora acrescentar, ora apagar, porque o cliente decide o que confirmar pela anotação.
+- **`aceitar_perda_de_formatacao` entrou no MCP.** Em 29/12 tinha ficado de fora para não liberar
+  apagar uma menção. O padrão continua recusando e apontando `trocar_trecho`; a opção existe porque a
+  paridade a pede, e a descrição exige o aval da pessoa para aquela perda.
+- **Lote é da borda.** `--arquivo` lê um arquivo, mostra progresso e segue depois de um erro; cada
+  item chama a mesma operação. Um cliente MCP chama a ferramenta uma vez por item.
+- **O erro do MCP é o envelope da CLI** (spec 3.2), sem o prefixo do SDK. Antes, recusas como
+  "a página contém um database" chegavam ao modelo como erro interno, sem motivo.
+- O contrato desses comandos é `tests/contrato/test_delegacao_cli.py`, que passou sobre o código
+  antigo antes da mudança.
 
-Nestes, a operação existe, mas chamá-la hoje mudaria a CLI ou tiraria uma opção dela:
+## Como a parte 9 terminou
 
-| Comando | O que difere |
-| --- | --- |
-| `mover`, `concluir` | a operação devolve cinco campos da tarefa; a CLI, oito |
-| `databases` | a operação ordena por título e devolve `""` sem URL; a CLI mantém a ordem do Notion e `null` |
-| `database-atual` | a operação usa a chave `id` e recusa quando não há database; a CLI usa `database_id` e responde vazio |
-| `linhas` | falta `--completo` |
-| `conteudo` | o aviso é outro, e a CLI ainda lista as databases dentro da página |
-| `escrever`, `editar-bloco`, `apagar-bloco` | faltam as opções da CLI, como `--apos`, `--substituir`, o lote e `--forcar-tipos-arriscados` |
-| `mover-pagina` | a CLI prevê perdas, simula e confere o pai; a operação só move |
-| `ordenar-view` | falta `--tipo` |
-| `importar-planilha` | faltam `--chave` e `--dry-run`, e a resposta da CLI tem mais campos |
-| `importar-tarefas` | a operação recusa pasta vazia (`""`); na CLI, ela vale como a pasta atual |
-| `registro-diario` | a operação corta o recuo do começo do corpo; a CLI não. `estimar` usa o token do `gh` |
-| `atualizar-github` | falta `--sem-readme` por conta |
-| `coletar-artigos`, `artigo-pdf`, `traduzir`, `importar-artigos` | faltam opções ou campos da CLI |
-| `artigo-markdown`, `gerar-capa` | quase nada difere (a recusa de link vazio, no primeiro), mas trocar só os dois não apaga código repetido |
+- **37 comandos ganharam operação**, e com ela ferramenta; a CLI chama a operação. O teste de
+  paridade não tem mais lista de faltas: comando sem ferramenta reprova.
+- **`importar_artigo` e `registrar_publicacao`** (parte 7) entraram como operações, com comando na
+  CLI.
+- **`criar` serve a qualquer database**, com colunas e corpo, como o `criar --database --set
+  --conteudo` da CLI. A regra que morava na borda (preflight de `Projeto`, corpo da linha nova, erro
+  com o ID) foi para `services/linhas.py`.
+- **Orçamento medido em caracteres** do JSON de nome, descrição e entrada. As 31 ferramentas de antes
+  ocupavam 26,6 mil; as 72 ocupam 53,8 mil, e o conjunto essencial, 12 mil. O aviso de confirmação
+  saiu das descrições e é posto pelo servidor, a partir do efeito.
+- **Padrão `completo`**, como na spec. `mcp start --conjunto essencial` troca.
+- `explorar` continua só no REST: `linhas` com `completo` e `schema` cobrem o mesmo no MCP.
 
-Completar uma dessas operações muda a ferramenta do MCP. Criar uma segunda, sem ferramenta, só
-para a CLI não elimina repetição nenhuma. As duas saídas dependem da parte 10. Os outros comandos
-não têm operação: ela nasce com a ferramenta, na parte 9.
+## Como a parte 11 terminou
+
+- **O cliente fala a versão nova e responde no formato de antes.** Quem chama continua passando
+  `database_id`: o `NotionClient` acha a fonte, junta as colunas ao database, troca cada
+  `data_source` da busca pelo database dele e devolve o database como pai da linha. Nenhum serviço
+  mudou.
+- **Medido no workspace real em 30/12, só com leitura** (perfil `felipe`, toda requisição que não
+  fosse leitura barrada antes de sair):
+  - os 118 databases visíveis têm uma fonte só. ID, título, descrição, URL, pai e nomes de coluna são
+    iguais nas duas versões, e a busca os traz na mesma ordem;
+  - 73 respostas da CLI, com o código de antes e o de depois. Iguais, fora: 4 tarefas e 1 linha que
+    outra sessão editou entre as duas rodadas (conferido pela hora da edição), o `pai_atual` do
+    `mover-pagina --dry-run`, que ganhou `data_source_id`, e o título de dois databases sem nome, que
+    a API nova chama de "New database". O último foi corrigido e conferido de novo;
+  - 1 fórmula difere: a versão antiga devolve zeros no lugar do ID da fonte que ela cita;
+  - 621 requisições no lugar de 590 (5% a mais): ler as colunas passou a pedir o database e a fonte.
+    O ID da fonte fica em cache, e criar linhas em lote não relê o database.
+- **Database com mais de uma fonte** é recusado com a lista das fontes. Antes, o Notion recusava com
+  um 400 genérico.
+- **Escrita provada em 30/12**, numa subpágina de teste que depois foi para a lixeira: criar, renomear
+  e clonar database, criar e editar linha, renomear e remover coluna. A documentação não diz, mas a
+  fonte herda o título do database ao criar e ao renomear, e `buscar`, `databases` e `schema` mostram o
+  nome novo (a busca do Notion levou de 17 a 34 s para indexar).
+- **Voltar atrás** é reverter este PR: nenhum dado, configuração ou formato de saída mudou.
 
 ## Depende do mantenedor
 
-- **Quando trocar os nomes das ferramentas (parte 10).** A spec manda tirar os nomes `notion.*`.
-  Isso quebra quem já configurou permissões ou prompts com eles, e o AI Core depende dos nomes
-  finais. É mudança de versão publicada, então a data é do mantenedor.
 - **Se a leitura da CLI e do MCP adota as listas compactas e a numeração real** do modo artigo.
   Hoje cada item sai como `1.`, com linha em branco entre eles. Mudar altera a saída de `conteudo`.
-- **Medir a API nova no workspace real (parte 11).** O critério de aceite da spec exige a medição
-  antes da troca, com o token do mantenedor.
