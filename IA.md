@@ -1327,3 +1327,29 @@ com o código `id_invalido`, como nos outros comandos (era `validacao`). A mensa
 
 **Limitações.** (a) Provado com duplos, não no Notion real. (b) O tamanho em tokens é estimado. (c) Lote por arquivo segue só na
 CLI. (d) As ferramentas de disco ainda não têm `disponibilidade = local`: é da etapa 3.
+
+## [2026-12-30] Etapa 2, parte 11: API do Notion `2025-09-03` como padrão, medida antes no workspace real
+
+**Contexto.** O cliente mandava `2022-06-28` e usava a versão nova só em algumas rotas. A spec (3.4) pede a nova como padrão,
+medida no workspace real antes da troca. O mantenedor liberou em 30/12, só para leitura.
+
+**Decisão.**
+
+- **A adaptação mora no `NotionClient`.** Na versão nova, colunas e linhas são do *data source*. Quem chama segue com `database_id`
+  e recebe o formato de antes: `get_database` traz `properties`, `buscar` devolve databases e o pai de uma linha é o database.
+  Nenhum serviço mudou.
+- **`criar_database` manda as colunas em `initial_data_source`, `atualizar_database` as manda para a fonte, e a relação aponta para
+  a fonte do database alvo**, como a API exige.
+- **Database com zero ou várias fontes é recusado** (`FonteDeDadosIndefinidaError`), com a lista delas.
+- **O ID da fonte fica em cache** pelo tempo do schema.
+- `NOTION_DATA_SOURCE_VERSION` saiu: é a versão padrão. A Views API continua na `2026-03-11`.
+
+**O que foi medido (30/12, perfil `felipe`, escrita barrada no script).** 118 databases com os mesmos campos e a mesma ordem nas duas
+versões; 73 respostas da CLI comparadas, sem diferença que venha do código, fora o `data_source_id` a mais em `pai_atual`
+(`mover-pagina --dry-run`); 621 requisições no lugar de 590. O detalhe está no plano da etapa.
+
+**Achado na medição.** Database sem título vem como "New database" no `GET /databases` da versão nova, e só a fonte vem com o título
+vazio. O cliente usa a fonte para saber, e o título continua vazio.
+
+**Limitações.** (a) Nenhuma escrita foi feita no Notion real. Criar linha e mexer em coluna já usavam essas rotas em produção; criar
+database, não. (b) Num database com várias fontes, a busca mostra o nome da primeira.

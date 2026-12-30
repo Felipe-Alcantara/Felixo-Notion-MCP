@@ -59,7 +59,7 @@ Feitas em 29/12/2026: 1 ([#32](https://github.com/Felipe-Alcantara/Felixo-Notion
 A 8 está feita em parte: tarefas ([#39](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/39)),
 databases ([#40](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/40)) e páginas
 ([#41](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/41)). A 10 veio antes do resto da 8 e
-da 9, que dependiam dos nomes. A 8 e a 9 terminaram em 30/12.
+da 9, que dependiam dos nomes. A 8, a 9 e a 11 terminaram em 30/12.
 
 | # | Parte | Pronta quando |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ da 9, que dependiam dos nomes. A 8 e a 9 terminaram em 30/12.
 | 8 | **CLI a partir do registro**, um grupo de comandos por PR | retrato da CLI e testes de saída idênticos |
 | 9 | **As operações que só a CLI tem entram no MCP**, com `essencial`/`completo` e orçamento de contexto | teste de paridade sem lista de faltas |
 | 10 | **Nomes sem ponto** no MCP (`editar_linha`) | nomes novos na lista, antigos aceitos na chamada |
-| 11 | **API `2025-09-03` como padrão** | ver "Depende do mantenedor" |
+| 11 | **API `2025-09-03` como padrão** | leituras iguais às da versão anterior no workspace real |
 
 As partes 5 a 9 não dependem umas das outras, só da 4.
 
@@ -122,9 +122,31 @@ Pontos a resolver dentro das partes:
 - **Padrão `completo`**, como na spec. `mcp start --conjunto essencial` troca.
 - `explorar` continua só no REST: `linhas` com `completo` e `schema` cobrem o mesmo no MCP.
 
+## Como a parte 11 terminou
+
+- **O cliente fala a versão nova e responde no formato de antes.** Quem chama continua passando
+  `database_id`: o `NotionClient` acha a fonte, junta as colunas ao database, troca cada
+  `data_source` da busca pelo database dele e devolve o database como pai da linha. Nenhum serviço
+  mudou.
+- **Medido no workspace real em 30/12, só com leitura** (perfil `felipe`, toda requisição que não
+  fosse leitura barrada antes de sair):
+  - os 118 databases visíveis têm uma fonte só. ID, título, descrição, URL, pai e nomes de coluna são
+    iguais nas duas versões, e a busca os traz na mesma ordem;
+  - 73 respostas da CLI, com o código de antes e o de depois. Iguais, fora: 4 tarefas e 1 linha que
+    outra sessão editou entre as duas rodadas (conferido pela hora da edição), o `pai_atual` do
+    `mover-pagina --dry-run`, que ganhou `data_source_id`, e o título de dois databases sem nome, que
+    a API nova chama de "New database". O último foi corrigido e conferido de novo;
+  - 1 fórmula difere: a versão antiga devolve zeros no lugar do ID da fonte que ela cita;
+  - 621 requisições no lugar de 590 (5% a mais): ler as colunas passou a pedir o database e a fonte.
+    O ID da fonte fica em cache, e criar linhas em lote não relê o database.
+- **Database com mais de uma fonte** é recusado com a lista das fontes. Antes, o Notion recusava com
+  um 400 genérico.
+- **Voltar atrás** é reverter este PR: nenhum dado, configuração ou formato de saída mudou.
+
 ## Depende do mantenedor
 
 - **Se a leitura da CLI e do MCP adota as listas compactas e a numeração real** do modo artigo.
   Hoje cada item sai como `1.`, com linha em branco entre eles. Mudar altera a saída de `conteudo`.
-- **Medir a API nova no workspace real (parte 11).** O critério de aceite da spec exige a medição
-  antes da troca, com o token do mantenedor.
+- **Criar um database de teste com a API nova.** A medição foi só de leitura. `criar-database` e
+  `clonar-database` mandam as colunas num campo novo (`initial_data_source`), e isso só foi provado
+  com a rede simulada. Uma página de teste e um `notion-tasks criar-database` fecham a questão.
