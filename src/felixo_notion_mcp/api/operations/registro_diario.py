@@ -23,8 +23,8 @@ def registro_diario_garantir(
 ) -> dict[str, Any]:
     """Cria a linha de um dia no Registro diário só se ela não existir (nunca duplica).
 
-    Ferramenta de escrita — requer confirmação do usuário. ``data`` em ``AAAA-MM-DD``.
-    O título vira ``DD-MM-AAAA``; ``valores`` são outras colunas com informação real
+    ``data`` em ``AAAA-MM-DD``. O título vira ``DD-MM-AAAA``; ``valores`` são outras
+    colunas com informação real
     (nunca invente rotina); ``conteudo`` é o corpo em Markdown, escrito depois das
     propriedades. Se o dia já existe, nada muda e ``criado`` volta ``False``.
     """
@@ -56,8 +56,8 @@ def registro_diario_pendencias(
 ) -> dict[str, Any]:
     """Cria o dia no Registro diário levando as tarefas não concluídas do dia anterior.
 
-    Ferramenta de escrita — requer confirmação do usuário (``dry_run`` só mostra a
-    prévia). ``data`` em ``AAAA-MM-DD``; a origem é ``origem_id`` ou o último dia
+    ``dry_run`` só mostra a prévia. ``data`` em ``AAAA-MM-DD``; a origem é ``origem_id``
+    ou o último dia
     registrado antes. Tarefa pendente vai inteira (passos e notas), bloco a bloco;
     concluída fica na origem. ``valores`` são colunas com informação real (nunca
     invente rotina); ``fecho`` é o Markdown depois das tarefas (anotações e resumo).
@@ -98,7 +98,7 @@ def registro_diario_estimar(
     repositórios privados) e os blocos ``HH:MM–HH:MM`` dos relatórios diários
     (``relatorios_id``). ``trabalho`` são trechos de nome que contam como trabalho; o
     resto conta como projeto pessoal. Sem ``aplicar`` só mostra; com ``aplicar`` grava
-    nos campos vazios (escrita — requer confirmação), e ``sobrescrever`` troca também
+    nos campos vazios, e ``sobrescrever`` troca também
     os preenchidos. Banho nunca é estimado. Datas em ``AAAA-MM-DD``.
     """
 

@@ -166,6 +166,35 @@ class ClonagemIncompletaError(NotionSyncError, RuntimeError):
         )
 
 
+class CriacaoIncompletaError(NotionSyncError, RuntimeError):
+    """A linha foi criada, mas gravar o resto dela (colunas, projeto ou corpo) falhou.
+
+    Attributes:
+        page_id: ID da linha criada: complete-a em vez de criar outra.
+        causa: A exceção original.
+    """
+
+    def __init__(self, page_id: str, causa: Exception) -> None:
+        self.page_id = page_id
+        self.causa = causa
+        super().__init__(f"Tarefa criada (id {page_id}), mas falhou ao completá-la: {causa}")
+
+
+class RestauracaoFalhouError(NotionSyncError, RuntimeError):
+    """Nenhum dos blocos pedidos voltou da lixeira.
+
+    Attributes:
+        falhas: ``(id, motivo)`` de cada bloco.
+    """
+
+    def __init__(self, falhas: list[tuple[str, str]]) -> None:
+        self.falhas = list(falhas)
+        super().__init__(
+            "Nenhum bloco foi restaurado: "
+            + "; ".join(f"{bloco_id}: {motivo}" for bloco_id, motivo in self.falhas)
+        )
+
+
 class LimpezaIncompletaError(NotionSyncError):
     """Apagar os blocos de uma página falhou no meio.
 

@@ -7,21 +7,16 @@ from typing import Any
 from felixo_notion_mcp.api.operations.entrada import (
     exigir_confirmacao,
     markdown_obrigatorio,
+    markdown_opcional,
     texto_obrigatorio,
     texto_opcional,
 )
 from felixo_notion_mcp.api.operations.registro import Contexto, Efeito, operacao
 
 
-@operacao(Efeito.LEITURA, cli="buscar", antigo="notion.search")
+@operacao(Efeito.LEITURA, cli="buscar", antigo="notion.search", essencial=True)
 def buscar(contexto: Contexto, query: str | None = None) -> list[dict[str, str]]:
-    """Pesquisa paginas e databases visiveis a integracao no Notion.
-
-    Ferramenta de leitura (read) — nao modifica dados.
-
-    Args:
-        query: Texto para casar com o titulo. Se omitido, lista tudo o que e
-               visivel a integracao.
+    """Pesquisa páginas e databases visíveis à integração pelo título; sem ``query``, lista tudo.
 
     Returns:
         Lista de itens com id, tipo (page/database), titulo e url.
@@ -32,7 +27,7 @@ def buscar(contexto: Contexto, query: str | None = None) -> list[dict[str, str]]
     return svc.buscar(texto_opcional(query), cliente=contexto.cliente)
 
 
-@operacao(Efeito.LEITURA, cli="conteudo", antigo="notion.read_page_content")
+@operacao(Efeito.LEITURA, cli="conteudo", antigo="notion.read_page_content", essencial=True)
 def conteudo(contexto: Contexto, page_id: str) -> dict[str, Any]:
     """Lê uma página completa: propriedades PRIMEIRO, depois o corpo em Markdown.
 
@@ -80,6 +75,74 @@ def conteudo(contexto: Contexto, page_id: str) -> dict[str, Any]:
     return resultado
 
 
+@operacao(Efeito.LEITURA, cli="blocos", essencial=True)
+def blocos(
+    contexto: Contexto,
+    page_id: str,
+    contendo: str | None = None,
+    completo: bool = False,
+    recursivo: bool = False,
+    metadados: bool = False,
+) -> dict[str, Any]:
+    """Lista os blocos de uma página COM o ID de cada um, para editar, inserir depois ou apagar.
+
+    Args:
+        page_id: ID da página.
+        contendo: Só os blocos cujo texto contém este trecho.
+        completo: Traz o Markdown inteiro de cada bloco (o ``preview`` corta em 100 caracteres).
+        recursivo: Desce nos blocos com filhos, com ``nivel`` e ``pai_id``.
+        metadados: Traz autores, datas e ``tem_filhos``.
+    """
+
+    from felixo_notion_mcp.services import conteudo as svc
+
+    alvo = texto_obrigatorio(page_id, "page_id")
+    lista = svc.listar_blocos(
+        alvo,
+        metadados=metadados,
+        completo=completo,
+        recursivo=recursivo,
+        contendo=texto_opcional(contendo),
+        cliente=contexto.cliente,
+    )
+    return {"id": alvo, "blocos": lista}
+
+
+@operacao(Efeito.LEITURA, cli="ler-bloco")
+def ler_bloco(contexto: Contexto, block_id: str) -> dict[str, Any]:
+    """Lê um bloco pelo ID: Markdown inteiro com os filhos, tipo, pai e datas."""
+
+    from felixo_notion_mcp.services import conteudo as svc
+
+    lido: dict[str, Any] = dict(
+        svc.ler_bloco(texto_obrigatorio(block_id, "block_id"), cliente=contexto.cliente)
+    )
+    # Subpágina e database não descem: o conteúdo deles é outra página ou são linhas.
+    if lido["tipo"] == "child_page":
+        lido["aviso"] = f"É uma subpágina: leia o conteúdo com 'conteudo {lido['id']}'."
+    elif lido["tipo"] == "child_database":
+        lido["aviso"] = f"É um database: liste as linhas com 'linhas {lido['id']}'."
+    return lido
+
+
+@operacao(Efeito.CRIACAO, cli="criar-subpagina", essencial=True)
+def criar_subpagina(
+    contexto: Contexto, pagina_pai_id: str, titulo: str, markdown: str | None = None
+) -> dict[str, Any]:
+    """Cria uma página dentro de outra. Para linha de database, use ``criar``."""
+
+    from felixo_notion_mcp.services import estrutura_projeto as svc
+
+    nome = texto_obrigatorio(titulo, "titulo")
+    criada = svc.criar_subpagina(
+        texto_obrigatorio(pagina_pai_id, "pagina_pai_id"),
+        nome,
+        markdown=markdown_opcional(markdown),
+        cliente=contexto.cliente,
+    )
+    return {"id": criada.get("id"), "url": criada.get("url"), "titulo": nome}
+
+
 def limpeza_dict(limpeza: Any) -> dict[str, Any]:
     """O que uma limpeza apagou e manteve; ``restaurar-bloco`` desfaz pelos IDs."""
 
@@ -95,7 +158,7 @@ def limpeza_dict(limpeza: Any) -> dict[str, Any]:
     }
 
 
-@operacao(Efeito.CRIACAO, cli="escrever", antigo="notion.append_content")
+@operacao(Efeito.CRIACAO, cli="escrever", antigo="notion.append_content", essencial=True)
 def escrever(
     contexto: Contexto,
     page_id: str,
@@ -106,7 +169,7 @@ def escrever(
 ) -> dict[str, Any]:
     """Acrescenta conteúdo (em Markdown) a uma página, no fim dela ou num ponto escolhido.
 
-    Ferramenta de escrita — requer confirmação do usuário. Não apaga nada.
+    Não apaga nada.
 
     Args:
         page_id: ID da página que recebe o conteúdo.
@@ -152,7 +215,7 @@ def substituir_conteudo(
     mesmo_com_database: bool = False,
     confirmar: bool = False,
 ) -> dict[str, Any]:
-    """Troca o corpo inteiro de uma página. DESTRUTIVO — requer confirmação.
+    """Troca o corpo inteiro de uma página.
 
     Para mudar um trecho, use ``trocar_trecho`` ou ``editar_bloco``. Imagem, arquivo, subpágina
     e outros blocos que não se recriam a partir de Markdown ficam, e o texto novo entra depois
@@ -192,7 +255,7 @@ def substituir_conteudo(
     }
 
 
-@operacao(Efeito.ALTERACAO, cli="editar-bloco", antigo="notion.edit_block")
+@operacao(Efeito.ALTERACAO, cli="editar-bloco", antigo="notion.edit_block", essencial=True)
 def editar_bloco(
     contexto: Contexto,
     block_id: str,
@@ -200,8 +263,6 @@ def editar_bloco(
     aceitar_perda_de_formatacao: bool = False,
 ) -> dict[str, Any]:
     """Substitui o texto de um bloco existente por uma linha de Markdown.
-
-    Ferramenta de escrita idempotente — requer confirmação do usuário.
 
     O bloco é lido antes: texto sem prefixo mantém o tipo atual, e num bloco de código o texto
     inteiro é o código, com o recuo inicial. "5. ", "- " e "> " de outro tipo são o começo do
@@ -243,23 +304,21 @@ def editar_bloco(
 
 
 # Repetir pode trocar de novo ("a" por "aa"): por isso nao leva a anotacao de idempotente.
-@operacao(Efeito.CRIACAO, cli="editar-bloco", antigo="notion.replace_text")
+@operacao(Efeito.CRIACAO, cli="editar-bloco", antigo="notion.replace_text", essencial=True)
 def trocar_trecho(
     contexto: Contexto, block_id: str, antigo: str, novo: str, todas: bool = False
 ) -> dict[str, Any]:
     """Troca um trecho do texto de um bloco e preserva o resto.
 
-    Ferramenta de escrita (write) — requer confirmacao do usuario.
-
-    Mencoes, equacoes, links, cores e sublinhado ficam como estavam: e o caminho
-    para os blocos que ``editar_bloco`` recusa. O trecho e texto puro, nao
-    Markdown, e precisa caber dentro de uma formatacao so.
+    Menções, equações, links, cores e sublinhado ficam como estavam: é o caminho para os blocos
+    que ``editar_bloco`` recusa. O trecho é texto puro, não Markdown, e precisa caber dentro de
+    uma formatação só.
 
     Args:
         block_id: ID do bloco.
-        antigo: Trecho a procurar, como aparece na pagina.
+        antigo: Trecho a procurar, como aparece na página.
         novo: Texto que entra no lugar; vazio apaga o trecho.
-        todas: Troca todas as ocorrencias; sem isso, mais de uma e recusada.
+        todas: Troca todas as ocorrências; sem isso, mais de uma é recusada.
 
     Returns:
         Um dict com ``id``, ``editado`` (True), ``tipo``, ``ocorrencias`` (quantas foram
@@ -285,14 +344,14 @@ def trocar_trecho(
     }
 
 
-@operacao(Efeito.DESTRUTIVA, cli="apagar-bloco", antigo="notion.delete_block")
+@operacao(Efeito.DESTRUTIVA, cli="apagar-bloco", antigo="notion.delete_block", essencial=True)
 def apagar_bloco(
     contexto: Contexto,
     block_id: str,
     forcar_tipos_arriscados: bool = False,
     confirmar: bool = False,
 ) -> dict[str, Any]:
-    """Manda um bloco para a lixeira. DESTRUTIVO — requer confirmação.
+    """Manda um bloco para a lixeira.
 
     O bloco é lido antes. Subpágina e database levam junto tudo o que está dentro, e por isso
     são recusados sem ``forcar_tipos_arriscados``.
@@ -323,6 +382,171 @@ def apagar_bloco(
     }
 
 
+@operacao(Efeito.DESTRUTIVA, cli="limpar")
+def limpar(
+    contexto: Contexto, page_id: str, apagar_tudo: bool = False, confirmar: bool = False
+) -> dict[str, Any]:
+    """Apaga de uma vez o corpo de uma página.
+
+    O que não se recria a partir de Markdown (imagem, arquivo, subpágina, database...) fica, com
+    o motivo em ``blocos_preservados``; ``apagar_tudo`` leva também esses. Para desfazer, passe
+    ``blocos_apagados_ids`` a ``restaurar_bloco``. Sem ``confirmar``, nada muda.
+    """
+
+    from felixo_notion_mcp.services import conteudo as svc
+
+    alvo = texto_obrigatorio(page_id, "page_id")
+    exigir_confirmacao(confirmar, f"Isto apaga o corpo inteiro da página {alvo}.")
+    limpeza = svc.limpar_conteudo(
+        alvo, incluir_nao_recriaveis=apagar_tudo, cliente=contexto.cliente
+    )
+    return {"id": alvo, **limpeza_dict(limpeza)}
+
+
+@operacao(Efeito.ALTERACAO, cli="restaurar-bloco")
+def restaurar_bloco(contexto: Contexto, block_ids: list[str]) -> dict[str, Any]:
+    """Tira blocos da lixeira pelo ID: desfaz ``apagar_bloco``, ``limpar`` e
+    ``substituir_conteudo``.
+
+    O bloco volta no FIM da página, com o mesmo ID e os filhos. Subpágina e database não voltam
+    por aqui: restaure pela Lixeira do Notion.
+    """
+
+    from felixo_notion_mcp.core.exceptions import RestauracaoFalhouError
+    from felixo_notion_mcp.services import conteudo as svc
+
+    ids = [texto_obrigatorio(block_id, "block_ids") for block_id in block_ids]
+    if not ids:
+        raise ValueError("'block_ids' e obrigatorio")
+    resultado = svc.restaurar_blocos(ids, cliente=contexto.cliente)
+    if resultado.falhas and not resultado.restaurados:
+        raise RestauracaoFalhouError(resultado.falhas)
+    return {
+        "restaurados": resultado.restaurados,
+        "falhas": [{"id": bloco_id, "motivo": motivo} for bloco_id, motivo in resultado.falhas],
+        "aviso": (
+            "Os blocos restaurados voltam no FIM da página, com o mesmo ID e os "
+            "filhos (a API não os devolve à posição original); use 'reordenar-bloco' "
+            "para reposicioná-los."
+        ),
+    }
+
+
+@operacao(Efeito.CRIACAO, cli="copiar-corpo")
+def copiar_corpo(
+    contexto: Contexto,
+    origem_id: str,
+    destino_id: str,
+    so_se_vazio: bool = False,
+    mesmo_com_database: bool = False,
+    dry_run: bool = False,
+    conferir: bool = False,
+) -> dict[str, Any]:
+    """Copia o corpo de uma página para o fim de outra, bloco a bloco, sem passar por Markdown.
+
+    Preserva tabela, colunas, callout e menção. Subpágina, database e arquivo hospedado no
+    Notion ficam em ``ignorados``.
+
+    Args:
+        origem_id: Página de onde ler.
+        destino_id: Página que recebe os blocos.
+        so_se_vazio: Não escreve se o destino já tiver algum bloco.
+        mesmo_com_database: Aceita um destino que contém database.
+        dry_run: Só mostra a contagem por tipo.
+        conferir: Relê o destino e compara a contagem.
+    """
+
+    from felixo_notion_mcp.services import copia_corpo as svc
+
+    return svc.copiar_corpo(
+        texto_obrigatorio(origem_id, "origem_id"),
+        texto_obrigatorio(destino_id, "destino_id"),
+        so_se_vazio=so_se_vazio,
+        mesmo_com_database=mesmo_com_database,
+        dry_run=dry_run,
+        conferir=conferir,
+        cliente=contexto.cliente,
+    ).para_dict()
+
+
+# Recria o bloco com outro ID: repetir com o ID antigo falha, então não é idempotente.
+@operacao(Efeito.CRIACAO, cli="reordenar-bloco")
+def reordenar_bloco(
+    contexto: Contexto,
+    pagina_id: str,
+    bloco_id: str,
+    apos: str | None = None,
+    inicio: bool = False,
+    dir_backup: str | None = None,
+) -> dict[str, Any]:
+    """Move um bloco de texto para outra posição da mesma página. Ele ganha um ID NOVO.
+
+    A API não move blocos: isto grava um backup local em JSON, cria a cópia e só então apaga o
+    original. Subpágina, database, tabela, imagem e bloco com filhos são recusados. Informe
+    ``apos`` (ID do bloco irmão) ou ``inicio``. Para inserir texto novo, use ``escrever``.
+    """
+
+    from felixo_notion_mcp.services import reordenacao as svc
+
+    resultado = svc.reordenar_bloco(
+        texto_obrigatorio(pagina_id, "pagina_id"),
+        texto_obrigatorio(bloco_id, "bloco_id"),
+        apos_bloco_id=texto_opcional(apos),
+        inicio=inicio,
+        # Sem pasta, o serviço usa a de estado do usuário (nunca o diretório
+        # corrente, que pode ser um repositório git).
+        diretorio_backup=texto_opcional(dir_backup),
+        cliente=contexto.cliente,
+    )
+    return {
+        "bloco_id_antigo": resultado.bloco_id_antigo,
+        "bloco_id_novo": resultado.bloco_id_novo,
+        "tipo": resultado.tipo,
+        "backup_path": resultado.backup_path,
+        "id_mudou": resultado.id_mudou,
+    }
+
+
+@operacao(Efeito.CRIACAO, cli="importar-artigo")
+def importar_artigo(
+    contexto: Contexto, page_id: str, pasta_imagens: str | None = None
+) -> dict[str, Any]:
+    """Lê uma página como artigo para publicar: título, Markdown e imagens com legenda.
+
+    Não altera o Notion. O Markdown é o de blog (listas compactas, numeração real): não o regrave
+    no Notion. Com ``pasta_imagens``, baixa as imagens para lá; sem ela, devolve as URLs, que
+    expiram em cerca de 1 hora.
+    """
+
+    from pathlib import Path
+
+    from felixo_notion_mcp.services import publicacao as svc
+
+    pasta = texto_opcional(pasta_imagens)
+    return svc.importar_artigo(
+        texto_obrigatorio(page_id, "page_id"),
+        cliente=contexto.cliente,
+        pasta_imagens=Path(pasta) if pasta else None,
+    )
+
+
+@operacao(Efeito.ALTERACAO, cli="registrar-publicacao")
+def registrar_publicacao(contexto: Contexto, page_id: str, url: str) -> dict[str, Any]:
+    """Grava na linha do artigo a URL do post e o status de publicado.
+
+    Acha as colunas pelo tipo e pelo nome e nunca inventa coluna nem opção: sem certeza, não
+    grava e diz por quê em ``avisos``.
+    """
+
+    from felixo_notion_mcp.services import publicacao as svc
+
+    return svc.registrar_publicacao(
+        texto_obrigatorio(page_id, "page_id"),
+        texto_obrigatorio(url, "url"),
+        cliente=contexto.cliente,
+    )
+
+
 @operacao(Efeito.ALTERACAO, cli="mover-pagina", antigo="notion.move_page")
 def mover_pagina(
     contexto: Contexto,
@@ -334,10 +558,9 @@ def mover_pagina(
 ) -> dict[str, Any]:
     """Move uma página para outra página ou database, prevendo o que muda nas colunas.
 
-    Ferramenta de escrita idempotente — requer confirmação do usuário. Movimento que perderia o
-    valor de uma coluna é recusado antes de mover, com a lista das perdas. Depois de mover, o
-    pai é relido. Página que CONTÉM databases não se move por aqui (a API aceita e ignora): use
-    ``mover_database`` em cada um.
+    Movimento que perderia o valor de uma coluna é recusado antes de mover, com a lista das
+    perdas. Depois de mover, o pai é relido. Página que CONTÉM databases não se move por aqui (a
+    API aceita e ignora): use ``mover_database`` em cada um.
 
     Args:
         page_id: ID da página a mover.
@@ -384,17 +607,14 @@ def anexar_arquivo(
     propriedade: str = "Arquivos e mídia",
     substituir: bool = False,
 ) -> dict[str, Any]:
-    """Sobe um arquivo local e anexa numa propriedade de arquivos.
+    """Sobe um arquivo local e o acrescenta numa coluna de arquivos de uma linha.
 
-    Aceita ate 20 MB, ou 5 MB no plano gratuito do Notion.
-
-    Ferramenta de escrita (write) — requer confirmacao do usuario. Por padrao
-    o anexo e acrescentado aos existentes, sem apagar nada.
+    Aceita até 20 MB, ou 5 MB no plano gratuito do Notion.
 
     Args:
         page_id: Linha de database que recebe o anexo.
         caminho: Arquivo local a subir.
-        propriedade: Nome da propriedade de arquivos (padrao: "Arquivos e mídia").
+        propriedade: Nome da coluna de arquivos.
         substituir: Troca os anexos existentes em vez de acrescentar.
 
     Returns:
@@ -422,8 +642,7 @@ def aparencia(
 ) -> dict[str, Any]:
     """Define o ícone e/ou a capa de uma página (emoji, URL ou imagem local).
 
-    Ferramenta de escrita — requer confirmação do usuário. Ícone ou capa que a página
-    já tem são mantidos, a não ser com ``substituir``. Imagem local acima do limite
+    O que a página já tem é mantido, a não ser com ``substituir``. Imagem local acima do limite
     de upload sobe comprimida.
     """
 

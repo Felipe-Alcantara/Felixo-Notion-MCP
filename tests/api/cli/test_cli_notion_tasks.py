@@ -15,6 +15,8 @@ import pytest
 from felixo_notion_mcp import Tarefa
 from felixo_notion_mcp.api.cli import notion_tasks as cli
 from felixo_notion_mcp.services import inventario_github as svc_inventario
+from felixo_notion_mcp.services import relatorios_diarios as svc_relatorios
+from felixo_notion_mcp.services import relatorios_docx as svc_relatorios_docx
 
 
 class FakeTaskList:
@@ -2645,7 +2647,7 @@ def test_exportar_docx_passa_periodo_database_e_saida(monkeypatch, tmp_path: Pat
             "arquivos": [],
         }
 
-    monkeypatch.setattr(cli.svc_relatorios_docx, "exportar_relatorios_docx", fake_exportar)
+    monkeypatch.setattr(svc_relatorios_docx, "exportar_relatorios_docx", fake_exportar)
 
     codigo, saida = _executar(
         [
@@ -2675,7 +2677,7 @@ def test_exportar_docx_usa_env_especifico_antes_do_database_padrao(monkeypatch, 
     monkeypatch.setenv("NOTION_REPORTS_DATABASE_ID", "db-relatorios")
     monkeypatch.setenv("NOTION_DATABASE_ID", "db-tarefas")
     monkeypatch.setattr(
-        cli.svc_relatorios_docx,
+        svc_relatorios_docx,
         "exportar_relatorios_docx",
         lambda **kwargs: capturado.update(kwargs)
         or {
@@ -2706,7 +2708,7 @@ def test_exportar_docx_usa_env_especifico_antes_do_database_padrao(monkeypatch, 
 
 def test_exportar_docx_humano_resume(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
-        cli.svc_relatorios_docx,
+        svc_relatorios_docx,
         "exportar_relatorios_docx",
         lambda **kwargs: {
             "database_id": "db1",
@@ -3366,7 +3368,7 @@ def test_relatorio_do_dia_escreve_corpo_e_resumo_curto(monkeypatch):
         chamadas_escrita.append((page_id, markdown))
         return markdown.count("\n") + 1
 
-    monkeypatch.setattr(cli.svc_relatorios, "escrever_conteudo", falso_escrever)
+    monkeypatch.setattr(svc_relatorios, "escrever_conteudo", falso_escrever)
 
     cliente = ClienteRelatorioDiario()
     codigo, saida = _executar(
@@ -3399,7 +3401,7 @@ def test_relatorio_do_dia_escreve_corpo_e_resumo_curto(monkeypatch):
 
 def test_relatorio_do_dia_avisa_quando_propriedade_vira_relato(monkeypatch):
     monkeypatch.setattr(
-        cli.svc_relatorios, "escrever_conteudo", lambda *a, **k: 1
+        svc_relatorios, "escrever_conteudo", lambda *a, **k: 1
     )
     texto_grande = "x" * 500
 
@@ -3426,7 +3428,7 @@ def test_relatorio_do_dia_avisa_quando_propriedade_vira_relato(monkeypatch):
 
 def test_relatorio_do_dia_permite_corpo_vazio_quando_pedido(monkeypatch):
     monkeypatch.setattr(
-        cli.svc_relatorios, "escrever_conteudo", lambda *a, **k: 0
+        svc_relatorios, "escrever_conteudo", lambda *a, **k: 0
     )
     codigo, saida = _executar(
         [
@@ -3482,11 +3484,6 @@ def test_abrir_a_cli_nao_carrega_python_docx():
         check=True,
     )
     assert resultado.stdout.strip() == ""
-
-
-def test_exportar_docx_continua_carregando_o_servico_real():
-    assert cli.svc_relatorios_docx.__name__ == "felixo_notion_mcp.services.relatorios_docx"
-    assert callable(cli.svc_relatorios_docx.exportar_relatorios_docx)
 
 
 class FakeAparenciaClient:

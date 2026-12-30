@@ -47,33 +47,144 @@ ferramentas; o Felixo-AI-Core decide qual agente usa qual ferramenta.
 
 ## Ferramentas expostas
 
-São 32 ferramentas. A tabela traz as 20 de tarefas e conteúdo; as outras 12 estão no fim
-deste documento: [biblioteca](#ferramentas-da-biblioteca-2026-10-20) (7),
-[views e Registro diário](#views-e-registro-diário-2026-10-20) (4) e
-[lote de tarefas](#lote-de-tarefas-2026-10-21) (1).
+São 72 ferramentas, uma por operação. Todo comando da CLI que mexe no Notion tem a sua, com o mesmo
+nome e `_` no lugar de `-` (`editar-linha` → `editar_linha`).
 
-| Ferramenta | Acesso | Confirmação | O que faz |
-|---|---|---|---|
-| `listar` | read | não | Lista tarefas, com filtro opcional por status, duração e áreas |
-| `criar` | write | sim | Cria uma nova tarefa |
-| `mover` | write | sim | Move uma tarefa para outro status |
-| `concluir` | write | sim | Conclui uma tarefa com o status informado |
-| `atualizar_pagina_projeto` | write | sim | Atualiza metadados de uma página de projeto |
-| `buscar` | read | não | Pesquisa páginas e databases visíveis à integração |
-| `conteudo` | read | não | Lê as propriedades e o corpo (Markdown) de uma página; se o ID for um database, avisa e já traz as linhas; se a página contiver databases, lista-os em `databases_dentro`. O texto literal que a releitura tomaria por sintaxe sai com barra: marcador de ênfase (`a\*b e c\*d`), começo de bloco (`1\. passo`, `\- item`, `\---`), crase, link (`\[x](y)`), tag (`\<b>`) e entidade (`\&amp;`). Mantenha a barra ao regravar: é ela que devolve o mesmo texto |
-| `linhas` | read | não | Lista as linhas de um database (resolve *data sources* do modelo novo do Notion); com `completo`, traz também as propriedades |
-| `clonar_database` | write | sim | Clona um database com todas as propriedades, sem vínculo com a origem (auto-relações apontam pro clone, externas são preservadas; copia linhas opcionalmente, com as ligações entre elas). Se falhar no meio, o clone incompleto vai para a lixeira |
-| `escrever` | write | sim | Acrescenta conteúdo (Markdown) ao fim de uma página, ao começo (`inicio`) ou depois de um bloco (`apos`); não apaga nada e recusa página que contém database; o recuo do Markdown é conteúdo e chega intacto (uma lista recuada por igual não vira lista aninhada); a barra escapa pontuação, como no CommonMark (`\*` é um asterisco no texto, não um marcador; `\<b>` e `\&amp;` ficam como texto). Devolve `id`, `blocos_anexados` (a contagem, um número), `blocos_criados` (`id` e `tipo` de cada bloco de topo) e `posicao` |
-| `substituir_conteudo` | **delete** | **sim** | Troca o corpo inteiro de uma página (o `escrever --substituir` da CLI) — **destrutivo**: só executa com `confirmar=true`. Mantém o que não se recria a partir de Markdown, salvo com `apagar_tudo` |
-| `editar_bloco` | write | sim | Substitui o texto de um bloco existente. Lê o bloco antes: texto sem prefixo mantém o tipo, `5. `, `- ` e `> ` de outro tipo são o começo do texto (`5. Desligar` num título grava o título `5. Desligar`), num bloco de código o texto inteiro é o código (com o recuo inicial) e a edição que perderia menção, equação, sublinhado ou cor é recusada (para ela, `trocar_trecho`), a não ser com `aceitar_perda_de_formatacao` |
-| `trocar_trecho` | write | sim | Troca um trecho do texto de um bloco (`antigo` por `novo`) sem mexer no resto: menção, equação, link, cor e sublinhado ficam como estavam. O trecho é texto puro e precisa caber numa formatação só; se aparecer mais de uma vez, é recusado sem `todas`. Devolve `id`, `editado`, `tipo`, `ocorrencias`, `markdown` (o bloco como ficou) e `editado_em` |
-| `apagar_bloco` | **delete** | **sim** | Apaga (arquiva) um bloco — **destrutivo**: só executa com `confirmar=true`, e subpágina ou database só com `forcar_tipos_arriscados` |
-| `atualizar_github` | write | sim | Sincroniza o inventário de repositórios do GitHub (o `atualizar-github` da CLI; veja [GITHUB-DATABASE.md](GITHUB-DATABASE.md)) |
-| `criar_database` | write | sim | Cria um database numa página, com schema tipado |
-| `importar_planilha` | write | sim | Importa `.xlsx`/`.csv` local para um database, com upsert por `Origem` (`arquivo:linha`) ou pela coluna `chave`; `dry_run` só simula |
-| `anexar_arquivo` | write | sim | Sobe um arquivo local (até 20 MB; 5 MB no plano gratuito do Notion) e o anexa numa propriedade de arquivos |
-| `mover_pagina` | write | sim | Prevê o que muda nas colunas, move a página e confere o novo pai; recusa perder valores sem `aceitar_perdas`; `dry_run` só mostra a previsão. Página que contém databases não se move por aqui |
-| `mover_database` | write | sim | Move um database inteiro para outra página |
+O cliente que carrega todas no contexto do modelo pode pedir só as do dia a dia, marcadas com ★:
+
+```bash
+felixo-notion-mcp mcp start --conjunto essencial
+```
+
+| Conjunto | Ferramentas | Tamanho das definições |
+|---|---|---|
+| `completo` (padrão) | 72 | ~54 mil caracteres, perto de 15 mil tokens |
+| `essencial` | 16 | ~12 mil caracteres, perto de 3,5 mil tokens |
+
+O teto dos dois está em `tests/contrato/test_orcamento_mcp.py`. A descrição completa de cada
+ferramenta, com os argumentos, é a docstring da operação em `api/operations/`.
+
+### Tarefas
+
+| Ferramenta | Acesso | O que faz |
+|---|---|---|
+| `listar` ★ | lê | Lista as tarefas do database de tarefas, todas ou só as que passam nos filtros. |
+| `ler` | lê | Lê uma tarefa do database de tarefas pelo ID. Para qualquer outra página, `conteudo`. |
+| `criar` ★ | grava | Cria uma linha no database de tarefas ou em qualquer outro, com colunas e corpo. |
+| `editar` ★ | grava (repetir não muda) | Edita um ou mais campos de uma tarefa; mover e concluir são mudar o `status`. |
+| `opcoes` ★ | lê | Valores aceitos em status, duração e áreas do database de tarefas. |
+| `database_atual` | lê | Database de tarefas em uso: id, título, URL e fontes de dados. |
+| `mover` | grava (repetir não muda) | Move uma tarefa para outro status (o nome da etapa, como em `opcoes`). |
+| `concluir` | grava (repetir não muda) | Conclui uma tarefa. `status_concluido` é a etapa de conclusão (ex.: "Concluída"). |
+| `importar_tarefas` | grava | Grava um lote de rascunhos como tarefas num database, sem duplicar. |
+
+### Páginas e blocos
+
+| Ferramenta | Acesso | O que faz |
+|---|---|---|
+| `buscar` ★ | lê | Pesquisa páginas e databases visíveis à integração pelo título; sem `query`, lista tudo. |
+| `conteudo` ★ | lê | Lê uma página completa: propriedades PRIMEIRO, depois o corpo em Markdown. |
+| `blocos` ★ | lê | Lista os blocos de uma página COM o ID de cada um, para editar, inserir depois ou apagar. |
+| `ler_bloco` | lê | Lê um bloco pelo ID: Markdown inteiro com os filhos, tipo, pai e datas. |
+| `criar_subpagina` ★ | grava | Cria uma página dentro de outra. Para linha de database, use `criar`. |
+| `escrever` ★ | grava | Acrescenta conteúdo (em Markdown) a uma página, no fim dela ou num ponto escolhido. |
+| `substituir_conteudo` | **apaga** | Troca o corpo inteiro de uma página. |
+| `editar_bloco` ★ | grava (repetir não muda) | Substitui o texto de um bloco existente por uma linha de Markdown. |
+| `trocar_trecho` ★ | grava | Troca um trecho do texto de um bloco e preserva o resto. |
+| `apagar_bloco` ★ | **apaga** | Manda um bloco para a lixeira. |
+| `limpar` | **apaga** | Apaga de uma vez o corpo de uma página. |
+| `restaurar_bloco` | grava (repetir não muda) | Tira blocos da lixeira pelo ID: desfaz `apagar_bloco`, `limpar` e `substituir_conteudo`. |
+| `copiar_corpo` | grava | Copia o corpo de uma página para o fim de outra, bloco a bloco, sem passar por Markdown. |
+| `reordenar_bloco` | grava | Move um bloco de texto para outra posição da mesma página. Ele ganha um ID NOVO. |
+| `importar_artigo` | grava | Lê uma página como artigo para publicar: título, Markdown e imagens com legenda. |
+| `registrar_publicacao` | grava (repetir não muda) | Grava na linha do artigo a URL do post e o status de publicado. |
+| `mover_pagina` | grava (repetir não muda) | Move uma página para outra página ou database, prevendo o que muda nas colunas. |
+| `anexar_arquivo` | grava | Sobe um arquivo local e o acrescenta numa coluna de arquivos de uma linha. |
+| `aparencia` | grava (repetir não muda) | Define o ícone e/ou a capa de uma página (emoji, URL ou imagem local). |
+
+### Databases
+
+| Ferramenta | Acesso | O que faz |
+|---|---|---|
+| `databases` | lê | Lista os databases visíveis à integração, na ordem do Notion. |
+| `linhas` ★ | lê | Lista as linhas (páginas) de um database. Use quando `conteudo` disser que o ID é um. |
+| `schema` ★ | lê | Descreve as colunas de um database: tipo, opções válidas, calculadas e relações. |
+| `editar_linha` ★ | grava | Edita as colunas de uma linha de qualquer database. Faça ISTO antes de escrever o corpo. |
+| `relacionar` ★ | grava (repetir não muda) | Liga duas linhas por uma coluna de relação, NOS DOIS SENTIDOS. |
+| `exemplo` | lê | Traz de 2 a 4 linhas de um database (o de tarefas, se omitido) com colunas e corpo. |
+| `garantir_coluna` | grava (repetir não muda) | Acrescenta uma coluna a um database, se ela ainda não existir. Não apaga nada. |
+| `renomear_coluna` | grava (repetir não muda) | Renomeia uma coluna de um database, sem tocar no tipo, nas opções nem nas linhas. |
+| `remover_coluna` | **apaga** | Remove uma coluna de um database, com os valores dela em TODAS as linhas. |
+| `renomear_database` | grava (repetir não muda) | Troca o título de um database. |
+| `normalizar_nomes` | grava (repetir não muda) | Renomeia colunas e opções de um database (o de tarefas, se omitido) para nomes claros. |
+| `modelos_listar` | lê | Lista os modelos nativos (templates) de um database. |
+| `modelos_preencher` | grava (repetir não muda) | Preenche os modelos vazios de um database com nome, colunas e corpo. |
+| `clonar_database` | grava | Clona um database com todas as colunas, sem vínculo com a origem. |
+| `criar_database` | grava | Cria um database numa página, com colunas tipadas. |
+| `importar_planilha` | grava | Importa uma planilha local (.xlsx/.csv) para um database do Notion. |
+| `mover_database` | grava (repetir não muda) | Move um database inteiro para outra página. |
+| `ordenar_view` | grava (repetir não muda) | Ordena uma view de database por uma propriedade e confere por releitura. |
+
+### Workspace e estrutura
+
+| Ferramenta | Acesso | O que faz |
+|---|---|---|
+| `mapear` | grava | Resume o que a integração vê: totais, raízes, títulos repetidos e órfãos. |
+| `inventario` | grava | Grava num JSON local cada página e database visível, com datas, caminho e colunas. |
+| `baixar_corpos` | grava | Baixa para uma pasta local o Markdown das páginas de um `inventario`. |
+| `buscar_conteudo` | lê | Procura uma expressão regular no texto completo baixado por `baixar_corpos`. |
+| `inspecionar_estrutura` | lê | Lê a árvore de subpáginas e databases de uma página, até `profundidade` níveis. |
+| `clonar_estrutura` | grava | Copia a forma de uma página de projeto para outra, sem o conteúdo da origem. |
+| `montar_estrutura_projeto` | grava | Aplica numa página o padrão fixo de projeto do workspace. |
+
+### Relatórios diários
+
+| Ferramenta | Acesso | O que faz |
+|---|---|---|
+| `relatorio_do_dia` | grava | Cria ou complementa a linha de um dia num database de Relatórios diários. |
+| `relatorios_do_git` | grava | Reconstrói relatórios diários do histórico de vários repositórios locais, um por dia. |
+| `exportar_docx` | grava | Exporta relatórios diários para DOCX numa pasta local, um arquivo por dia. |
+
+### Registro diário
+
+| Ferramenta | Acesso | O que faz |
+|---|---|---|
+| `registro_diario_garantir` | grava | Cria a linha de um dia no Registro diário só se ela não existir (nunca duplica). |
+| `registro_diario_pendencias` | grava | Cria o dia no Registro diário levando as tarefas não concluídas do dia anterior. |
+| `registro_diario_estimar` | grava (repetir não muda) | Estima horas, hora de acordar, sono e produtividade de cada dia do Registro diário. |
+
+### Biblioteca
+
+| Ferramenta | Acesso | O que faz |
+|---|---|---|
+| `coletar_artigos` | lê | Lista os artigos de um site (feed, sitemap e links da página inicial). |
+| `artigo_markdown` | lê | Baixa uma página e extrai título, data, texto, links, imagens e markdown. |
+| `traduzir` | lê | Traduz um Markdown por IA, com blocos de código e metadados intactos. |
+| `artigo_pdf` | grava | Gera o PDF de um Markdown com metadados (Edge/Chrome headless). Cria arquivo local. |
+| `gerar_capa` | grava | Desenha uma capa 1500x600 original (tipografia e formas abstratas). Cria arquivo local. |
+| `importar_artigos` | grava | Grava rascunhos (`<chave>.json`/`.md`) numa biblioteca sem duplicar nem apagar. |
+| `ajustar_imagem` | grava | Reduz largura e peso de uma imagem local (JPEG), até caber em `limite_mb` se informado. |
+| `blog_para_biblioteca` | grava | Transforma os posts de um blog Hugo local em PDFs e rascunhos para `importar_artigos`. |
+| `sinopses_pendentes` | grava | Separa as linhas sem sinopse e grava em `saida` os dossiês para quem vai redigir. |
+| `sinopses_validar` | lê | Confere os `<id>.md` de sinopse de uma pasta antes de `sinopses_gravar`. |
+| `sinopses_gravar` | grava | Grava as sinopses de uma pasta no corpo das páginas, sem apagar nada. |
+
+### GitHub
+
+| Ferramenta | Acesso | O que faz |
+|---|---|---|
+| `atualizar_pagina_projeto` | grava (repetir não muda) | Atualiza uma página de projeto com os metadados do GitHub informados. |
+| `atualizar_github` | grava (repetir não muda) | Sincroniza o database GITHUB com os repositórios das contas: propriedades e README. |
+
+Detalhes que valem para mais de uma:
+
+- **Barra no Markdown.** O texto literal que a releitura tomaria por sintaxe sai com barra: marcador de ênfase (`a\*b e c\*d`), começo de bloco (`1\. passo`, `\- item`, `\---`), crase, link (`\[x](y)`), tag (`\<b>`) e entidade (`\&amp;`). Mantenha a barra ao regravar: é ela que devolve o mesmo texto Na escrita, a barra escapa pontuação, como no CommonMark (`\*` é um asterisco no texto, não um marcador; `\<b>` e `\&amp;` ficam como texto).
+- **Só acrescentar, ou trocar tudo.** `escrever` nunca apaga; quem troca o corpo é
+  `substituir_conteudo`. `escrever` recusa página que contém database, porque o conteúdo dela
+  são as linhas.
+- **Lote.** O `--arquivo` da CLI não tem par no MCP: o cliente chama a ferramenta uma vez por item.
+- **Arquivo local.** As ferramentas que recebem caminho (`importar_planilha`, `anexar_arquivo`,
+  `inventario`...) leem e gravam no disco de quem roda o servidor.
 
 As ferramentas de tarefas/projetos cobrem as **propriedades**; as de conteúdo
 (`buscar`, `conteudo`, `escrever`, `editar_bloco`, `trocar_trecho`, `apagar_bloco`)
@@ -90,23 +201,16 @@ upstream.
 
 ### Anotações MCP
 
-As ferramentas declaram anotações MCP. Nas 20 da tabela:
+Saem do `efeito` da operação:
 
-- **read** (`listar`, `buscar`, `conteudo`,
-  `linhas`): `readOnlyHint=True`, `destructiveHint=False`,
-  `openWorldHint=True`
-- **create** (`criar`, `escrever`, `trocar_trecho`, `clonar_database`,
-  `criar_database`, `importar_planilha`, `anexar_arquivo`):
-  `readOnlyHint=False`, `destructiveHint=False`, `idempotentHint=False`,
-  `openWorldHint=True`
-- **update** (`mover`, `concluir`,
-  `atualizar_pagina_projeto`, `atualizar_github`, `editar_bloco`,
-  `mover_pagina`, `mover_database`):
-  `readOnlyHint=False`, `destructiveHint=False`, `idempotentHint=True`,
-  `openWorldHint=True`
-- **delete** (`apagar_bloco`, `substituir_conteudo`): `readOnlyHint=False`,
-  **`destructiveHint=True`**, `idempotentHint=True`, `openWorldHint=True` — o
-  host deve sempre confirmar antes de executar
+| Acesso na tabela | `readOnlyHint` | `destructiveHint` | `idempotentHint` |
+|---|---|---|---|
+| lê | `true` | `false` | — |
+| grava | `false` | `false` | `false` |
+| grava (repetir não muda) | `false` | `false` | `true` |
+| **apaga** | `false` | **`true`** | `true` |
+
+`openWorldHint` é sempre `true`. Ferramenta que só cria arquivo local conta como "grava".
 
 Essas anotações são apenas **hints do protocolo**. A confirmação obrigatória é
 responsabilidade do host ([quem pede a confirmação](#quem-pede-a-confirmação)). A
@@ -341,21 +445,14 @@ conectou por `stdio` nas duas eras (`2026-07-28` no modo `auto`, `2025-11-25` no
 modo `legacy`), listando as 18 ferramentas. O transporte Streamable HTTP respondeu
 ao `initialize` em `http://127.0.0.1:8000/mcp`.
 
-## Ferramentas da biblioteca (2026-10-20)
+## Biblioteca
 
-Além das 20 ferramentas de tarefas e conteúdo, o servidor expõe a biblioteca como cascas
-finas sobre os mesmos serviços da CLI: `aparencia` (ícone e capa; imagem
-local acima do limite sobe comprimida), `coletar_artigos`, `artigo_markdown`
-(o campo `markdown` traz só o miolo, pronto para a `artigo_pdf`),
-`traduzir` (OpenRouter, código e recuo inicial intactos), `artigo_pdf`,
-`gerar_capa` e `importar_artigos` (rascunhos para um database, sem duplicar;
-`dry_run` por padrão). Geração de PDF, capas e redução de imagens pedem o extra
+As ferramentas da biblioteca são as mesmas operações dos comandos da CLI. `artigo_markdown` traz só
+o miolo do artigo, pronto para a `artigo_pdf`; `importar_artigos` grava rascunhos num database sem
+duplicar, com `dry_run` por padrão. Geração de PDF, capas e redução de imagens pedem o extra
 `[biblioteca]` (markdown, pyyaml, pillow) e, no caso do PDF, Edge ou Chrome instalado.
 
-## Views e Registro diário (2026-10-20)
-
-Quatro ferramentas sobre os serviços `views` e `registro_diario`, as mesmas dos comandos
-`ordenar-view` e `registro-diario` da CLI:
+## Views e Registro diário
 
 - `ordenar_view` — ordena uma view pela Views API oficial (`/views`, versão `2026-03-11`)
   e confere por releitura. A API devolve a propriedade pelo ID, não pelo nome.
@@ -374,7 +471,7 @@ Quatro ferramentas sobre os serviços `views` e `registro_diario`, as mesmas dos
 Criar modelo nativo de database e defini-lo como padrão continua fora da API pública e do
 MCP oficial do Notion (medido em 2026-10-20): isso só pela interface.
 
-## Lote de tarefas (2026-10-21)
+## Lote de tarefas
 
 `importar_tarefas` é o mesmo `importar-tarefas` da CLI (serviço `importacao_tarefas`):
 uma pasta de rascunhos vira tarefas num database.

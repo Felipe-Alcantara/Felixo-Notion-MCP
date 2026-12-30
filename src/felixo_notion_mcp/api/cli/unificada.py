@@ -114,6 +114,12 @@ def construir_parser() -> argparse.ArgumentParser:
         default="stdio",
         help="transporte MCP (padrão: stdio)",
     )
+    mcp_start.add_argument(
+        "--conjunto",
+        choices=("completo", "essencial"),
+        default="completo",
+        help="ferramentas anunciadas: todas ou só as do dia a dia, que ocupam menos contexto",
+    )
 
     sub.add_parser(
         "doctor",
@@ -519,7 +525,7 @@ def _iniciar_mcp(args: argparse.Namespace) -> int:
         raise RuntimeError(
             f"O servidor MCP não está instalado (extra app). {instrucao_de_instalacao('app')}"
         ) from exc
-    servidor.main(["--transport", args.transport])
+    servidor.main(["--transport", args.transport, "--conjunto", args.conjunto])
     return 0
 
 

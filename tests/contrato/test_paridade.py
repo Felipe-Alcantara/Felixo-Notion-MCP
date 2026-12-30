@@ -1,8 +1,6 @@
 """Paridade entre MCP e CLI, medida pelo registro de operações.
 
-As ferramentas MCP e as rotas REST saem do registro; a CLI, só em parte. Cada operação diz qual é
-o comando equivalente, e a lista abaixo guarda o que falta: comando novo entra como operação com
-ferramenta, não aqui.
+Cada operação diz qual é o comando equivalente. Comando novo entra como operação com ferramenta.
 """
 
 from __future__ import annotations
@@ -17,46 +15,8 @@ from felixo_notion_mcp.api.operations import OPERACOES
 #: Configuração e ajuda da própria CLI: nunca viram operação.
 SO_DA_CLI = {"perfis", "guia", "escolher-database"}
 
-#: Comandos sem ferramenta MCP, mesmo que o REST já use a operação deles. Só pode diminuir.
-FALTAM = {
-    "ajustar-imagem",
-    "baixar-corpos",
-    "blocos",
-    "blog-para-biblioteca",
-    "buscar-conteudo",
-    "clonar-estrutura",
-    "copiar-corpo",
-    "criar-subpagina",
-    "database-atual",
-    "databases",
-    "editar",
-    "editar-linha",
-    "exemplo",
-    "exportar-docx",
-    "garantir-coluna",
-    "inspecionar-estrutura",
-    "inventario",
-    "ler",
-    "ler-bloco",
-    "limpar",
-    "mapear",
-    "modelos",
-    "montar-estrutura-projeto",
-    "normalizar-nomes",
-    "opcoes",
-    "relacionar",
-    "relatorio-do-dia",
-    "relatorios-do-git",
-    "remover-coluna",
-    "renomear-coluna",
-    "renomear-database",
-    "reordenar-bloco",
-    "restaurar-bloco",
-    "schema",
-    "sinopses-gravar",
-    "sinopses-pendentes",
-    "sinopses-validar",
-}
+#: Ferramentas sem comando: a CLI tem o `atualizar-github`, que lê os metadados sozinho.
+SO_DO_MCP = {"atualizar_pagina_projeto"}
 
 
 def _subcomandos(parser: argparse.ArgumentParser) -> dict[str, argparse.ArgumentParser]:
@@ -75,11 +35,28 @@ def test_comando_equivalente_existe(operacao):
         parser = _subcomandos(parser)[parte]
 
 
-def test_todo_comando_tem_ferramenta_ou_esta_na_lista_do_que_falta():
-    com_ferramenta = {op.cli.split()[0] for op in OPERACOES if op.cli and op.mcp}
-    comandos = set(_subcomandos(notion_tasks.construir_parser()))
+def _comandos(parser: argparse.ArgumentParser) -> set[str]:
+    """Todo comando, com o subcomando quando há (``registro-diario garantir``)."""
 
-    assert comandos - com_ferramenta - SO_DA_CLI == FALTAM
+    comandos = set()
+    for nome, sub in _subcomandos(parser).items():
+        comandos |= {f"{nome} {filho}" for filho in _subcomandos(sub)} or {nome}
+    return comandos
+
+
+def test_todo_comando_tem_ferramenta():
+    com_ferramenta = {op.cli for op in OPERACOES if op.mcp}
+    comandos = {
+        comando
+        for comando in _comandos(notion_tasks.construir_parser())
+        if comando.split()[0] not in SO_DA_CLI
+    }
+
+    assert comandos - com_ferramenta == set()
+
+
+def test_toda_ferramenta_tem_comando():
+    assert {op.nome for op in OPERACOES if op.mcp and not op.cli} == SO_DO_MCP
 
 
 def test_nomes_de_operacao_nao_se_repetem():

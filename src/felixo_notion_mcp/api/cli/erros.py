@@ -32,6 +32,7 @@ from felixo_notion_mcp.core.exceptions import (
     BlocoSemTextoError,
     ClonagemIncompletaError,
     ConteudoInvalidoError,
+    CriacaoIncompletaError,
     EdicaoDeBlocoError,
     EdicaoMultiblocoError,
     EscritaAbaixoDeDatabaseError,
@@ -46,6 +47,7 @@ from felixo_notion_mcp.core.exceptions import (
     NotionSchemaError,
     NotionSyncError,
     PerdaDeFormatacaoError,
+    RestauracaoFalhouError,
     RichTextNaoRegravavelError,
     TrechoAmbiguoError,
     TrechoAtravessaItensError,
@@ -331,6 +333,42 @@ def _escrita_parcial(exc: EscritaParcialError) -> ErroClassificado:
     )
 
 
+def _criacao_incompleta(exc: CriacaoIncompletaError) -> ErroClassificado:
+    """A linha JÁ existe: o erro leva o id e o conselho certo para completá-la.
+
+    Depois de uma escrita parcial, "use 'escrever'" só é seguro quando nada do
+    corpo ficou na página; se algo pode ter ficado, é preciso conferir antes.
+    """
+
+    page_id, causa = exc.page_id, classificar_erro(exc.causa)
+    motivo = str(exc.causa) if causa.codigo == "erro_interno" else causa.mensagem
+    proximo = f"notion-tasks editar-linha {page_id} --set \"Coluna=valor\""
+    if isinstance(exc.causa, EscritaParcialError):
+        if exc.causa.criados or exc.causa.lote_incerto:
+            conselho = (
+                f"Parte do corpo pode ter ficado na página: confira com 'blocos {page_id}' "
+                "antes de escrever de novo — não crie a linha de novo."
+            )
+            proximo = f"notion-tasks blocos {page_id}"
+        else:
+            conselho = (
+                f"O corpo não ficou na página (os blocos novos foram desfeitos): escreva-o "
+                f"com 'escrever {page_id}' — não crie a linha de novo."
+            )
+            proximo = f'notion-tasks escrever {page_id} "<markdown>"'
+    else:
+        conselho = f"Use 'editar-linha {page_id}' / 'escrever {page_id}' — não crie de novo."
+    return ErroClassificado(
+        codigo="criacao_incompleta",
+        mensagem=f"Tarefa criada (id {page_id}), mas falhou ao completá-la: {motivo} {conselho}",
+        saida=SAIDA_USO,
+        proximo_passo=proximo,
+        http_status=causa.http_status,
+        notion_code=causa.notion_code,
+        detalhes={"id": page_id, "causa": causa.codigo, **causa.detalhes},
+    )
+
+
 def _clonagem_incompleta(exc: ClonagemIncompletaError) -> ErroClassificado:
     http = _causa_http(exc)
     return ErroClassificado(
@@ -559,6 +597,16 @@ def classificar_erro(exc: BaseException) -> ErroClassificado:
         )
     if isinstance(exc, EscritaParcialError):
         return _escrita_parcial(exc)
+    if isinstance(exc, CriacaoIncompletaError):
+        return _criacao_incompleta(exc)
+    if isinstance(exc, RestauracaoFalhouError):
+        falhas = [{"id": bloco_id, "motivo": motivo} for bloco_id, motivo in exc.falhas]
+        return ErroClassificado(
+            codigo="restauracao_falhou",
+            mensagem=str(exc),
+            saida=SAIDA_FALHA,
+            detalhes={"falhas": falhas},
+        )
     if isinstance(exc, ClonagemIncompletaError):
         return _clonagem_incompleta(exc)
     if isinstance(exc, LimpezaIncompletaError):

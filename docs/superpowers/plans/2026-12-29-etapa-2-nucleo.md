@@ -59,7 +59,7 @@ Feitas em 29/12/2026: 1 ([#32](https://github.com/Felipe-Alcantara/Felixo-Notion
 A 8 está feita em parte: tarefas ([#39](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/39)),
 databases ([#40](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/40)) e páginas
 ([#41](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/41)). A 10 veio antes do resto da 8 e
-da 9, que dependiam dos nomes. A 8 terminou em 30/12.
+da 9, que dependiam dos nomes. A 8 e a 9 terminaram em 30/12.
 
 | # | Parte | Pronta quando |
 | --- | --- | --- |
@@ -106,6 +106,21 @@ Pontos a resolver dentro das partes:
   "a página contém um database" chegavam ao modelo como erro interno, sem motivo.
 - O contrato desses comandos é `tests/contrato/test_delegacao_cli.py`, que passou sobre o código
   antigo antes da mudança.
+
+## Como a parte 9 terminou
+
+- **37 comandos ganharam operação**, e com ela ferramenta; a CLI chama a operação. O teste de
+  paridade não tem mais lista de faltas: comando sem ferramenta reprova.
+- **`importar_artigo` e `registrar_publicacao`** (parte 7) entraram como operações, com comando na
+  CLI.
+- **`criar` serve a qualquer database**, com colunas e corpo, como o `criar --database --set
+  --conteudo` da CLI. A regra que morava na borda (preflight de `Projeto`, corpo da linha nova, erro
+  com o ID) foi para `services/linhas.py`.
+- **Orçamento medido em caracteres** do JSON de nome, descrição e entrada. As 31 ferramentas de antes
+  ocupavam 26,6 mil; as 72 ocupam 53,8 mil, e o conjunto essencial, 12 mil. O aviso de confirmação
+  saiu das descrições e é posto pelo servidor, a partir do efeito.
+- **Padrão `completo`**, como na spec. `mcp start --conjunto essencial` troca.
+- `explorar` continua só no REST: `linhas` com `completo` e `schema` cobrem o mesmo no MCP.
 
 ## Depende do mantenedor
 

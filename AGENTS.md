@@ -288,7 +288,7 @@ Localize o alvo (os caminhos de `src/` são o arquivo a editar):
 | Adaptadores GitHub/OpenRouter/Codex CLI/Notion | `src/felixo_notion_mcp/integrations/github.py`, `openrouter.py`, `codex_cli.py`, `notion.py` |
 | Rotas REST e leitura da requisição (os campos e a entrada são da operação, em `api/operations/`); settings, urls e ASGI do Django | `src/felixo_notion_mcp/api/http/rest/`; `src/felixo_notion_mcp/api/http/config/` |
 | Estado operacional local (modelos `Job` e `Lock`, migrações) | `src/felixo_notion_mcp/repositories/operations/` |
-| Operações que geram as ferramentas MCP `notion.*`, as rotas REST e parte dos comandos da CLI: criar ou mudar uma (nome, descrição, argumentos, campos da resposta, efeito e comando equivalente da CLI) | `src/felixo_notion_mcp/api/operations/`; o que a CLI tem e o MCP não, em `tests/contrato/test_paridade.py` |
+| Operações que geram as ferramentas MCP e que a CLI e as rotas REST chamam (o nome da função é o da ferramenta e o do comando): criar ou mudar uma (nome, descrição, argumentos, campos da resposta, efeito e comando equivalente da CLI) | `src/felixo_notion_mcp/api/operations/`; o que a CLI tem e o MCP não, em `tests/contrato/test_paridade.py` |
 | Servidor MCP: transporte, credencial, erros e instruções ao modelo | `src/felixo_notion_mcp/api/mcp/server.py` |
 | Interface web (kanban, filtros, exploração) | `front/src/` (o build vai para `src/felixo_notion_mcp/api/http/static/frontend/`, ignorado pelo git) |
 | Menu de entrada (Iniciar, Instalar/Setup, Configurar, Status) | `start_app.py` (a porta, na raiz) e `src/felixo_notion_mcp/api/launcher.py` (a implementação) |

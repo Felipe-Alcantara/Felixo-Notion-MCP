@@ -140,7 +140,12 @@ def gerar_capa(
 
     from felixo_notion_mcp.integrations import imagens
 
-    saida = imagens.gerar_capa(titulo, subtitulo, Path(saida_png), estilo=estilo)
+    saida = imagens.gerar_capa(
+        texto_obrigatorio(titulo, "titulo"),
+        subtitulo,
+        Path(texto_obrigatorio(saida_png, "saida_png")),
+        estilo=estilo,
+    )
     return {"capa": str(saida), "bytes": saida.stat().st_size}
 
 
@@ -159,8 +164,6 @@ def importar_artigos(
 
     ``<chave>.sinopse.md``, opcional, abre o corpo da linha nova; ``sem_sinopse`` lista as que
     ficaram sem.
-
-    Ferramenta de escrita — requer confirmação. ``dry_run`` (padrão) só mostra o plano.
 
     Args:
         pasta_rascunhos: Pasta local com os rascunhos.
@@ -187,5 +190,179 @@ def importar_artigos(
         nao_completar=biblioteca.ler_pares(nao_completar or [], "--nao-completar"),
         paralelo=paralelo,
         dry_run=dry_run,
+        progresso=contexto.progresso,
+    )
+
+
+@operacao(Efeito.CRIACAO, cli="ajustar-imagem")
+def ajustar_imagem(
+    contexto: Contexto,
+    origem: str,
+    destino: str,
+    limite_mb: float | None = None,
+    largura: int = 1400,
+) -> dict[str, Any]:
+    """Reduz largura e peso de uma imagem local (JPEG), até caber em ``limite_mb`` se informado."""
+
+    from pathlib import Path
+
+    from felixo_notion_mcp.integrations import imagens
+
+    entrada = Path(texto_obrigatorio(origem, "origem"))
+    alvo = Path(texto_obrigatorio(destino, "destino"))
+    if limite_mb:
+        limite = int(limite_mb * 1024 * 1024)
+        saida = imagens.caber_em(entrada, alvo, limite, largura_inicial=largura)
+    else:
+        saida = imagens.reduzir(entrada, alvo, largura_max=largura)
+    return {"imagem": str(saida), "bytes": saida.stat().st_size}
+
+
+@operacao(Efeito.CRIACAO, cli="blog-para-biblioteca")
+def blog_para_biblioteca(
+    contexto: Contexto,
+    repo: str,
+    base_url: str,
+    mapa: str,
+    pdfs: str,
+    rascunhos: str,
+    licenca: str = "",
+    limite: int | None = None,
+    so_rascunhos: bool = False,
+    paralelo: int = 4,
+    pasta_cache_imagens: str | None = None,
+    largura_imagens: int = 1400,
+    qualidade_imagens: int = 82,
+    limite_upload_mb: float = 5,
+    tempo_limite_s: int = 300,
+) -> dict[str, Any]:
+    """Transforma os posts de um blog Hugo local em PDFs e rascunhos para ``importar_artigos``.
+
+    Não altera o Notion. ``mapa`` é o arquivo (ou o nome de um embutido) que liga categorias a
+    colunas; ``pdfs`` e ``rascunhos`` são as pastas de saída.
+    """
+
+    from pathlib import Path
+
+    from felixo_notion_mcp.services import blog_hugo, organizacao
+
+    opcoes = blog_hugo.OpcoesLote(
+        repo=Path(texto_obrigatorio(repo, "repo")),
+        base_url=base_url,
+        mapa=organizacao.carregar_mapa(mapa),
+        licenca=licenca,
+        pdfs=Path(texto_obrigatorio(pdfs, "pdfs")),
+        rascunhos=Path(texto_obrigatorio(rascunhos, "rascunhos")),
+        paralelo=paralelo,
+        limite=limite,
+        reduzir_imagens=Path(pasta_cache_imagens) if pasta_cache_imagens else None,
+        largura_imagens=largura_imagens,
+        qualidade_imagens=qualidade_imagens,
+        limite_upload_mb=limite_upload_mb,
+        tempo_limite_s=tempo_limite_s,
+        so_rascunhos=so_rascunhos,
+    )
+    return blog_hugo.gerar_lote(opcoes, progresso=contexto.progresso)
+
+
+@operacao(Efeito.CRIACAO, cli="sinopses-pendentes")
+def sinopses_pendentes(
+    contexto: Contexto,
+    database_id: str,
+    saida: str,
+    repo_blog: str | None = None,
+    base_url: str | None = None,
+    coluna_url: str = "URL da fonte",
+    coluna_data: str = "Data de lançamento",
+    lote: int = 25,
+    paralelo: int = 3,
+) -> dict[str, Any]:
+    """Separa as linhas sem sinopse e grava em ``saida`` os dossiês para quem vai redigir.
+
+    Não altera o Notion. Com ``repo_blog`` (Hugo) e ``base_url``, usa o texto do post.
+    """
+
+    from pathlib import Path
+
+    from felixo_notion_mcp.services import sinopses as svc
+
+    return svc.montar_pendentes(
+        texto_obrigatorio(database_id, "database_id"),
+        Path(texto_obrigatorio(saida, "saida")),
+        cliente=contexto.cliente,
+        repo_blog=Path(repo_blog) if repo_blog else None,
+        base_url=base_url,
+        coluna_url=coluna_url,
+        coluna_data=coluna_data,
+        lote=lote,
+        paralelo=paralelo,
+        progresso=contexto.progresso,
+    )
+
+
+@operacao(Efeito.LEITURA, cli="sinopses-validar")
+def sinopses_validar(
+    contexto: Contexto,
+    database_id: str,
+    pasta: str,
+    complemento: bool = False,
+    coluna_data: str = "Data de lançamento",
+    coluna_autor: str = "Author",
+    ids_esperados: list[str] | None = None,
+) -> dict[str, Any]:
+    """Confere os ``<id>.md`` de sinopse de uma pasta antes de ``sinopses_gravar``.
+
+    Falha com a lista dos problemas. ``complemento`` valida o formato B; ``ids_esperados``, que
+    nenhum arquivo falte.
+    """
+
+    from pathlib import Path
+
+    from felixo_notion_mcp.domain import sinopse
+    from felixo_notion_mcp.services import conteudo
+    from felixo_notion_mcp.services import sinopses as svc
+
+    linhas = conteudo.listar_linhas(
+        texto_obrigatorio(database_id, "database_id"), propriedades=True, cliente=contexto.cliente
+    )
+    relatorio = svc.validar_pasta(
+        Path(texto_obrigatorio(pasta, "pasta")),
+        linhas,
+        formato=sinopse.FORMATO_B if complemento else sinopse.FORMATO_A,
+        coluna_data=coluna_data,
+        coluna_autor=coluna_autor,
+        ids_esperados=ids_esperados,
+    )
+    if not relatorio.ok:
+        raise ValueError(relatorio.descricao({linha["id"]: linha["titulo"] for linha in linhas}))
+    return {"arquivos": relatorio.arquivos, "com_problema": 0, "faltando": 0}
+
+
+@operacao(Efeito.CRIACAO, cli="sinopses-gravar")
+def sinopses_gravar(
+    contexto: Contexto,
+    pasta: str,
+    complemento: bool = False,
+    log: str | None = None,
+    paralelo: int = 3,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Grava as sinopses de uma pasta no corpo das páginas, sem apagar nada.
+
+    Repetir não duplica. ``complemento`` usa o formato B, depois da Sinopse atual; ``log`` é um
+    JSON local que guarda o que já foi feito.
+    """
+
+    from pathlib import Path
+
+    from felixo_notion_mcp.services import sinopses as svc
+
+    return svc.gravar_pasta(
+        Path(texto_obrigatorio(pasta, "pasta")),
+        cliente=contexto.cliente,
+        complemento=complemento,
+        dry_run=dry_run,
+        log=Path(log) if log else None,
+        paralelo=paralelo,
         progresso=contexto.progresso,
     )

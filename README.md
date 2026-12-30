@@ -125,12 +125,11 @@ Felixo-Notion-MCP/
 ### 🔌 Servidor MCP (`src/felixo_notion_mcp/api/mcp/`)
 
 **`server.py`**
-- Registra **32 ferramentas MCP** para tarefas, projetos, pesquisa, leitura, databases, views, blocos, anexos, aparência de páginas, biblioteca de conteúdo e Registro diário.
-- Lote de tarefas: `importar_tarefas` grava rascunhos (`<chave>.json` + `<chave>.md`) como tarefas, sem duplicar, com as relações nos dois sentidos e a seção "Tarefas relacionadas" nas duas pontas.
+- Registra **72 ferramentas MCP**, uma por operação: todo comando da CLI que mexe no Notion tem a sua, com o mesmo nome (`editar-linha` → `editar_linha`).
+- `--conjunto essencial` anuncia só as 16 do dia a dia, para o cliente que carrega todas no contexto do modelo.
 - Usa `stdio` por padrão e oferece Streamable HTTP para depuração local.
-- Anota ferramentas de leitura, criação, atualização e exclusão. O host cliente deve pedir confirmação antes das escritas; exclusão de bloco também sinaliza `destructiveHint`.
-- Ferramentas de biblioteca: `aparencia`, `coletar_artigos`, `artigo_markdown`, `traduzir`, `artigo_pdf`, `gerar_capa` e `importar_artigos`.
-- Views e Registro diário: `ordenar_view` (ordena uma view pela Views API), `registro_diario_garantir` (cria o dia sem duplicar), `registro_diario_pendencias` (cria o dia com as tarefas que ficaram abertas no anterior) e `registro_diario_estimar` (estima horas, hora de acordar, sono e produtividade por commits e relatórios).
+- Anota ferramentas de leitura, criação, atualização e exclusão. O host cliente deve pedir confirmação antes das escritas; as que apagam só executam com `confirmar=true`.
+- Falha prevista volta no mesmo envelope de erro da CLI (`codigo`, `mensagem`, `proximo_passo`).
 - Exemplo: `felixo-notion-mcp mcp start` → servidor pronto para o Claude Code ou o Cursor.
 
 📖 [Ver ferramentas, transportes e integração](docs/MCP.md)

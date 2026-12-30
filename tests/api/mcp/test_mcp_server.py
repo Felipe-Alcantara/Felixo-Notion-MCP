@@ -26,7 +26,7 @@ from felixo_notion_mcp import NotionClient, NotionConfigurationError, TaskList
 from felixo_notion_mcp.api.mcp.server import (
     _criar_tasklist,
     _ferramenta,
-    _resolver_transporte,
+    _ler_argumentos,
     main,
     mcp,
 )
@@ -603,14 +603,14 @@ class TestCLI:
     """Verifica o transporte efetivamente passado ao SDK MCP."""
 
     def test_transporte_padrao_e_stdio(self):
-        assert _resolver_transporte([]) == "stdio"
+        assert _ler_argumentos([]).transport == "stdio"
 
     def test_transporte_http_e_resolvido(self):
-        assert _resolver_transporte(["--transport", "streamable-http"]) == "streamable-http"
+        assert _ler_argumentos(["--transport", "streamable-http"]).transport == "streamable-http"
 
     def test_transporte_invalido_falha(self):
         with pytest.raises(SystemExit):
-            _resolver_transporte(["--transport", "websocket"])
+            _ler_argumentos(["--transport", "websocket"])
 
     def test_main_repassa_transporte_ao_sdk(self):
         with mock.patch.object(mcp, "run") as run:
