@@ -78,7 +78,11 @@ fora = asyncio.run(server.mcp.call_tool("notion.import_tasks", {}))
 print(json.dumps([nomes, json.loads(fora.content[0].text)["erro"]["codigo"]]))
 """
     saida = subprocess.run(
-        [sys.executable, "-c", codigo], capture_output=True, text=True, check=True
+        [sys.executable, "-c", codigo],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
     )
     nomes, codigo_de_erro = json.loads(saida.stdout)
     assert set(nomes) == ESSENCIAIS
