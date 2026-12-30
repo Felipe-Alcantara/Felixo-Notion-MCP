@@ -244,7 +244,7 @@ Localize o alvo (os caminhos de `src/` são o arquivo a editar):
 | Cliente HTTP, retries, rate limit, erros da API; ler/editar propriedades de página (`obter_pagina`/`atualizar_pagina`); re-parent (`mover_pagina` usa `POST /pages/{id}/move` e relê o pai), File Upload, `resolver_data_source`, `listar_modelos` | `src/felixo_notion_mcp/integrations/notion_client.py` (o único que fala com a API do Notion) |
 | Schema de databases: comparação (`comparar_schema`), **leitura legível** (`descrever_database`, `DescricaoDatabase`, `Coluna`, `Relacao`) e valores que a API recusaria (`problemas_de_valores`, usada pela biblioteca e pelo importar-tarefas) | `src/felixo_notion_mcp/domain/schema.py` |
 | Lote de rascunhos de tarefas: validar, `chave:x` vira link, ligações simétricas declaradas, rodadas sem página repetida, seção "Tarefas relacionadas" | `src/felixo_notion_mcp/domain/rascunhos_de_tarefas.py` |
-| Importar e conferir um lote de tarefas (`importar-tarefas`, `notion.import_tasks`) | `src/felixo_notion_mcp/services/importacao_tarefas.py` |
+| Importar e conferir um lote de tarefas (`importar-tarefas`, `importar_tarefas`) | `src/felixo_notion_mcp/services/importacao_tarefas.py` |
 | Ligar linhas por relação nos dois sentidos (confere a outra ponta antes de gravar) | `src/felixo_notion_mcp/services/relacoes.py` |
 | Guarda contra escrever bloco solto em página que contém database; preservação de blocos não recriáveis na reescrita | `src/felixo_notion_mcp/services/conteudo.py` (`databases_da_pagina`, `TIPOS_NAO_RECRIAVEIS`); a exceção `EscritaAbaixoDeDatabaseError` mora em `src/felixo_notion_mcp/core/exceptions.py` |
 | Modelo de tarefas (`Tarefa`, `TaskList`) | `src/felixo_notion_mcp/domain/tasks.py` |
