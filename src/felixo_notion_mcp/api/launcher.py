@@ -1,4 +1,4 @@
-"""Menu de entrada do Automações do Notion — a porta de entrada única do projeto.
+"""Menu de entrada do Felixo Notion MCP — a porta de entrada única do projeto.
 
 Rode ``notion-automacoes-app`` (ou ``python start_app.py``, no checkout) para abrir
 um menu interativo onde você instala as dependências, configura o token do Notion,
@@ -1854,7 +1854,7 @@ def _menu_loop() -> None:
     console = Console()
     console.print(
         Panel.fit(
-            "[bold cyan]Automações do Notion[/bold cyan]\n"
+            "[bold cyan]Felixo Notion MCP[/bold cyan]\n"
             "Aplicação local para operar Notion, GitHub, IA e MCP.\n"
             "[dim]Escolha uma categoria; cada uma abre suas opções.[/dim]",
             border_style="cyan",
