@@ -47,6 +47,14 @@ from felixo_notion_mcp.core.exceptions import (
     TrechoNaoEncontradoError,
 )
 from felixo_notion_mcp.core.utils import fatiar_utf16
+from felixo_notion_mcp.domain.varredura import (
+    Imagens,
+    Links,
+    ancoras_html,
+    imagens_html,
+    titulos_html,
+    trocar_literais,
+)
 
 # Tipos de bloco do Notion que carregam *rich text* num campo de mesmo nome.
 _TIPOS_TEXTO = (
@@ -157,15 +165,10 @@ def _rich_text(texto: str) -> list[dict[str, Any]]:
 
     if not texto:
         return []
-    itens: list[dict[str, Any]] = []
-    for item in _parse_inline(texto):
-        itens.extend(_fatiar_item(item))
+    lidos = _parse_inline(texto)
+    itens = [fatia for item in lidos for fatia in _fatiar_item(item)]
     if len(itens) > MAX_ITENS_ARRAY:
-        itens = [
-            fatia
-            for item in _fundir_adjacentes(_parse_inline(texto))
-            for fatia in _fatiar_item(item)
-        ]
+        itens = [fatia for item in _fundir_adjacentes(lidos) for fatia in _fatiar_item(item)]
     return itens
 
 
@@ -190,11 +193,15 @@ def _fundir_adjacentes(itens: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
 
     fundidos: list[dict[str, Any]] = []
+    textos: list[list[str]] = []
     for item in itens:
         if fundidos and _mesma_formatacao(fundidos[-1], item):
-            fundidos[-1]["text"]["content"] += item["text"]["content"]
+            textos[-1].append(item["text"]["content"])
         else:
             fundidos.append(item)
+            textos.append([item["text"]["content"]])
+    for item, pedacos in zip(fundidos, textos, strict=True):
+        item["text"]["content"] = "".join(pedacos)
     return fundidos
 
 
@@ -355,6 +362,7 @@ def _tokenizar_inline(texto: str) -> list[dict[str, Any]]:
             buffer.clear()
         nos.append(no)
 
+    links = Links(texto) if "](" in texto else None
     i = 0
     n = len(texto)
     while i < n:
@@ -372,7 +380,7 @@ def _tokenizar_inline(texto: str) -> list[dict[str, Any]]:
                 guardar({"tipo": "codigo", "texto": texto[i + 1 : fim]})
                 i = fim + 1
                 continue
-        link = _ler_link(texto, i)
+        link = _ler_link(texto, i, links) if links else None
         if link:
             guardar(link)
             i = link["fim"]
@@ -434,48 +442,53 @@ def _casar_delimitadores(nos: list[dict[str, Any]]) -> list[tuple[int, int, str]
     fechamento, anotação)`` com os índices em ``nos``.
     """
 
-    pilha = [k for k, no in enumerate(nos) if no["tipo"] == "delim"]
+    # Só as corridas já vistas ficam na pilha: tirar do meio de uma lista com todas custaria o
+    # comprimento dela a cada vez.
+    pilha: list[int] = []
     fundo: dict[tuple[str, bool, int], int] = {}
     pares: list[tuple[int, int, str]] = []
-    p = 0
-    while p < len(pilha):
-        fecho = nos[pilha[p]]
-        if not fecho["fecha"]:
-            p += 1
+    for k, fecho in enumerate(nos):
+        if fecho["tipo"] != "delim":
             continue
-        chave = (fecho["caractere"], fecho["abre"], fecho["tamanho"] % 3)
-        limite = fundo.get(chave, -1)
-        q = p - 1
-        while q >= 0 and pilha[q] > limite:
-            abertura = nos[pilha[q]]
-            if abertura["caractere"] == fecho["caractere"] and abertura["abre"]:
-                if not _regra_do_tres_impede(abertura, fecho):
-                    break
-            q -= 1
-        else:
-            fundo[chave] = pilha[p - 1] if p > 0 else -1
-            if fecho["abre"]:
-                p += 1
+        while fecho["resto"]:
+            abertura_em = _abertura_para(fecho, nos, pilha, fundo) if fecho["fecha"] else -1
+            if abertura_em == -1:
+                if fecho["abre"] or not fecho["fecha"]:
+                    pilha.append(k)
+                break
+            abertura = nos[pilha[abertura_em]]
+            duplo = fecho["caractere"] == "~" or min(abertura["resto"], fecho["resto"]) >= 2
+            usados = 2 if duplo else 1
+            abertura["resto"] -= usados
+            fecho["resto"] -= usados
+            if fecho["caractere"] == "~":
+                anotacao = "strikethrough"
             else:
-                del pilha[p]
-            continue
-        duplo = fecho["caractere"] == "~" or min(abertura["resto"], fecho["resto"]) >= 2
-        usados = 2 if duplo else 1
-        abertura["resto"] -= usados
-        fecho["resto"] -= usados
-        if fecho["caractere"] == "~":
-            anotacao = "strikethrough"
-        else:
-            anotacao = "bold" if usados == 2 else "italic"
-        pares.append((pilha[q], pilha[p], anotacao))
-        del pilha[q + 1 : p]
-        p = q + 1
-        if abertura["resto"] == 0:
-            del pilha[q]
-            p -= 1
-        if fecho["resto"] == 0:
-            del pilha[p]
+                anotacao = "bold" if usados == 2 else "italic"
+            pares.append((pilha[abertura_em], k, anotacao))
+            del pilha[abertura_em + (1 if abertura["resto"] else 0) :]
     return pares
+
+
+def _abertura_para(
+    fecho: dict[str, Any],
+    nos: list[dict[str, Any]],
+    pilha: list[int],
+    fundo: dict[tuple[str, bool, int], int],
+) -> int:
+    """Onde está na ``pilha`` a corrida que o ``fecho`` fecha, ou -1; aí anota o ``fundo``."""
+
+    chave = (fecho["caractere"], fecho["abre"], fecho["tamanho"] % 3)
+    limite = fundo.get(chave, -1)
+    for q in range(len(pilha) - 1, -1, -1):
+        if pilha[q] <= limite:
+            break
+        abertura = nos[pilha[q]]
+        if abertura["caractere"] == fecho["caractere"] and abertura["abre"]:
+            if not _regra_do_tres_impede(abertura, fecho):
+                return q
+    fundo[chave] = pilha[-1] if pilha else -1
+    return -1
 
 
 def _regra_do_tres_impede(abertura: dict[str, Any], fecho: dict[str, Any]) -> bool:
@@ -510,22 +523,7 @@ def _anotacoes_por_no(
     return extras
 
 
-#: Do começo do rótulo de um link até o ``]`` que o fecha. Um ``\]`` e um ``]`` dentro de crases
-#: são texto do rótulo; crases que só se fecham depois de um ``](`` não contam como código. As
-#: alternativas se excluem, então não há retrocesso exponencial.
-_RE_ROTULO = re.compile(
-    r"(?:[^\]\\`]++|\\.|`(?:(?!\]\()[^`])*`|`(?!(?:(?!\]\()[^`])*`))*\]", re.S
-)
-
-
-def _fim_do_rotulo(texto: str, inicio: int) -> int:
-    """Índice do ``]`` que fecha o rótulo que começa em ``inicio``, ou -1."""
-
-    m = _RE_ROTULO.match(texto, inicio)
-    return m.end() - 1 if m else -1
-
-
-def _ler_link(texto: str, i: int) -> dict[str, Any] | None:
+def _ler_link(texto: str, i: int, links: Links) -> dict[str, Any] | None:
     """Lê ``[txt](url)`` ou ``![alt](url)`` a partir de ``i``; ``None`` se não houver."""
 
     imagem = texto[i] == "!" and texto[i + 1 : i + 2] == "["
@@ -533,12 +531,10 @@ def _ler_link(texto: str, i: int) -> dict[str, Any] | None:
         return None
 
     abre = i + 2 if imagem else i + 1
-    if texto.find("](", abre) == -1:  # barato: um "[" solto não varre a linha inteira
-        return None
-    fecha = _fim_do_rotulo(texto, abre)
+    fecha = links.fim_do_rotulo(abre)
     if fecha == -1 or texto[fecha + 1 : fecha + 2] != "(":
         return None
-    destino = _ler_destino(texto, fecha + 2)
+    destino = links.destino(fecha + 2)
     if destino is None:
         return None
     url, fim_url = destino
@@ -549,30 +545,6 @@ def _ler_link(texto: str, i: int) -> dict[str, Any] | None:
         "valida": _url_valida(url),
         "fim": fim_url + 1,
     }
-
-
-def _ler_destino(texto: str, inicio: int) -> tuple[str, int] | None:
-    """Lê o destino de um link a partir de ``inicio`` (logo depois de ``](``).
-
-    Aceita ``<destino>``, que pode ter espaço e parêntese, e o destino comum
-    com parênteses balanceados (``.../RSA_(sistema)``), como no CommonMark.
-    Devolve a URL e o índice do ``)`` que fecha o link.
-    """
-
-    if texto.startswith("<", inicio):
-        fim = texto.find(">", inicio + 1)
-        if fim == -1 or texto[fim + 1 : fim + 2] != ")":
-            return None
-        return texto[inicio + 1 : fim].strip(), fim + 1
-    profundidade = 0
-    for k in range(inicio, len(texto)):
-        if texto[k] == "(":
-            profundidade += 1
-        elif texto[k] == ")":
-            if not profundidade:
-                return texto[inicio:k].strip(), k
-            profundidade -= 1
-    return None
 
 
 def _url_valida(url: str) -> bool:
@@ -1033,7 +1005,10 @@ def _links_soltos(markdown: str, papeis: bytearray) -> set[int]:
 
     n = len(markdown)
     ultimo_parentese = markdown.rfind(")")
-    fecha = -1  # o "]" vale para todo "[" antes dele: cada trecho é varrido uma vez só
+    if "[" not in markdown:
+        return set()
+    links = Links(markdown)
+    fecha = -1  # o "]" vale para todo "[" antes dele
     escapar: set[int] = set()
     for m in re.finditer(r"!(?=\[)|\[", markdown):
         k = m.start()
@@ -1044,7 +1019,7 @@ def _links_soltos(markdown: str, papeis: bytearray) -> set[int]:
                 escapar.add(k)
             continue
         if fecha < k:
-            fecha = _fim_do_rotulo(markdown, k + 1)
+            fecha = links.fim_do_rotulo(k + 1)
             fecha = n if fecha == -1 else fecha
         if fecha < ultimo_parentese and markdown[fecha + 1] == "(":
             escapar.add(k)
@@ -1095,9 +1070,6 @@ def _prefixos_soltos(markdown: str, papeis: bytearray, tipo: str) -> set[int]:
     return escapar
 
 
-_RE_IMG_HTML = re.compile(r"<img\b[^>]*?\bsrc\s*=\s*['\"]([^'\"]+)['\"][^>]*>", re.I)
-_RE_A_HTML = re.compile(r"<a\b[^>]*?\bhref\s*=\s*['\"]([^'\"]+)['\"][^>]*>(.*?)</a>", re.I | re.S)
-_RE_H_HTML = re.compile(r"<h([1-6])\b[^>]*>(.*?)</h\1>", re.I | re.S)
 # Tag de abertura/fechamento na sintaxe do CommonMark (nome e atributos ASCII).
 _RE_TAG = re.compile(
     r"</?([A-Za-z][A-Za-z0-9-]*)"
@@ -1120,21 +1092,9 @@ _ELEMENTOS_HTML = frozenset(
 _RE_AUTOLINK = re.compile(r"(?<!\]\()<((?:https?|mailto):[^\s<>]+)>", re.I)
 # Entidade só com ";" final, como no CommonMark: "&copy=1" numa URL fica intacto.
 _RE_ENTIDADE = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
-# O que a limpeza de HTML não toca: pontuação escapada com barra e código inline (que pode
-# vir colado numa crase escapada).
-_RE_LITERAL = re.compile(
-    r"\\[!-/:-@\[-`{-~]|(?:(?<!`)|(?<=\\`))(`+)(?!`).+?(?<!`)\1(?!`)"
-)
 # Um "<" que começa algo que a limpeza de HTML trocaria: comentário, autolink ou elemento.
 _RE_ABRE_HTML = re.compile(
     r"<(?:!--|(?:https?|mailto):|(?:a|img|h[1-6])\b|/?([A-Za-z][A-Za-z0-9-]*)(?![\w-]))", re.I
-)
-_RE_IMG_MD = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
-# Imagem opcionalmente embrulhada por um link: [![alt](img)](href).
-_RE_BADGE = re.compile(r"\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)")
-# Badge (grupos 1-3) OU imagem solta (grupos 4-5), para varrer uma linha.
-_RE_IMG_OU_BADGE = re.compile(
-    r"\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)|!\[([^\]]*)\]\(([^)]+)\)"
 )
 
 
@@ -1155,17 +1115,16 @@ def _limpar_html(linha: str) -> str:
     também: ``\\<b>`` e ``\\&amp;`` são texto.
     """
 
+    if "<" not in linha and "&" not in linha:
+        return linha.strip()
     abre, fecha = _marcadores_livres(linha)
     literais: list[str] = []
 
-    def guardar(m: re.Match[str]) -> str:
-        literais.append(m.group(0))
+    def guardar(literal: str) -> str:
+        literais.append(literal)
         return f"{abre}{len(literais) - 1}{fecha}"
 
-    linha = _RE_LITERAL.sub(guardar, linha)
-    linha = _RE_H_HTML.sub(lambda m: f"{'#' * int(m.group(1))} {m.group(2).strip()}", linha)
-    linha = _RE_A_HTML.sub(lambda m: f"[{m.group(2).strip()}]({m.group(1).strip()})", linha)
-    linha = _RE_IMG_HTML.sub(lambda m: f"![]({m.group(1).strip()})", linha)
+    linha = imagens_html(ancoras_html(titulos_html(trocar_literais(linha, guardar))))
     linha = re.sub(r"<br\s*/?>", " ", linha, flags=re.I)
     linha = _RE_AUTOLINK.sub(lambda m: f"[{m.group(1)}]({m.group(1)})", linha)
     linha = _sem_comentarios_html(linha)
@@ -1206,7 +1165,8 @@ def _marcadores_livres(linha: str) -> tuple[str, str]:
     """
 
     faixas = (range(0xE000, 0xF900), range(0xF0000, 0xFFFFE))
-    livres = (chr(c) for faixa in faixas for c in faixa if chr(c) not in linha)
+    presentes = set(linha)
+    livres = (chr(c) for faixa in faixas for c in faixa if chr(c) not in presentes)
     return next(livres), next(livres)
 
 
@@ -1239,17 +1199,19 @@ def _extrair_imagens_bloco(linha: str) -> list[dict[str, Any]] | None:
     linha segue o fluxo normal (as imagens viram link inline).
     """
 
-    resto = _RE_BADGE.sub(" ", linha)
-    resto = _RE_IMG_MD.sub(" ", resto).strip()
-    if resto:
+    if "![" not in linha:
+        return None
+    imagens = Imagens(linha)
+    if Imagens(imagens.so_selos_trocados()).so_imagens_trocadas().strip():
         return None  # há texto real além das imagens: não vira bloco de imagem
 
-    blocos: list[dict[str, Any]] = []
-    for m in _RE_IMG_OU_BADGE.finditer(linha):
-        url = (m.group(2) or m.group(5) or "").strip()
-        if _url_valida(url):  # Notion só aceita imagem externa com URL absoluta
-            blocos.append(_bloco_imagem(url))
-    return blocos or None
+    # O Notion só aceita imagem externa com URL absoluta.
+    urls = [url for bruta in imagens.urls() if _url_valida(url := bruta.strip())]
+    return [_bloco_imagem(url) for url in urls] or None
+
+
+#: Muito acima de qualquer tabela que o Notion aceite, e só para proteger a memória.
+_MAX_CELULAS = 100_000
 
 
 def _eh_separador_tabela(linha: str) -> bool:
@@ -1271,7 +1233,7 @@ def _celulas_tabela(linha: str) -> list[str]:
 def _linha_tabela(celulas: list[str], largura: int) -> dict[str, Any]:
     """Monta um bloco ``table_row`` com ``largura`` células de *rich text*."""
 
-    ajustadas = (celulas + [""] * largura)[:largura]
+    ajustadas = (celulas + [""] * (largura - len(celulas)))[:largura]
     return {
         "object": "block",
         "type": "table_row",
@@ -1285,6 +1247,11 @@ def _parse_tabela(linhas: list[str], inicio: int) -> tuple[dict[str, Any] | None
     Devolve ``(bloco_table, linhas_consumidas)``. O cabeçalho é a primeira linha,
     a segunda é o separador e as seguintes são as linhas de dados, até a primeira
     linha que não contém ``|``.
+
+    Raises:
+        ConteudoInvalidoError: Mais de :data:`_MAX_CELULAS` células. Cada linha é completada até a
+            largura do cabeçalho, e um cabeçalho enorme com muitas linhas curtas ocuparia a
+            memória inteira a partir de poucos KB de texto.
     """
 
     cabecalho = _celulas_tabela(linhas[inicio])
@@ -1296,6 +1263,10 @@ def _parse_tabela(linhas: list[str], inicio: int) -> tuple[dict[str, Any] | None
     i = inicio + 2  # pula cabeçalho + separador
     n = len(linhas)
     while i < n and "|" in linhas[i] and linhas[i].strip():
+        if (len(filhos) + 1) * largura > _MAX_CELULAS:
+            raise ConteudoInvalidoError(
+                [f"uma tabela passa de {_MAX_CELULAS} células; divida-a em tabelas menores"]
+            )
         filhos.append(_linha_tabela(_celulas_tabela(linhas[i]), largura))
         i += 1
 
