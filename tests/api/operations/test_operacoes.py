@@ -14,7 +14,14 @@ import pytest
 
 from felixo_notion_mcp import NotionClient, TaskList
 from felixo_notion_mcp.api.mcp import server
-from felixo_notion_mcp.api.operations import OPERACOES, Contexto, conteudo, databases, tarefas
+from felixo_notion_mcp.api.operations import (
+    OPERACOES,
+    Contexto,
+    conteudo,
+    databases,
+    entrada,
+    tarefas,
+)
 from felixo_notion_mcp.core.exceptions import CriacaoIncompletaError
 
 SCHEMA = {
@@ -157,3 +164,9 @@ def test_arquivo_local_que_nao_existe_diz_qual():
     erro = json.loads(resposta.content[0].text)["erro"]
     assert erro["codigo"] == "validacao"
     assert "nao-existe.md" in erro["mensagem"]
+
+
+def test_markdown_acima_do_teto_e_recusado_sem_falar_com_o_notion(contexto, cliente):
+    with pytest.raises(ValueError, match="divida o texto"):
+        conteudo.escrever(contexto, "p1", "a" * (entrada.MAXIMO_DE_MARKDOWN + 1))
+    assert cliente.mock_calls == []
