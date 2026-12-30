@@ -144,8 +144,11 @@ def test_conexao_perdida_manda_reconectar(notion, chave_da_ana, chamar, api_do_n
 
 
 def test_sem_database_de_tarefas_o_erro_ensina(ana, chave_da_ana, chamar, api_do_notion):
-    assert "/conexoes" in _erro(chamar(chave_da_ana, "opcoes"))["proximo_passo"]
-    assert "linhas" in _erro(chamar(REPASSE, "opcoes"))["proximo_passo"]
+    for ferramenta in ("opcoes", "exemplo", "database_atual"):
+        assert "/conexoes" in _erro(chamar(chave_da_ana, ferramenta))["proximo_passo"]
+        do_repasse = _erro(chamar(REPASSE, ferramenta))
+        assert "linhas" in do_repasse["proximo_passo"]
+        assert "NOTION_DATABASE_ID" not in do_repasse["mensagem"]
     assert api_do_notion.pedidos == []
 
 

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from django.db import connections
 from django.utils import timezone
 from tests.hospedado.fluxo import CLAUDE, autorizar, consentir, registrar, renovar, trocar
 
@@ -165,6 +167,30 @@ def test_codigo_vale_uma_vez_e_o_segundo_uso_derruba_os_tokens(
     repetido = trocar(http, cliente, codigo)
     assert (repetido.status_code, repetido.json()["error"]) == (400, "invalid_grant")
     assert mcp(tokens["access_token"], "tools/list").status_code == 401
+
+
+def _ao_mesmo_tempo(funcao, texto) -> list:
+    """O que quatro pedidos simultâneos com o mesmo segredo recebem."""
+
+    def uma(_):
+        try:
+            return funcao(texto)
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(4) as varias:
+        return [par for par in varias.map(uma, range(4)) if par]
+
+
+def test_codigo_e_refresh_em_corrida_valem_uma_vez_e_derrubam_tudo(http, config, cliente, ana):
+    codigo = consentir(config, autorizar(http, cliente), ana)["code"]
+    assert len(_ao_mesmo_tempo(autorizacoes.trocar_codigo, codigo)) == 1
+    assert Autorizacao.objects.count() == 0
+
+    outro = consentir(config, autorizar(http, cliente), ana)["code"]
+    refresh = autorizacoes.trocar_codigo(outro).renovacao
+    assert len(_ao_mesmo_tempo(autorizacoes.renovar, refresh)) == 1
+    assert Autorizacao.objects.count() == 0
 
 
 def test_codigo_vencido(http, cliente, codigo):

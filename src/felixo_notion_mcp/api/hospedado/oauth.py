@@ -36,6 +36,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 from felixo_notion_mcp.api.hospedado.config import Config
+from felixo_notion_mcp.api.hospedado.credenciais import CHAVE_DO_NOTION
 from felixo_notion_mcp.api.hospedado.registro_de_log import log
 from felixo_notion_mcp.repositories.hospedado import autorizacoes, cifra, contas
 from felixo_notion_mcp.repositories.hospedado.models import Conexao, Conta
@@ -45,7 +46,6 @@ _T = TypeVar("_T")
 PEDIDO_VALE_S = 600
 _LOOPBACK = ("localhost", "127.0.0.1", "::1")
 _DESAFIO = re.compile(r"[A-Za-z0-9_-]{43}")
-_CHAVE_DO_NOTION = re.compile(r"ntn_[A-Za-z0-9_-]{10,200}")
 
 #: Threads só do banco: ferramenta demorada ocupando as outras não atrasa a emissão de token, que o
 #: Claude espera por 10 s.
@@ -71,11 +71,10 @@ def _loopback(uri: str) -> tuple[str, str, str] | None:
     """Host, caminho e query de um redirect para a própria máquina, sem a porta (RFC 8252, 7.3)."""
 
     partes = urlsplit(uri)
-    host = partes.hostname
-    # Com "@", o que parece host é usuário: http://localhost:80@outro.com vai para outro.com.
-    if partes.scheme != "http" or "@" in partes.netloc or partes.fragment or host is None:
+    # ``hostname``, e não o começo do texto: http://localhost:80@outro.com vai para outro.com.
+    if partes.scheme != "http" or partes.hostname not in _LOOPBACK or partes.fragment:
         return None
-    return (host, partes.path, partes.query) if host in _LOOPBACK else None
+    return partes.hostname, partes.path, partes.query
 
 
 def redirect_permitido(config: Config, uri: str) -> bool:
@@ -290,13 +289,16 @@ class Provedor:
     async def exchange_refresh_token(
         self, client: OAuthClientInformationFull, refresh_token: RefreshToken, scopes: list[str]
     ) -> OAuthToken:
-        return _token(await no_banco(autorizacoes.renovar, refresh_token.token))
+        par = await no_banco(autorizacoes.renovar, refresh_token.token)
+        # Quem está em uso renova de hora em hora: é o relógio da faxina.
+        await no_banco(autorizacoes.limpar_vencidos)
+        return _token(par)
 
     async def verify_token(self, token: str) -> AccessToken | None:
         """De quem é a credencial do cabeçalho ``Authorization`` do ``/mcp``, ou ``None``."""
 
         if token.startswith("ntn_"):
-            if not self.config.repasse or not _CHAVE_DO_NOTION.fullmatch(token):
+            if not self.config.repasse or not CHAVE_DO_NOTION.fullmatch(token):
                 return None
             return self._acesso(token, "repasse", quem=cifra.resumo(token)[:16])
         if token.startswith(cifra.PREFIXO_CHAVE):
