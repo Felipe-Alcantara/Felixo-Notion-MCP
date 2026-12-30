@@ -7,18 +7,16 @@ OAuth do Notion. Quem chama informa a conta, que vem da sessão ou do token da r
 from __future__ import annotations
 
 import json
-import logging
 import time
 from typing import Any
 from uuid import UUID
 
 from felixo_notion_mcp import NotionAPIError, NotionClient, NotionHTTPError
 from felixo_notion_mcp.api.hospedado.config import Config
+from felixo_notion_mcp.api.hospedado.registro_de_log import log
 from felixo_notion_mcp.integrations.notion_oauth import AppNotion, OAuthRecusadoError
 from felixo_notion_mcp.repositories.hospedado import cifra, contas
 from felixo_notion_mcp.repositories.hospedado.models import Conexao, Conta
-
-_log = logging.getLogger("felixo_notion_mcp.hospedado")
 
 #: Tempo que uma chamada tem para falar com o Notion. O Railway fecha a resposta sem dados em 5 min.
 PRAZO_S = 270
@@ -70,7 +68,7 @@ def _revogar(app: AppNotion, token: str) -> None:
     try:
         app.revogar(token)
     except NotionAPIError:
-        _log.warning("revogacao_no_notion_falhou")
+        log.warning("revogacao_no_notion_falhou")
 
 
 def entrar_com_notion(config: Config, codigo: str) -> tuple[Conta, Conexao]:

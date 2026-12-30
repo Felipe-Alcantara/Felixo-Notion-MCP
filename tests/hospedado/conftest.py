@@ -7,6 +7,7 @@ SQLite temporário; com ``HOSPEDADO_TESTE_DATABASE_URL``, o que ela apontar, que
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 from pathlib import Path
@@ -143,3 +144,87 @@ def bia(notion, config) -> tuple[Conta, Conexao]:
 def chave_da_ana(ana):
     conta, conexao = ana
     return contas.criar_chave(conta, conexao.pk, "Claude Code")[1]
+
+
+class ApiDoNotion:
+    """A API do Notion no fio: responde o mínimo e anota com que token e aonde se foi."""
+
+    def __init__(self) -> None:
+        self.pedidos: list[tuple[str, str]] = []
+        self.recusados: set[str] = set()
+
+    def __call__(self, method, url, *, headers, **_kwargs):
+        token = headers["Authorization"].removeprefix("Bearer ")
+        self.pedidos.append((token, url))
+        if token in self.recusados:
+            corpo = {"code": "unauthorized", "message": "API token is invalid."}
+            return Mock(status_code=401, text=json.dumps(corpo), headers={})
+        colunas = {"Nome": {"type": "title", "title": {}}, "x": {"type": "rich_text"}}
+        rota = url.split("/v1", 1)[1]
+        corpo = {
+            "id": "x",
+            "properties": colunas,
+            "data_sources": [{"id": "ds1", "name": "Fonte"}],
+            "results": [],
+            # O título diz de quem é o token: é o que o teste de isolamento compara.
+            "title": [{"plain_text": f"visto por {token}"}],
+        }
+        bloco = {"object": "block", "id": "b1", "type": "paragraph", "paragraph": {"rich_text": []}}
+        if rota.split("?")[0].endswith("/children"):
+            corpo = {"results": [bloco]}
+        elif rota.startswith("/blocks/"):
+            corpo = bloco
+        return Mock(status_code=200, json=lambda: corpo, headers={}, text=json.dumps(corpo))
+
+    def tokens(self) -> set[str]:
+        return {token for token, _ in self.pedidos}
+
+
+@pytest.fixture
+def api_do_notion(monkeypatch):
+    api = ApiDoNotion()
+    monkeypatch.setattr("felixo_notion_mcp.integrations.notion_client.requests.request", api)
+    return api
+
+
+@pytest.fixture
+def http(config):
+    """O servidor inteiro, com os limites zerados."""
+
+    from starlette.testclient import TestClient
+
+    from felixo_notion_mcp.api.hospedado.asgi import criar_app
+
+    with TestClient(
+        criar_app(config),
+        base_url=config.url,
+        client=("203.0.113.7", 50000),
+        follow_redirects=False,
+    ) as cliente:
+        yield cliente
+
+
+@pytest.fixture
+def mcp(http):
+    """Uma chamada JSON-RPC ao ``/mcp``: ``mcp(token, metodo, params)``."""
+
+    def pedir(token: str | None, metodo: str, **params):
+        cabecalhos = {"accept": "application/json, text/event-stream"}
+        if token is not None:
+            cabecalhos["authorization"] = f"Bearer {token}"
+        corpo = {"jsonrpc": "2.0", "id": 1, "method": metodo, "params": params}
+        return http.post("/mcp", headers=cabecalhos, json=corpo)
+
+    return pedir
+
+
+@pytest.fixture
+def chamar(mcp):
+    """O resultado de uma ferramenta: ``chamar(token, nome, **argumentos)``."""
+
+    def pedir(token: str, nome: str, /, **argumentos) -> dict:
+        resposta = mcp(token, "tools/call", name=nome, arguments=argumentos)
+        assert resposta.status_code == 200, resposta.text
+        return resposta.json()["result"]
+
+    return pedir

@@ -18,8 +18,13 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp.types import CallToolResult, TextContent, Tool, ToolAnnotations
 
-from felixo_notion_mcp import NotionConfigurationError, __version__
-from felixo_notion_mcp.api.cli.erros import SAIDA_USO, ErroClassificado, classificar_erro
+from felixo_notion_mcp import __version__
+from felixo_notion_mcp.api.cli.erros import (
+    SAIDA_USO,
+    CodigoErro,
+    ErroClassificado,
+    classificar_erro,
+)
 from felixo_notion_mcp.api.operations import Contexto, Efeito, Operacao
 from felixo_notion_mcp.core.avisos import coletar_avisos
 from felixo_notion_mcp.core.exceptions import ClonagemIncompletaError
@@ -63,6 +68,8 @@ _AVISOS = {
 }
 
 _T = TypeVar("_T")
+#: Ultima palavra de cada servidor sobre o texto de uma falha prevista.
+AjusteDeErro = Callable[[Exception, ErroClassificado], ErroClassificado]
 _log = logging.getLogger(__name__)
 
 _INSTRUCOES = (
@@ -100,8 +107,13 @@ def _erro_de_ferramenta(texto: str) -> CallToolResult:
     return CallToolResult(content=[TextContent(type="text", text=texto)], is_error=True)
 
 
-def _recusa_de_uso(mensagem: str) -> CallToolResult:
-    return _erro_de_ferramenta(_envelope(ErroClassificado("uso_invalido", mensagem, SAIDA_USO)))
+def recusa(
+    mensagem: str, *, codigo: CodigoErro = "uso_invalido", http_status: int | None = None
+) -> CallToolResult:
+    """Resposta de erro para a chamada que nem chegou a rodar."""
+
+    erro = ErroClassificado(codigo, mensagem, SAIDA_USO, http_status=http_status)
+    return _erro_de_ferramenta(_envelope(erro))
 
 
 def _com_avisos(resposta: CallToolResult, avisos: list[str]) -> CallToolResult:
@@ -114,7 +126,7 @@ def _com_avisos(resposta: CallToolResult, avisos: list[str]) -> CallToolResult:
     return resposta
 
 
-def _executar(acao: Callable[[], _T], sem_configuracao: str) -> _T:
+def _executar(acao: Callable[[], _T], ajustar_erro: AjusteDeErro) -> _T:
     """Executa uma ferramenta e traduz a falha prevista para o envelope de erro.
 
     Falha prevista sai como ``ToolError``, com o motivo. Qualquer outra excecao o SDK
@@ -140,23 +152,22 @@ def _executar(acao: Callable[[], _T], sem_configuracao: str) -> _T:
                 "com a integração.",
                 proximo_passo="buscar <termo>",
             )
-        elif isinstance(exc, NotionConfigurationError):
-            erro = replace(erro, mensagem=sem_configuracao)
         elif isinstance(exc, ClonagemIncompletaError):
             # Sem a causa, que pode ser interna: a mensagem ja diz o que houve com o clone.
             erro = replace(erro, mensagem=str(exc))
+        erro = ajustar_erro(exc, erro)
         tipo = EntradaInvalidaError if isinstance(exc, ValueError) else FalhaDaFerramentaError
         raise tipo(_envelope(erro)) from exc
 
 
 def ferramenta(
-    operacao: Operacao, montar_contexto: Callable[[], Contexto], sem_configuracao: str
+    operacao: Operacao, montar_contexto: Callable[[], Contexto], ajustar_erro: AjusteDeErro
 ) -> Callable[..., Any]:
     """A operacao como o SDK a le: o ``contexto`` sai da assinatura e vem de quem monta."""
 
     def chamar(*args: Any, **kwargs: Any) -> Any:
         return _executar(
-            lambda: operacao.executar(montar_contexto(), *args, **kwargs), sem_configuracao
+            lambda: operacao.executar(montar_contexto(), *args, **kwargs), ajustar_erro
         )
 
     # O SDK monta o schema a partir da assinatura e o titulo dele a partir do nome.
@@ -171,7 +182,7 @@ class Servidor(MCPServer):
     """``MCPServer`` das operacoes: uma ferramenta por operacao e erro no envelope da CLI.
 
     ``montar_contexto`` diz em nome de quem a chamada roda e e chamada uma vez por chamada, na
-    thread dela. ``sem_configuracao`` e o que o modelo le quando falta o database ou a credencial.
+    thread dela. ``ajustar_erro`` troca o texto de uma falha prevista antes de o modelo ler.
     As operacoes atendem tambem pelo nome ``notion.*``, de antes da troca.
     """
 
@@ -180,7 +191,7 @@ class Servidor(MCPServer):
         operacoes: Iterable[Operacao],
         montar_contexto: Callable[[], Contexto],
         *,
-        sem_configuracao: str,
+        ajustar_erro: AjusteDeErro,
         **opcoes: Any,
     ) -> None:
         super().__init__(
@@ -195,7 +206,7 @@ class Servidor(MCPServer):
         self._antigos = {op.antigo: op for op in self._por_nome.values() if op.antigo}
         for operacao in self._por_nome.values():
             self.add_tool(
-                ferramenta(operacao, montar_contexto, sem_configuracao),
+                ferramenta(operacao, montar_contexto, ajustar_erro),
                 annotations=_ANOTACOES[operacao.efeito],
             )
 
@@ -220,13 +231,13 @@ class Servidor(MCPServer):
                 # O nome antigo nao tinha ``confirmar``: quem confirmava era o cliente.
                 arguments = {"confirmar": True, **arguments}
         elif (operacao := self._por_nome.get(name)) is None:
-            return _recusa_de_uso(f"A ferramenta '{name}' nao existe.")
+            return recusa(f"A ferramenta '{name}' nao existe.")
         aceitos = operacao.assinatura.parameters
         desconhecidos = [f"'{argumento}'" for argumento in arguments if argumento not in aceitos]
         if desconhecidos:
             # O SDK descarta em silencio o argumento que a funcao nao tem. Num ``dry_run`` ou
             # num ``substituir``, isso e fazer outra coisa e dizer que deu certo.
-            return _recusa_de_uso(
+            return recusa(
                 f"{name} nao tem o argumento {', '.join(desconhecidos)}. Nada foi feito. "
                 f"Argumentos: {', '.join(aceitos) or 'nenhum'}."
             )
@@ -241,4 +252,4 @@ class Servidor(MCPServer):
             if isinstance(exc.__cause__, EntradaInvalidaError | FalhaDaFerramentaError):
                 return _erro_de_ferramenta(str(exc.__cause__))
             # Ferramenta fora do conjunto pedido, ou argumento que falta ou e de outro tipo.
-            return _recusa_de_uso(str(exc))
+            return recusa(str(exc))

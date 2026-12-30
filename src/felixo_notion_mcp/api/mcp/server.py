@@ -35,9 +35,11 @@ from __future__ import annotations
 import argparse
 import os
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import Any, Literal
 
 from felixo_notion_mcp import NotionClient, NotionConfigurationError, TaskList
+from felixo_notion_mcp.api.cli.erros import ErroClassificado
 from felixo_notion_mcp.api.mcp.servidor import Servidor, ferramenta
 from felixo_notion_mcp.api.operations import OPERACOES, Contexto, Operacao
 from felixo_notion_mcp.core.config import carregar_env_file
@@ -46,11 +48,6 @@ from felixo_notion_mcp.core.config import carregar_env_file
 carregar_env_file()
 
 Transport = Literal["stdio", "streamable-http"]
-
-_SEM_CONFIGURACAO = (
-    "Servidor MCP não configurado: confira NOTION_TOKEN e NOTION_DATABASE_ID."
-)
-
 
 def _criar_notion_client() -> NotionClient:
     """Cria um cliente Notion direto do ambiente (sem Django)."""
@@ -84,13 +81,20 @@ def _contexto() -> Contexto:
     )
 
 
+def _ajustar_erro(exc: Exception, erro: ErroClassificado) -> ErroClassificado:
+    if not isinstance(exc, NotionConfigurationError):
+        return erro
+    mensagem = "Servidor MCP não configurado: confira NOTION_TOKEN e NOTION_DATABASE_ID."
+    return replace(erro, mensagem=mensagem)
+
+
 def _ferramenta(operacao: Operacao) -> Callable[..., Any]:
     """A operacao com a credencial do ambiente."""
 
-    return ferramenta(operacao, _contexto, _SEM_CONFIGURACAO)
+    return ferramenta(operacao, _contexto, _ajustar_erro)
 
 
-mcp = Servidor([op for op in OPERACOES if op.mcp], _contexto, sem_configuracao=_SEM_CONFIGURACAO)
+mcp = Servidor([op for op in OPERACOES if op.mcp], _contexto, ajustar_erro=_ajustar_erro)
 
 
 # ---------------------------------------------------------------------------
