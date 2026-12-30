@@ -183,14 +183,15 @@ def _ao_mesmo_tempo(funcao, texto) -> list:
 
 
 def test_codigo_e_refresh_em_corrida_valem_uma_vez_e_derrubam_tudo(http, config, cliente, ana):
-    codigo = consentir(config, autorizar(http, cliente), ana)["code"]
-    assert len(_ao_mesmo_tempo(autorizacoes.trocar_codigo, codigo)) == 1
-    assert Autorizacao.objects.count() == 0
+    for _ in range(5):
+        codigo = consentir(config, autorizar(http, cliente), ana)["code"]
+        assert len(_ao_mesmo_tempo(autorizacoes.trocar_codigo, codigo)) == 1
+        assert Autorizacao.objects.count() == 0
 
-    outro = consentir(config, autorizar(http, cliente), ana)["code"]
-    refresh = autorizacoes.trocar_codigo(outro).renovacao
-    assert len(_ao_mesmo_tempo(autorizacoes.renovar, refresh)) == 1
-    assert Autorizacao.objects.count() == 0
+        outro = consentir(config, autorizar(http, cliente), ana)["code"]
+        refresh = autorizacoes.trocar_codigo(outro).renovacao
+        assert len(_ao_mesmo_tempo(autorizacoes.renovar, refresh)) == 1
+        assert Autorizacao.objects.count() == 0
 
 
 def test_codigo_vencido(http, cliente, codigo):
