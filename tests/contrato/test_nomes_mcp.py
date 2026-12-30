@@ -14,7 +14,6 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from mcp.server.mcpserver.exceptions import ToolError
 
 from felixo_notion_mcp import NotionClient
 from felixo_notion_mcp.api.mcp import server
@@ -24,8 +23,8 @@ ANTIGOS = json.loads(
     (Path(__file__).parent / "nomes_antigos_mcp.json").read_text(encoding="utf-8")
 )
 
-#: Ferramenta cujo comando na CLI tem outro nome: é o ``editar-bloco --trocar``.
-OUTRO_NOME_NA_CLI = {"trocar_trecho"}
+#: Ferramentas que na CLI são uma opção: ``editar-bloco --trocar`` e ``escrever --substituir``.
+OUTRO_NOME_NA_CLI = {"trocar_trecho", "substituir_conteudo"}
 
 
 @pytest.mark.parametrize("operacao", OPERACOES, ids=lambda op: op.nome)
@@ -78,9 +77,12 @@ def test_o_nome_antigo_chama_a_mesma_operacao(nome, cliente):
 
 
 def test_apagar_so_dispensa_confirmar_pelo_nome_antigo(cliente):
-    with pytest.raises(ToolError, match="confirmar=true"):
-        asyncio.run(server.mcp.call_tool("apagar_bloco", {"block_id": "b1"}))
+    recusa = asyncio.run(server.mcp.call_tool("apagar_bloco", {"block_id": "b1"}))
+    assert recusa.is_error
+    assert "confirmar=true" in json.loads(recusa.content[0].text)["erro"]["mensagem"]
     assert cliente.mock_calls == []
 
-    asyncio.run(server.mcp.call_tool("notion.delete_block", {"block_id": "b1"}))
-    assert len(cliente.mock_calls) == 1
+    cliente.obter_bloco.return_value = {"id": "b1", "type": "divider", "divider": {}}
+    resposta = asyncio.run(server.mcp.call_tool("notion.delete_block", {"block_id": "b1"}))
+    assert not resposta.is_error
+    assert resposta.structured_content["apagado"] is True

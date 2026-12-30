@@ -82,12 +82,15 @@ def test_database_atual_sem_configuracao_e_400(client, monkeypatch):
 
 
 @responses.activate
-def test_databases_lista_id_titulo_e_url(client):
+def test_databases_lista_id_titulo_e_url_em_ordem_de_titulo(client):
     responses.add(
         responses.POST,
         f"{NOTION_BASE_URL}/search",
         json={
-            "results": [{"id": "db1", "url": "u1", "title": [{"plain_text": "Livros"}]}],
+            "results": [
+                {"id": "db2", "title": [{"plain_text": "revistas"}]},
+                {"id": "db1", "url": "u1", "title": [{"plain_text": "Livros"}]},
+            ],
             "has_more": False,
         },
     )
@@ -95,7 +98,12 @@ def test_databases_lista_id_titulo_e_url(client):
     resposta = client.get("/api/databases", {"query": "Liv"})
 
     assert resposta.status_code == 200
-    assert resposta.json() == {"databases": [{"id": "db1", "titulo": "Livros", "url": "u1"}]}
+    assert resposta.json() == {
+        "databases": [
+            {"id": "db1", "titulo": "Livros", "url": "u1"},
+            {"id": "db2", "titulo": "revistas", "url": ""},
+        ]
+    }
 
 
 @responses.activate

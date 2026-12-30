@@ -59,7 +59,7 @@ Feitas em 29/12/2026: 1 ([#32](https://github.com/Felipe-Alcantara/Felixo-Notion
 A 8 está feita em parte: tarefas ([#39](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/39)),
 databases ([#40](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/40)) e páginas
 ([#41](https://github.com/Felipe-Alcantara/Felixo-Notion-MCP/pull/41)). A 10 veio antes do resto da 8 e
-da 9, que dependiam dos nomes.
+da 9, que dependiam dos nomes. A 8 terminou em 30/12.
 
 | # | Parte | Pronta quando |
 | --- | --- | --- |
@@ -88,40 +88,24 @@ Pontos a resolver dentro das partes:
   `registrar_publicacao`, e o conversor ganhou `artigo=True`. Falta declará-las como operações, o
   que exige o nome no MCP; só o comando na CLI também não dá, porque a paridade recusa comando
   sem ferramenta.
-- **8 (parada num ponto limpo):** 11 comandos chamam a operação, e a função `cmd_*` ficou só com a
-  leitura dos argumentos. O que falta está em "O que a CLI ainda não tira do registro".
-- **9:** operação nova precisa de nome no MCP. Decidir a parte 10 antes evita criar nome que
-  depois muda.
+- **8 (feita):** todo comando que tem operação chama a operação, e a função `cmd_*` ficou com a
+  leitura dos argumentos e o que é do terminal: arquivo, lote com progresso, `desfazer`.
 
-## O que a CLI ainda não tira do registro
+## Como a parte 8 terminou
 
-Já saem dele: `listar`, `ler`, `criar`, `editar`, `opcoes`, `criar-database`, `clonar-database`,
-`mover-database`, `buscar`, `anexar-arquivo` e `aparencia`. O contrato deles é
-`tests/contrato/test_saida_cli.py`: antes de mover outro comando, acrescente-o ali e prove que o
-teste passa sobre o código antigo.
-
-Nestes, a operação existe, mas chamá-la hoje mudaria a CLI ou tiraria uma opção dela:
-
-| Comando | O que difere |
-| --- | --- |
-| `mover`, `concluir` | a operação devolve cinco campos da tarefa; a CLI, oito |
-| `databases` | a operação ordena por título e devolve `""` sem URL; a CLI mantém a ordem do Notion e `null` |
-| `database-atual` | a operação usa a chave `id` e recusa quando não há database; a CLI usa `database_id` e responde vazio |
-| `linhas` | falta `--completo` |
-| `conteudo` | o aviso é outro, e a CLI ainda lista as databases dentro da página |
-| `escrever`, `editar-bloco`, `apagar-bloco` | faltam as opções da CLI, como `--apos`, `--substituir`, o lote e `--forcar-tipos-arriscados` |
-| `mover-pagina` | a CLI prevê perdas, simula e confere o pai; a operação só move |
-| `ordenar-view` | falta `--tipo` |
-| `importar-planilha` | faltam `--chave` e `--dry-run`, e a resposta da CLI tem mais campos |
-| `importar-tarefas` | a operação recusa pasta vazia (`""`); na CLI, ela vale como a pasta atual |
-| `registro-diario` | a operação corta o recuo do começo do corpo; a CLI não. `estimar` usa o token do `gh` |
-| `atualizar-github` | falta `--sem-readme` por conta |
-| `coletar-artigos`, `artigo-pdf`, `traduzir`, `importar-artigos` | faltam opções ou campos da CLI |
-| `artigo-markdown`, `gerar-capa` | quase nada difere (a recusa de link vazio, no primeiro), mas trocar só os dois não apaga código repetido |
-
-Completar uma dessas operações muda a ferramenta do MCP. Criar uma segunda, sem ferramenta, só
-para a CLI não elimina repetição nenhuma. As duas saídas dependem da parte 10. Os outros comandos
-não têm operação: ela nasce com a ferramenta, na parte 9.
+- **A operação ganhou as opções da CLI**, e com isso a ferramenta também. Todo parâmetro novo é
+  opcional, e nenhum campo de resposta saiu.
+- **`escrever --substituir` virou a operação `substituir_conteudo`**, destrutiva: a mesma ferramenta
+  não pode ora acrescentar, ora apagar, porque o cliente decide o que confirmar pela anotação.
+- **`aceitar_perda_de_formatacao` entrou no MCP.** Em 29/12 tinha ficado de fora para não liberar
+  apagar uma menção. O padrão continua recusando e apontando `trocar_trecho`; a opção existe porque a
+  paridade a pede, e a descrição exige o aval da pessoa para aquela perda.
+- **Lote é da borda.** `--arquivo` lê um arquivo, mostra progresso e segue depois de um erro; cada
+  item chama a mesma operação. Um cliente MCP chama a ferramenta uma vez por item.
+- **O erro do MCP é o envelope da CLI** (spec 3.2), sem o prefixo do SDK. Antes, recusas como
+  "a página contém um database" chegavam ao modelo como erro interno, sem motivo.
+- O contrato desses comandos é `tests/contrato/test_delegacao_cli.py`, que passou sobre o código
+  antigo antes da mudança.
 
 ## Depende do mantenedor
 

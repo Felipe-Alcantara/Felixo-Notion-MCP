@@ -26,8 +26,8 @@ def listar_databases(
     query: str | None = None,
     *,
     cliente: NotionClient,
-) -> list[dict[str, str]]:
-    """Lista os databases visíveis à integração, para o seletor do site.
+) -> list[dict[str, Any]]:
+    """Lista os databases visíveis à integração, na ordem em que o Notion os devolve.
 
     Args:
         query: Texto opcional para filtrar pelo título.
@@ -42,16 +42,10 @@ def listar_databases(
         buscar_todos=True,
         filtro={"value": "database", "property": "object"},
     )
-    databases = [
-        {
-            "id": item.get("id", ""),
-            "titulo": _titulo_database(item),
-            "url": item.get("url", ""),
-        }
+    return [
+        {"id": item.get("id", ""), "titulo": _titulo_database(item), "url": item.get("url")}
         for item in itens
     ]
-    databases.sort(key=lambda d: d["titulo"].lower())
-    return databases
 
 
 def descrever_database(

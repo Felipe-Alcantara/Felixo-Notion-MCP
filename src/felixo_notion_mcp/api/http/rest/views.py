@@ -245,7 +245,8 @@ def databases(request: HttpRequest) -> JsonResponse:
 
     def _listar() -> JsonResponse:
         itens = op_databases.databases(_contexto(), request.GET.get("query") or None)
-        return JsonResponse({"databases": itens})
+        em_ordem = sorted(itens, key=lambda d: d["titulo"].lower())
+        return JsonResponse({"databases": [{**d, "url": d["url"] or ""} for d in em_ordem]})
 
     return _responder(_listar)
 

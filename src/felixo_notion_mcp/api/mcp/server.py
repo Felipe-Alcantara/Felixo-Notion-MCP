@@ -30,23 +30,19 @@ Uso::
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import Any, Literal, TypeVar
 
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
-from mcp.types import ToolAnnotations
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+from mcp.types import CallToolResult, TextContent, ToolAnnotations
 
-from felixo_notion_mcp import (
-    NotionAPIError,
-    NotionClient,
-    NotionConfigurationError,
-    NotionHTTPError,
-    TaskList,
-    __version__,
-)
+from felixo_notion_mcp import NotionClient, NotionConfigurationError, TaskList, __version__
+from felixo_notion_mcp.api.cli.erros import SAIDA_USO, ErroClassificado, classificar_erro
 from felixo_notion_mcp.api.operations import OPERACOES, Contexto, Efeito, Operacao
 from felixo_notion_mcp.core.config import carregar_env_file
 from felixo_notion_mcp.core.exceptions import ClonagemIncompletaError
@@ -97,7 +93,7 @@ _NOMES_ANTIGOS = {op.antigo: op for op in OPERACOES if op.antigo}
 
 
 class _Servidor(MCPServer):
-    """``MCPServer`` que ainda atende pelos nomes ``notion.*``."""
+    """``MCPServer`` que atende pelos nomes ``notion.*`` e devolve erro no envelope da CLI."""
 
     async def call_tool(
         self, name: str, arguments: dict[str, Any], context: Any = None
@@ -109,7 +105,17 @@ class _Servidor(MCPServer):
             if operacao.efeito is Efeito.DESTRUTIVA:
                 # O nome antigo nao tinha ``confirmar``: quem confirmava era o cliente.
                 arguments = {"confirmar": True, **arguments}
-        return await super().call_tool(name, arguments, context)
+        try:
+            return await super().call_tool(name, arguments, context)
+        except UnexpectedToolError:
+            raise
+        except ToolError as exc:
+            # Sem isto o SDK poria "Error executing tool ..." antes do JSON.
+            if isinstance(exc.__cause__, EntradaInvalidaError | FalhaDaFerramentaError):
+                texto = str(exc.__cause__)
+            else:  # ferramenta que nao existe ou argumento fora do schema
+                texto = _envelope(ErroClassificado("uso_invalido", str(exc), SAIDA_USO))
+            return CallToolResult(content=[TextContent(type="text", text=texto)], is_error=True)
 
 
 mcp = _Servidor(
@@ -164,38 +170,53 @@ def _criar_tasklist() -> TaskList:
 
 
 class EntradaInvalidaError(ToolError, ValueError):
-    """Entrada recusada pela borda MCP; o modelo le o motivo e corrige a chamada."""
+    """Entrada recusada; o texto e o envelope de erro, e o modelo corrige a chamada."""
 
 
 class FalhaDaFerramentaError(ToolError, RuntimeError):
-    """Falha prevista (Notion indisponivel, configuracao ausente) com mensagem segura."""
+    """Falha prevista (Notion indisponivel, configuracao ausente); o texto e o envelope."""
+
+
+def _envelope(erro: ErroClassificado) -> str:
+    """O mesmo JSON de erro da CLI, sem o nome do programa nos comandos que ele cita."""
+
+    envelope = {"ok": False, "erro": erro.para_dict()}
+    return json.dumps(envelope, ensure_ascii=False).replace("notion-tasks ", "")
 
 
 def _executar(acao: Callable[[], _T]) -> _T:
-    """Executa uma ferramenta sem expor detalhes internos ou do provedor.
+    """Executa uma ferramenta e traduz a falha prevista para o envelope de erro.
 
-    Falha prevista sai como ``ToolError``: o SDK ``mcp`` 2.x so entrega ao modelo a
-    mensagem de um ``ToolError``. Qualquer outra excecao o SDK trata como queda:
-    registra o traceback no servidor e o modelo ve apenas que a ferramenta falhou.
+    Falha prevista sai como ``ToolError``, com o motivo. Qualquer outra excecao o SDK
+    trata como queda: registra o traceback no servidor e o modelo ve apenas que a
+    ferramenta falhou, sem detalhe interno.
     """
 
     try:
         return acao()
-    except ValueError as exc:
-        raise EntradaInvalidaError(str(exc)) from exc
-    except NotionHTTPError as exc:
-        if exc.status_code == 404:
-            raise FalhaDaFerramentaError("Tarefa nao encontrada.") from exc
-        raise FalhaDaFerramentaError("Falha ao falar com o Notion.") from exc
-    except NotionAPIError as exc:
-        raise FalhaDaFerramentaError("Falha ao falar com o Notion.") from exc
-    except NotionConfigurationError as exc:
-        raise FalhaDaFerramentaError("Servidor MCP nao configurado corretamente.") from exc
-    except ClonagemIncompletaError as exc:
-        # Sem a causa: a mensagem diz so o que houve com o clone, que decide se da para repetir.
-        raise FalhaDaFerramentaError(str(exc)) from exc
     except Exception as exc:
-        raise RuntimeError("Erro interno inesperado no servidor MCP.") from exc
+        erro = classificar_erro(exc)
+        if erro.codigo == "erro_interno":
+            raise RuntimeError("Erro interno inesperado no servidor MCP.") from exc
+        if erro.http_status == 404:
+            # A mensagem da CLI cita o perfil ativo, que o servidor pode nao estar usando.
+            erro = replace(
+                erro,
+                mensagem="Recurso não encontrado. Confira o ID e se ele está compartilhado "
+                "com a integração.",
+                proximo_passo="buscar <termo>",
+            )
+        elif isinstance(exc, NotionConfigurationError):
+            erro = replace(
+                erro,
+                mensagem="Servidor MCP não configurado: confira NOTION_TOKEN e "
+                "NOTION_DATABASE_ID.",
+            )
+        elif isinstance(exc, ClonagemIncompletaError):
+            # Sem a causa, que pode ser interna: a mensagem ja diz o que houve com o clone.
+            erro = replace(erro, mensagem=str(exc))
+        tipo = EntradaInvalidaError if isinstance(exc, ValueError) else FalhaDaFerramentaError
+        raise tipo(_envelope(erro)) from exc
 
 
 # ---------------------------------------------------------------------------

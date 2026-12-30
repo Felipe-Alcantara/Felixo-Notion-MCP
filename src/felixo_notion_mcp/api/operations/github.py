@@ -91,6 +91,7 @@ def atualizar_github(
     sem_readme: bool = False,
     sem_arquivados: bool = False,
     apenas_mudancas: bool = False,
+    contas_sem_readme: list[str] | None = None,
 ) -> dict[str, Any]:
     """Re-sincroniza o database GITHUB com propriedades e README.
 
@@ -102,9 +103,9 @@ def atualizar_github(
         sem_readme: Quando verdadeiro, atualiza so propriedades.
         sem_arquivados: Quando verdadeiro, ignora repositorios arquivados.
         apenas_mudancas: Quando verdadeiro, pula paginas existentes sem mudanca.
+        contas_sem_readme: Contas em que o README nao e copiado.
     """
 
-    from felixo_notion_mcp.integrations.github import GitHubClient
     from felixo_notion_mcp.services import inventario_github as svc
 
     contas_limpas = [conta.strip() for conta in contas if conta and conta.strip()]
@@ -116,9 +117,10 @@ def atualizar_github(
     resumo = svc.atualizar_repos(
         contas_limpas,
         db_id,
-        github_client=GitHubClient(),
+        github_client=contexto.criar_github(),
         notion_client=contexto.cliente,
         sincronizar_readme=not sem_readme,
+        contas_sem_readme=contas_sem_readme or [],
         ignorar_arquivados=sem_arquivados,
         apenas_mudancas=apenas_mudancas,
     )

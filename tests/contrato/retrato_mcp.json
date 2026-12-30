@@ -48,7 +48,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Apaga (arquiva) um bloco do Notion. DESTRUTIVO — requer confirmacao.\n\nA anotacao ``destructiveHint`` sinaliza ao cliente que esta operacao remove\nconteudo; o cliente so deve executa-la apos confirmacao explicita do usuario.\n\nArgs:\n    block_id: ID do bloco a apagar.\n    confirmar: Tem de ser verdadeiro; sem ele nada e apagado.\n\nReturns:\n    Um dict com ``id`` e ``apagado`` (True).",
+    "description": "Manda um bloco para a lixeira. DESTRUTIVO — requer confirmação.\n\nO bloco é lido antes. Subpágina e database levam junto tudo o que está dentro, e por isso\nsão recusados sem ``forcar_tipos_arriscados``.\n\nArgs:\n    block_id: ID do bloco a apagar.\n    forcar_tipos_arriscados: Aceita apagar uma subpágina ou um database inteiro.\n    confirmar: Tem de ser verdadeiro; sem ele nada é apagado.\n\nReturns:\n    Um dict com ``id``, ``apagado`` (True), ``tipo``, ``resumo`` (o texto que saiu) e\n    ``tem_filhos``.",
     "inputSchema": {
       "properties": {
         "block_id": {
@@ -58,6 +58,11 @@
         "confirmar": {
           "default": false,
           "title": "Confirmar",
+          "type": "boolean"
+        },
+        "forcar_tipos_arriscados": {
+          "default": false,
+          "title": "Forcar Tipos Arriscados",
           "type": "boolean"
         }
       },
@@ -162,7 +167,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Gera o PDF de um Markdown com metadados (Edge/Chrome headless). Cria arquivo local.",
+    "description": "Gera o PDF de um Markdown com metadados (Edge/Chrome headless). Cria arquivo local.\n\n``licenca`` é um aviso opcional no rodapé (\"MIT\", \"CC BY 4.0\"), e ``titular``, o dono dos\ndireitos. Com ``pasta_cache_imagens``, as imagens são reduzidas a ``largura_imagens`` e\n``qualidade_imagens`` antes de entrar.",
     "inputSchema": {
       "properties": {
         "autor": {
@@ -172,6 +177,11 @@
         "caminho_markdown": {
           "title": "Caminho Markdown",
           "type": "string"
+        },
+        "largura_imagens": {
+          "default": 1400,
+          "title": "Largura Imagens",
+          "type": "integer"
         },
         "licenca": {
           "anyOf": [
@@ -197,9 +207,31 @@
           "default": null,
           "title": "Pasta Cache Imagens"
         },
+        "qualidade_imagens": {
+          "default": 82,
+          "title": "Qualidade Imagens",
+          "type": "integer"
+        },
         "saida_pdf": {
           "title": "Saida Pdf",
           "type": "string"
+        },
+        "tempo_limite_s": {
+          "default": 300,
+          "title": "Tempo Limite S",
+          "type": "integer"
+        },
+        "titular": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Titular"
         },
         "url_original": {
           "title": "Url Original",
@@ -228,7 +260,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Re-sincroniza o database GITHUB com propriedades e README.\n\nFerramenta de escrita idempotente — requer confirmacao do usuario.\n\nArgs:\n    contas: Contas GitHub, handles ou URLs de perfil.\n    database_id: Database de destino. Se omitido, usa NOTION_DATABASE_ID.\n    sem_readme: Quando verdadeiro, atualiza so propriedades.\n    sem_arquivados: Quando verdadeiro, ignora repositorios arquivados.\n    apenas_mudancas: Quando verdadeiro, pula paginas existentes sem mudanca.",
+    "description": "Re-sincroniza o database GITHUB com propriedades e README.\n\nFerramenta de escrita idempotente — requer confirmacao do usuario.\n\nArgs:\n    contas: Contas GitHub, handles ou URLs de perfil.\n    database_id: Database de destino. Se omitido, usa NOTION_DATABASE_ID.\n    sem_readme: Quando verdadeiro, atualiza so propriedades.\n    sem_arquivados: Quando verdadeiro, ignora repositorios arquivados.\n    apenas_mudancas: Quando verdadeiro, pula paginas existentes sem mudanca.\n    contas_sem_readme: Contas em que o README nao e copiado.",
     "inputSchema": {
       "properties": {
         "apenas_mudancas": {
@@ -242,6 +274,21 @@
           },
           "title": "Contas",
           "type": "array"
+        },
+        "contas_sem_readme": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Contas Sem Readme"
         },
         "database_id": {
           "anyOf": [
@@ -512,9 +559,14 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Lista os artigos de um site (feed, sitemap e links da página inicial). Leitura.",
+    "description": "Lista os artigos de um site (feed, sitemap e links da página inicial). Leitura.\n\n``extrair`` baixa também cada artigo, com texto, markdown e contagem de palavras: a resposta\nfica grande, então prefira ``artigo_markdown`` num artigo só.",
     "inputSchema": {
       "properties": {
+        "extrair": {
+          "default": false,
+          "title": "Extrair",
+          "type": "boolean"
+        },
         "site": {
           "title": "Site",
           "type": "string"
@@ -575,7 +627,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Le uma pagina completa do Notion: propriedades PRIMEIRO, depois o corpo.\n\nFerramenta de leitura (read) — nao modifica dados. Propriedades e corpo sao\npartes da MESMA pagina; comece a leitura pelas ``propriedades`` (ha paginas\ncom mais informacao nas colunas do que no corpo) e so entao leia o\n``markdown``. Se o resultado indicar ``tipo: database``, o alvo e um\ndatabase: trabalhe nas LINHAS (localize a certa e atualize-a) em vez de\nescrever blocos soltos abaixo dele.\n\nArgs:\n    page_id: ID da pagina cujo conteudo sera lido.\n\nReturns:\n    Um dict com ``id``, ``tipo``, ``propriedades`` (coluna -> valor\n    preenchido) e ``markdown`` (vazio se a pagina nao tiver corpo); para\n    databases, ``linhas`` no lugar de ``propriedades``.",
+    "description": "Lê uma página completa: propriedades PRIMEIRO, depois o corpo em Markdown.\n\nPropriedades e corpo são partes da MESMA página; há páginas com mais informação nas colunas\ndo que no corpo. Se vier ``tipo: database`` ou ``databases_dentro``, o conteúdo de verdade\nsão as LINHAS: localize a certa e trabalhe nela, em vez de escrever blocos soltos abaixo da\ntabela.\n\nArgs:\n    page_id: ID da página (ou do database) a ler.\n\nReturns:\n    Um dict com ``id``, ``tipo``, ``propriedades`` (coluna -> valor preenchido) e\n    ``markdown`` (vazio se não houver corpo); para databases, ``linhas`` no lugar de\n    ``propriedades``. ``databases_dentro`` e ``aviso`` só vêm quando há o que avisar.",
     "inputSchema": {
       "properties": {
         "page_id": {
@@ -590,9 +642,7 @@
       "type": "object"
     },
     "outputSchema": {
-      "additionalProperties": {
-        "type": "string"
-      },
+      "additionalProperties": true,
       "title": "conteudoDictOutput",
       "type": "object"
     }
@@ -770,9 +820,14 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Substitui o texto de um bloco existente por uma linha de Markdown.\n\nFerramenta de escrita idempotente — requer confirmacao do usuario.\n\nO bloco e lido antes: texto sem prefixo mantem o tipo atual, e num bloco de\ncodigo o texto inteiro e o codigo, com o recuo inicial. \"5. \", \"- \" e \"> \"\nde outro tipo sao o comeco do texto (\"5. Desligar\" num titulo grava o titulo\n\"5. Desligar\"). Os demais prefixos de outro tipo, varias linhas (fora de\ncodigo) e texto que perderia mencao, equacao, sublinhado ou cor sao\nrecusados antes de gravar; num bloco desses, use ``trocar_trecho``.\n\nArgs:\n    block_id: ID do bloco a editar.\n    markdown: Nova linha de conteudo, em Markdown.\n\nReturns:\n    Um dict com ``id`` e ``editado`` (True).",
+    "description": "Substitui o texto de um bloco existente por uma linha de Markdown.\n\nFerramenta de escrita idempotente — requer confirmação do usuário.\n\nO bloco é lido antes: texto sem prefixo mantém o tipo atual, e num bloco de código o texto\ninteiro é o código, com o recuo inicial. \"5. \", \"- \" e \"> \" de outro tipo são o começo do\ntexto (\"5. Desligar\" num título grava o título \"5. Desligar\"). Os demais prefixos de outro\ntipo, várias linhas (fora de código) e texto que perderia menção, equação, sublinhado ou cor\nsão recusados antes de gravar; num bloco desses, use ``trocar_trecho``.\n\nArgs:\n    block_id: ID do bloco a editar.\n    markdown: Nova linha de conteúdo, em Markdown.\n    aceitar_perda_de_formatacao: Grava mesmo perdendo menção, equação, sublinhado ou cor.\n        Só com o aval do usuário para aquela perda.\n\nReturns:\n    Um dict com ``id``, ``editado`` (True), ``tipo``, ``markdown`` (o bloco como ficou) e\n    ``editado_em``.",
     "inputSchema": {
       "properties": {
+        "aceitar_perda_de_formatacao": {
+          "default": false,
+          "title": "Aceitar Perda De Formatacao",
+          "type": "boolean"
+        },
         "block_id": {
           "title": "Block Id",
           "type": "string"
@@ -802,12 +857,34 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Anexa conteudo (em Markdown) ao final de uma pagina do Notion.\n\nFerramenta de escrita (write) — requer confirmacao do usuario.\n\nArgs:\n    page_id: ID da pagina que recebera o conteudo.\n    markdown: Texto em Markdown a anexar (titulos, listas, codigo, etc.).\n\nReturns:\n    Um dict com ``id``, ``blocos_anexados`` (quantidade de blocos criados) e\n    ``blocos_criados`` (``id`` e ``tipo`` de cada bloco de topo).",
+    "description": "Acrescenta conteúdo (em Markdown) a uma página, no fim dela ou num ponto escolhido.\n\nFerramenta de escrita — requer confirmação do usuário. Não apaga nada.\n\nArgs:\n    page_id: ID da página que recebe o conteúdo.\n    markdown: Texto em Markdown (títulos, listas, código, etc.). O recuo é conteúdo.\n    apos: ID do bloco depois do qual o conteúdo entra.\n    inicio: Põe o conteúdo no começo da página.\n    mesmo_com_database: Escreve mesmo que a página contenha um database. Quase nunca é o\n        que se quer: o conteúdo dela são as linhas.\n\nReturns:\n    Um dict com ``id``, ``blocos_anexados`` (quantidade), ``blocos_criados`` (``id`` e\n    ``tipo`` de cada bloco de topo) e ``posicao``.",
     "inputSchema": {
       "properties": {
+        "apos": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Apos"
+        },
+        "inicio": {
+          "default": false,
+          "title": "Inicio",
+          "type": "boolean"
+        },
         "markdown": {
           "title": "Markdown",
           "type": "string"
+        },
+        "mesmo_com_database": {
+          "default": false,
+          "title": "Mesmo Com Database",
+          "type": "boolean"
         },
         "page_id": {
           "title": "Page Id",
@@ -876,7 +953,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Grava rascunhos (``<chave>.json``/``.md``) numa biblioteca sem duplicar nem apagar.\n\n``<chave>.sinopse.md``, opcional, abre o corpo da linha nova; ``sem_sinopse`` lista as que\nficaram sem.\n\nFerramenta de escrita — requer confirmação. ``dry_run`` (padrão) só mostra o plano.",
+    "description": "Grava rascunhos (``<chave>.json``/``.md``) numa biblioteca sem duplicar nem apagar.\n\n``<chave>.sinopse.md``, opcional, abre o corpo da linha nova; ``sem_sinopse`` lista as que\nficaram sem.\n\nFerramenta de escrita — requer confirmação. ``dry_run`` (padrão) só mostra o plano.\n\nArgs:\n    pasta_rascunhos: Pasta local com os rascunhos.\n    database_id: Database de destino.\n    opcoes_livres: Colunas em que qualquer opção nova de select pode ser criada.\n    nao_completar: ``\"COLUNA=VALOR\"``: linha com esse valor não é completada.\n    dry_run: Só mostra o plano.\n    opcoes_novas: ``\"COLUNA=VALOR\"``: opções de select que podem ser criadas.\n    paralelo: Linhas gravadas ao mesmo tempo.",
     "inputSchema": {
       "properties": {
         "database_id": {
@@ -918,6 +995,26 @@
           "default": null,
           "title": "Opcoes Livres"
         },
+        "opcoes_novas": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Opcoes Novas"
+        },
+        "paralelo": {
+          "default": 1,
+          "title": "Paralelo",
+          "type": "integer"
+        },
         "pasta_rascunhos": {
           "title": "Pasta Rascunhos",
           "type": "string"
@@ -943,7 +1040,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Importa uma planilha local (.xlsx/.csv) para um database do Notion.\n\nFerramenta de escrita (write) — requer confirmacao do usuario. O import e\nidempotente: cada linha faz upsert pela propriedade \"Origem\"\n(arquivo:linha), entao reexecutar atualiza em vez de duplicar.\n\nArgs:\n    database_id: Database de destino.\n    caminho: Arquivo .xlsx (requer openpyxl) ou .csv local.\n    aba: Aba do .xlsx (padrao: a ativa).\n    coluna_titulo: Coluna usada como titulo da linha (padrao: a primeira).\n    tipos: Mapeamento ``coluna -> tipo`` (numero, data, select, checkbox,\n        email, url, telefone; padrao: texto). Numeros e datas aceitam o\n        formato brasileiro; valores invalidos vao para \"Observações\".\n    renomear: Mapeamento ``coluna -> nome da propriedade`` no Notion.\n\nReturns:\n    Um dict com ``criados``, ``atualizados``, ``erros`` e\n    ``itens_processados``.",
+    "description": "Importa uma planilha local (.xlsx/.csv) para um database do Notion.\n\nFerramenta de escrita — requer confirmação do usuário. O import é idempotente: cada linha\nfaz upsert pela propriedade \"Origem\" (arquivo:linha) ou pela ``chave``, então reexecutar\natualiza em vez de duplicar.\n\nArgs:\n    database_id: Database de destino.\n    caminho: Arquivo .xlsx (requer openpyxl) ou .csv local.\n    aba: Aba do .xlsx (padrao: a ativa).\n    coluna_titulo: Coluna usada como titulo da linha (padrao: a primeira).\n    tipos: Mapeamento ``coluna -> tipo`` (numero, data, select, checkbox,\n        email, url, telefone; padrao: texto). Numeros e datas aceitam o\n        formato brasileiro; valores invalidos vao para \"Observações\".\n    renomear: Mapeamento ``coluna -> nome da propriedade`` no Notion.\n    chave: Coluna que identifica a linha, no lugar do número dela: use quando a planilha\n        pode ser reordenada.\n    dry_run: Só simula, sem gravar.\n\nReturns:\n    Um dict com ``criados``, ``atualizados``, ``erros``, ``itens_processados``,\n    ``falhas`` (o motivo de cada erro), ``conflitos`` e ``simulado``.",
     "inputSchema": {
       "properties": {
         "aba": {
@@ -962,6 +1059,18 @@
           "title": "Caminho",
           "type": "string"
         },
+        "chave": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chave"
+        },
         "coluna_titulo": {
           "anyOf": [
             {
@@ -977,6 +1086,11 @@
         "database_id": {
           "title": "Database Id",
           "type": "string"
+        },
+        "dry_run": {
+          "default": false,
+          "title": "Dry Run",
+          "type": "boolean"
         },
         "renomear": {
           "anyOf": [
@@ -1090,9 +1204,14 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Lista as linhas (paginas) de um database do Notion.\n\nFerramenta de leitura (read) — nao modifica dados. Resolve os *data sources*\ndo database (modelo novo do Notion) e devolve as linhas normalizadas. Use\nquando conteudo indicar que o ID e um database.\n\nArgs:\n    database_id: ID do database.\n\nReturns:\n    Um dict com ``id`` e ``linhas`` (cada uma com id, titulo e url). A lista\n    vem vazia se o database nao tiver data source acessivel a integracao.",
+    "description": "Lista as linhas (páginas) de um database. Use quando ``conteudo`` disser que o ID é um.\n\nArgs:\n    database_id: ID do database.\n    completo: Traz também as propriedades preenchidas de cada linha.\n\nReturns:\n    Um dict com ``id`` e ``linhas`` (cada uma com id, titulo e url). A lista vem vazia se\n    o database não tiver data source acessível à integração.",
     "inputSchema": {
       "properties": {
+        "completo": {
+          "default": false,
+          "title": "Completo",
+          "type": "boolean"
+        },
         "database_id": {
           "title": "Database Id",
           "type": "string"
@@ -1251,9 +1370,19 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Move (re-parenteia) uma pagina para outra pagina ou database.\n\nFerramenta de escrita idempotente — requer confirmacao do usuario.\nATENCAO: mover uma pagina que CONTEM databases e aceito pela API mas\nsilenciosamente ignorado; nesse caso use mover_database em cada\ndatabase e descarte a pagina vazia.\n\nArgs:\n    page_id: ID da pagina a mover.\n    novo_pai_id: ID do novo pai.\n    tipo_pai: ``\"page_id\"`` (padrao) ou ``\"database_id\"``.\n\nReturns:\n    Um dict com ``id``, ``novo_pai`` e ``tipo_pai``.",
+    "description": "Move uma página para outra página ou database, prevendo o que muda nas colunas.\n\nFerramenta de escrita idempotente — requer confirmação do usuário. Movimento que perderia o\nvalor de uma coluna é recusado antes de mover, com a lista das perdas. Depois de mover, o\npai é relido. Página que CONTÉM databases não se move por aqui (a API aceita e ignora): use\n``mover_database`` em cada um.\n\nArgs:\n    page_id: ID da página a mover.\n    novo_pai_id: ID do novo pai.\n    tipo_pai: ``\"page_id\"`` (padrão), ``\"database_id\"`` ou ``\"data_source_id\"``.\n    dry_run: Só devolve a previsão, sem mover.\n    aceitar_perdas: Move mesmo perdendo valores de colunas.\n\nReturns:\n    Um dict com ``id``, ``novo_pai``, ``tipo_pai``, ``dry_run``, a previsão das colunas\n    (acrescentadas no destino, perdidas, mantidas e calculadas) e ``aviso``.",
     "inputSchema": {
       "properties": {
+        "aceitar_perdas": {
+          "default": false,
+          "title": "Aceitar Perdas",
+          "type": "boolean"
+        },
+        "dry_run": {
+          "default": false,
+          "title": "Dry Run",
+          "type": "boolean"
+        },
         "novo_pai_id": {
           "title": "Novo Pai Id",
           "type": "string"
@@ -1288,7 +1417,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Ordena uma view de database por uma propriedade (Views API) e confere por releitura.\n\nFerramenta de escrita idempotente — requer confirmação do usuário. Substitui a\nordenação anterior. Sem ``view_id``, usa a primeira view de tabela do database.\n``direcao``: ``desc``/``decrescente`` ou ``asc``/``crescente``.",
+    "description": "Ordena uma view de database por uma propriedade (Views API) e confere por releitura.\n\nFerramenta de escrita idempotente — requer confirmação do usuário. Substitui a\nordenação anterior. Sem ``view_id``, usa a primeira view do ``tipo`` (``table``,\n``board``, ``list``...) no database, ou a de ``nome``.\n``direcao``: ``desc``/``decrescente`` ou ``asc``/``crescente``.",
     "inputSchema": {
       "properties": {
         "database_id": {
@@ -1314,6 +1443,11 @@
         },
         "propriedade": {
           "title": "Propriedade",
+          "type": "string"
+        },
+        "tipo": {
+          "default": "table",
+          "title": "Tipo",
           "type": "string"
         },
         "view_id": {
@@ -1566,13 +1700,60 @@
       "type": "object"
     }
   },
+  "substituir_conteudo": {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Troca o corpo inteiro de uma página. DESTRUTIVO — requer confirmação.\n\nPara mudar um trecho, use ``trocar_trecho`` ou ``editar_bloco``. Imagem, arquivo, subpágina\ne outros blocos que não se recriam a partir de Markdown ficam, e o texto novo entra depois\ndeles; ``blocos_preservados`` diz o motivo de cada um.\n\nArgs:\n    page_id: ID da página.\n    markdown: O corpo novo.\n    apagar_tudo: Apaga também os blocos que não se recriam.\n    mesmo_com_database: Aceita uma página que contém um database.\n    confirmar: Tem de ser verdadeiro; sem ele nada muda.\n\nReturns:\n    O que ``escrever`` devolve, mais ``blocos_apagados``, ``blocos_apagados_ids`` e\n    ``blocos_preservados``.",
+    "inputSchema": {
+      "properties": {
+        "apagar_tudo": {
+          "default": false,
+          "title": "Apagar Tudo",
+          "type": "boolean"
+        },
+        "confirmar": {
+          "default": false,
+          "title": "Confirmar",
+          "type": "boolean"
+        },
+        "markdown": {
+          "title": "Markdown",
+          "type": "string"
+        },
+        "mesmo_com_database": {
+          "default": false,
+          "title": "Mesmo Com Database",
+          "type": "boolean"
+        },
+        "page_id": {
+          "title": "Page Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "page_id",
+        "markdown"
+      ],
+      "title": "substituir_conteudoArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "substituir_conteudoDictOutput",
+      "type": "object"
+    }
+  },
   "traduzir": {
     "annotations": {
       "destructiveHint": false,
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Traduz um Markdown pelo OpenRouter, deixando blocos de código intactos.",
+    "description": "Traduz um Markdown por IA, com blocos de código e metadados intactos.\n\nArgs:\n    texto: O Markdown a traduzir.\n    idioma: Idioma de destino.\n    modelo: Modelo do provedor (sem isto, o padrão dele).\n    provedor: ``openrouter`` usa a ``OPENROUTER_API_KEY``; ``codex`` GASTA A COTA da conta\n        do ChatGPT logada no Codex CLI da máquina.\n    titulo: Título já traduzido, para texto com bloco de metadados; o de origem fica em\n        ``titulo_original``.",
     "inputSchema": {
       "properties": {
         "idioma": {
@@ -1592,9 +1773,30 @@
           "default": null,
           "title": "Modelo"
         },
+        "provedor": {
+          "default": "openrouter",
+          "enum": [
+            "openrouter",
+            "codex"
+          ],
+          "title": "Provedor",
+          "type": "string"
+        },
         "texto": {
           "title": "Texto",
           "type": "string"
+        },
+        "titulo": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Titulo"
         }
       },
       "required": [
@@ -1618,7 +1820,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Troca um trecho do texto de um bloco e preserva o resto.\n\nFerramenta de escrita (write) — requer confirmacao do usuario.\n\nMencoes, equacoes, links, cores e sublinhado ficam como estavam: e o caminho\npara os blocos que ``editar_bloco`` recusa. O trecho e texto puro, nao\nMarkdown, e precisa caber dentro de uma formatacao so.\n\nArgs:\n    block_id: ID do bloco.\n    antigo: Trecho a procurar, como aparece na pagina.\n    novo: Texto que entra no lugar; vazio apaga o trecho.\n    todas: Troca todas as ocorrencias; sem isso, mais de uma e recusada.\n\nReturns:\n    Um dict com ``id``, ``editado`` (True), ``ocorrencias`` (quantas foram\n    trocadas) e ``markdown`` (o bloco como ficou).",
+    "description": "Troca um trecho do texto de um bloco e preserva o resto.\n\nFerramenta de escrita (write) — requer confirmacao do usuario.\n\nMencoes, equacoes, links, cores e sublinhado ficam como estavam: e o caminho\npara os blocos que ``editar_bloco`` recusa. O trecho e texto puro, nao\nMarkdown, e precisa caber dentro de uma formatacao so.\n\nArgs:\n    block_id: ID do bloco.\n    antigo: Trecho a procurar, como aparece na pagina.\n    novo: Texto que entra no lugar; vazio apaga o trecho.\n    todas: Troca todas as ocorrencias; sem isso, mais de uma e recusada.\n\nReturns:\n    Um dict com ``id``, ``editado`` (True), ``tipo``, ``ocorrencias`` (quantas foram\n    trocadas), ``markdown`` (o bloco como ficou) e ``editado_em``.",
     "inputSchema": {
       "properties": {
         "antigo": {

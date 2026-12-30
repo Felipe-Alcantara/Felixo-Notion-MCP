@@ -14,6 +14,7 @@ import pytest
 
 from felixo_notion_mcp import Tarefa
 from felixo_notion_mcp.api.cli import notion_tasks as cli
+from felixo_notion_mcp.services import inventario_github as svc_inventario
 
 
 class FakeTaskList:
@@ -2525,7 +2526,7 @@ def test_atualizar_github_passa_contas_e_database(monkeypatch):
         capturado["sincronizar_readme"] = kwargs["sincronizar_readme"]
         return _ResumoFake()
 
-    monkeypatch.setattr(cli.svc_inventario, "atualizar_repos", fake_atualizar)
+    monkeypatch.setattr(svc_inventario, "atualizar_repos", fake_atualizar)
     monkeypatch.setattr(cli, "GitHubClient", lambda *a, **k: object())
 
     codigo, saida = _executar(
@@ -2541,7 +2542,7 @@ def test_atualizar_github_passa_contas_e_database(monkeypatch):
 def test_atualizar_github_sem_readme(monkeypatch):
     capturado = {}
     monkeypatch.setattr(
-        cli.svc_inventario,
+        svc_inventario,
         "atualizar_repos",
         lambda c, d, **k: capturado.update(k) or _ResumoFake(),
     )
@@ -2568,7 +2569,7 @@ def test_atualizar_github_sem_readme(monkeypatch):
 def test_atualizar_github_sem_readme_por_conta(monkeypatch, flags, sincronizar, contas):
     capturado = {}
     monkeypatch.setattr(
-        cli.svc_inventario,
+        svc_inventario,
         "atualizar_repos",
         lambda c, d, **k: capturado.update(k) or _ResumoFake(),
     )
@@ -2584,7 +2585,7 @@ def test_atualizar_github_sem_readme_por_conta(monkeypatch, flags, sincronizar, 
 def test_atualizar_github_sem_arquivados(monkeypatch):
     capturado = {}
     monkeypatch.setattr(
-        cli.svc_inventario,
+        svc_inventario,
         "atualizar_repos",
         lambda c, d, **k: capturado.update(k) or _ResumoFake(),
     )
@@ -2599,7 +2600,7 @@ def test_atualizar_github_sem_arquivados(monkeypatch):
 def test_atualizar_github_apenas_mudancas(monkeypatch):
     capturado = {}
     monkeypatch.setattr(
-        cli.svc_inventario,
+        svc_inventario,
         "atualizar_repos",
         lambda c, d, **k: capturado.update(k) or _ResumoFake(),
     )
@@ -2619,7 +2620,7 @@ def test_atualizar_github_exige_contas(monkeypatch):
 
 
 def test_atualizar_github_humano_resume(monkeypatch):
-    monkeypatch.setattr(cli.svc_inventario, "atualizar_repos", lambda c, d, **k: _ResumoFake())
+    monkeypatch.setattr(svc_inventario, "atualizar_repos", lambda c, d, **k: _ResumoFake())
     monkeypatch.setattr(cli, "GitHubClient", lambda *a, **k: object())
     codigo, saida = _executar(["atualizar-github", "--contas", "x", "--database", "db1"])
     assert codigo == 0
@@ -2885,27 +2886,6 @@ def test_importar_planilha_relata_motivo_das_falhas(tmp_path):
     assert saida["dados"]["falhas"] == [
         "Conta A (contas.csv:2): Nome is not a property that exists"
     ]
-
-
-def test_importar_planilha_aceita_resultado_de_starter_anterior(tmp_path, monkeypatch):
-    planilha = tmp_path / "contas.csv"
-    planilha.write_text("Nome\nConta A\n", encoding="utf-8")
-
-    class ResultadoLegado:
-        criados = 1
-        atualizados = 0
-        erros = 0
-        itens_processados = 1
-
-    monkeypatch.setattr(cli.svc_ingestao, "ingerir", lambda *args, **kwargs: ResultadoLegado())
-
-    codigo, saida = _executar(
-        ["--json", "importar-planilha", "db1", str(planilha)],
-        client=FakeNovosClient(),
-    )
-
-    assert codigo == 0
-    assert saida["dados"]["falhas"] == []
 
 
 def test_anexar_arquivo_sobe_e_grava_propriedade(tmp_path):
