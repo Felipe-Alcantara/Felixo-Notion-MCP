@@ -92,6 +92,12 @@ def conexao_travada(conta_id: str | UUID, conexao_id: str | UUID) -> Iterator[Co
         yield _uma(Conexao.objects.select_for_update().filter(conta_id=conta_id), conexao_id)
 
 
+def escolher_database(conta: Conta, conexao_id: str | UUID, database_id: str) -> None:
+    """Qual database as ferramentas de tarefas usam nesta conexão; vazio tira a escolha."""
+
+    Conexao.objects.filter(pk=conexao_id, conta=conta).update(database_tarefas=database_id)
+
+
 @transaction.atomic
 def criar_chave(conta: Conta, conexao_id: str | UUID, nome: str) -> tuple[ChavePessoal, str] | None:
     """Uma chave nova e o texto dela, que só existe aqui; ``None`` se a conexão não é da conta."""

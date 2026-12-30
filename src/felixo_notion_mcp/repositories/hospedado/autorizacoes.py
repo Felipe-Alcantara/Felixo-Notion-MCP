@@ -179,6 +179,12 @@ def da_conexao(conexao: Conexao) -> list[Autorizacao]:
     )
 
 
+def desautorizar(conta: Conta, autorizacao_id: UUID) -> None:
+    """Tira o acesso de um cliente MCP, se a autorização é desta conta."""
+
+    Autorizacao.objects.filter(pk=autorizacao_id, conexao__conta=conta).delete()
+
+
 def limpar_vencidos() -> None:
     """Apaga token vencido, consentimento sem token e cliente que nunca foi autorizado."""
 

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block titulo %}Privacidade{% endblock %}
+{% block conteudo %}
+{# RASCUNHO: o texto é decisão do mantenedor. Tire este aviso e preencha os [colchetes] ao aprovar. #}
+<p class="alerta" role="note"><strong>Rascunho.</strong> Este texto ainda não foi aprovado pelo
+mantenedor e não vale como política de privacidade.</p>
+<h1>Política de privacidade</h1>
+<p class="nota">Versão de [data da aprovação].</p>
+<p>O Felixo Notion MCP liga um assistente de IA, como o Claude, ao seu Notion. Esta página diz o que
+ele guarda sobre você, por quê e como apagar.</p>
+
+<h2>Quem responde pelos dados</h2>
+<p>[Nome do responsável], controlador nos termos da Lei Geral de Proteção de Dados (Lei
+13.709/2018). Dúvidas e pedidos: [e-mail de contato].</p>
+
+<h2>O que fica guardado</h2>
+<ul>
+  <li><strong>Sua conta:</strong> o identificador do seu usuário no Notion, seu nome e seu e-mail, como
+    o Notion os informa quando você autoriza. Servem para reconhecer você e conferir o convite.</li>
+  <li><strong>Suas conexões:</strong> o nome do workspace, o identificador da integração nele, o
+    database de tarefas que você escolher e a credencial de acesso, que fica cifrada. A chave que a
+    abre não fica no banco de dados.</li>
+  <li><strong>Suas chaves e autorizações:</strong> o nome que você deu à chave, os quatro últimos
+    caracteres, quando foi usada e quais aplicativos você autorizou. A chave em si não fica: guardamos
+    só um resumo, do qual não dá para voltar a ela.</li>
+  <li><strong>Registro técnico:</strong> qual ferramenta foi chamada, por qual conta, quando, quanto
+    demorou e se deu certo. Sem o que foi pedido nem o que foi respondido.</li>
+</ul>
+
+<h2>O que não fica guardado</h2>
+<ul>
+  <li><strong>O conteúdo do seu Notion.</strong> Páginas, linhas e textos passam pelo servidor só
+    durante cada chamada, a caminho do aplicativo que você autorizou.</li>
+  <li><strong>A chave enviada direto no cabeçalho</strong> (<code>ntn_…</code>), quando você usa o
+    servidor sem conta. Ela serve só àquela chamada. No registro técnico aparece um resumo dela, para
+    contar o uso.</li>
+  <li><strong>Senha.</strong> Não há.</li>
+</ul>
+
+<h2>Com quem os dados são compartilhados</h2>
+<ul>
+  <li><strong>Notion</strong>, para fazer o que você pediu.</li>
+  <li><strong>O aplicativo que você autorizou</strong> (o Claude, por exemplo). O que ele recebe segue a
+    política dele.</li>
+  <li><strong>Railway</strong>, que hospeda o servidor e o banco de dados em [região escolhida] e
+    registra por conta própria dados de conexão, como o endereço IP e o caminho acessado.</li>
+</ul>
+<p>Esses serviços ficam fora do Brasil, e usar o servidor envolve transferência internacional de dados.
+Nada é vendido nem usado para anúncio ou para treinar modelos.</p>
+
+<h2>Por quanto tempo</h2>
+<ul>
+  <li>Conta, conexões e chaves: até você apagá-las.</li>
+  <li>Autorização de um aplicativo: some 60 dias depois do último uso, ou antes, se você a tirar.</li>
+  <li>Registro técnico: [prazo do plano do Railway].</li>
+  <li>Cópia de segurança do banco: [prazo do backup, se houver].</li>
+</ul>
+
+<h2>Seus direitos</h2>
+<p>Em <a href="/conexoes">Conexões</a> você vê o que está ligado, tira o acesso de um aplicativo,
+desconecta um workspace e apaga a conta inteira, na hora. Desconectar também pede ao Notion que cancele
+o acesso; se o Notion não responder, cancele por lá, em Configurações, Conexões. Para confirmar, corrigir,
+receber ou contestar o uso dos seus dados, escreva para o contato acima. Você também pode recorrer à
+Autoridade Nacional de Proteção de Dados (ANPD).</p>
+
+<h2>Base legal</h2>
+<p>Tratamos esses dados para prestar o serviço que você pediu (art. 7º, V) e o registro técnico, para a
+segurança dele (art. 7º, IX).</p>
+
+<h2>Cookies</h2>
+<p>Dois, necessários para entrar: um mantém a sua sessão por até 7 dias e outro impede que outro site
+aja em seu nome. Não há rastreamento.</p>
+
+<h2>Se algo der errado</h2>
+<p>Em caso de incidente que possa trazer risco a você, avisaremos pelo e-mail da sua conta e, quando a
+lei pedir, à ANPD.</p>
+{% endblock %}

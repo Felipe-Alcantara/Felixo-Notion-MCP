@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block titulo %}Minhas conexões{% endblock %}
+{% block conteudo %}
+<h1>Minhas conexões</h1>
+{% if erro %}<p class="alerta" role="alert">{{ erro }}</p>{% endif %}
+<p>Endereço para o conector do Claude:</p>
+<pre>{{ url_mcp }}</pre>
+{% for conexao, clientes in conexoes %}
+<section>
+  <h2>{{ conexao.workspace_nome|default:"Workspace sem nome" }}</h2>
+  <p class="nota">{% if conexao.tipo == "chave" %}Por chave de integração{% else %}Autorizado no
+  Notion{% endif %}, desde {{ conexao.criada_em|date:"d/m/Y" }}</p>
+  {% if not conexao.valida %}
+  <p class="alerta" role="alert">O Notion não aceita mais esta conexão. Conecte de novo abaixo.</p>
+  {% endif %}
+  <form method="post" action="/conexoes/{{ conexao.pk }}/database">
+    {% csrf_token %}
+    <label for="database-{{ conexao.pk }}">Database de tarefas (link ou ID, opcional)</label>
+    <input id="database-{{ conexao.pk }}" name="database" value="{{ conexao.database_tarefas }}">
+    <button class="secundario">Salvar</button>
+  </form>
+  {% if clientes %}
+  <h3>Quem usa esta conexão</h3>
+  <ul>
+    {% for autorizacao in clientes %}
+    <li>{{ autorizacao.cliente.nome|default:"Aplicativo sem nome" }}, desde
+      {{ autorizacao.criada_em|date:"d/m/Y H:i" }}
+      <form method="post" action="/autorizacoes/{{ autorizacao.pk }}/revogar">
+        {% csrf_token %}<button class="link">Tirar o acesso</button>
+      </form></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <form method="post" action="/conexoes/{{ conexao.pk }}/desconectar">
+    {% csrf_token %}<button class="perigo">Desconectar</button>
+    <span class="nota">Apaga o acesso ao Notion e as chaves desta conexão.</span>
+  </form>
+</section>
+{% empty %}
+<p>Nenhum workspace ligado.</p>
+{% endfor %}
+<h2>Ligar outro workspace</h2>
+<div class="lado-a-lado">
+  <form method="post" action="/entrar">
+    {% csrf_token %}
+    <input type="hidden" name="proximo" value="/conexoes">
+    <button>Conectar com o Notion</button>
+    <p class="nota">Você escolhe as páginas no próprio Notion.</p>
+  </form>
+  <form method="post" action="/conexoes/chave">
+    {% csrf_token %}
+    <label for="chave">Ou cole uma chave de integração</label>
+    <input id="chave" name="chave" type="password" placeholder="ntn_…" autocomplete="off" required>
+    <button class="secundario">Conectar com a chave</button>
+  </form>
+</div>
+<h2>Apagar a conta</h2>
+<form method="post" action="/conta/apagar">
+  {% csrf_token %}
+  <label><input type="checkbox" name="confirmo" value="sim" required> Quero apagar minha conta, as
+  conexões e as chaves. Não dá para desfazer.</label>
+  <button class="perigo">Apagar tudo</button>
+</form>
+{% endblock %}
