@@ -130,12 +130,12 @@ mês e já inclui US$ 5 de uso.
 | Item | Uso estimado | Por mês |
 | --- | --- | --- |
 | Servidor | 0,10 a 0,15 GB (86 MB parado, medido na CI) e 0,02 vCPU | US$ 1,40 a 1,90 |
-| Postgres | 0,10 a 0,20 GB, 0,01 vCPU e 1 GB de disco | US$ 1,35 a 2,35 |
+| Postgres | 0,10 a 0,20 GB (28 MB parado, medido na CI), 0,01 vCPU e 1 GB de disco | US$ 1,35 a 2,35 |
 | Saída | até 2 GB | US$ 0,10 |
 | **Um ambiente** | | **US$ 2,85 a 4,35** |
 
 Um ambiente cabe nos **US$ 5** do Hobby. Com staging ligado o mês inteiro, de **US$ 6 a 9**. É estimativa
-para poucos convidados, sem imposto nem câmbio; o consumo do Postgres não foi medido no Railway.
+para poucos convidados, sem imposto nem câmbio, e nada foi medido no Railway ainda.
 
 ## Provar com o servidor no ar
 
