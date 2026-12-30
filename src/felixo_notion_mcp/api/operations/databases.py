@@ -104,7 +104,8 @@ def editar_linha(
         dry_run: Só mostra o plano.
 
     Returns:
-        Um dict com ``id`` e ``atualizadas`` (coluna -> valor como ficou).
+        Um dict com ``id`` e ``atualizadas`` (coluna -> tipo da coluna gravada). Para ver o
+        valor como ficou, leia a linha com ``conteudo``.
     """
 
     from felixo_notion_mcp.services import linhas as svc

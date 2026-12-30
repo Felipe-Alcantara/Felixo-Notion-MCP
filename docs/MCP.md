@@ -182,6 +182,11 @@ Detalhes que valem para mais de uma:
 - **Só acrescentar, ou trocar tudo.** `escrever` nunca apaga; quem troca o corpo é
   `substituir_conteudo`. `escrever` recusa página que contém database, porque o conteúdo dela
   são as linhas.
+- **Argumento que não existe é recusado**, com a lista dos que existem, e nada é feito. Um
+  `dry_run` ou um `substituir` ignorado faria outra coisa e diria que deu certo.
+- **Resposta cortada avisa.** O Notion para em 10 mil resultados por consulta. Quando isso acontece,
+  a resposta traz `avisos` nos dados e no texto (na CLI, `avisos` ao lado de `dados`, ou no stderr).
+  O REST só registra no log.
 - **Lote.** O `--arquivo` da CLI não tem par no MCP: o cliente chama a ferramenta uma vez por item.
 - **Arquivo local.** As ferramentas que recebem caminho (`importar_planilha`, `anexar_arquivo`,
   `inventario`...) leem e gravam no disco de quem roda o servidor.

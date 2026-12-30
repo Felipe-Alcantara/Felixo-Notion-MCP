@@ -317,12 +317,11 @@ class TaskList:
     ) -> Tarefa:
         """Cria uma linha nova, preservando os atalhos do modelo de tarefas.
 
-        A coluna de título é descoberta no schema real. Os demais campos do
-        modelo de tarefas só entram no payload quando a coluna correspondente
-        existe com um tipo compatível. Assim, o mesmo comando também cria linhas
-        em databases genéricos (relatórios, livros, finanças…) sem inventar as
-        propriedades ``Tarefa``, ``Etapa`` ou ``Esforço``. Numa coluna de status
-        detectada, só entra uma opção que ela já tem.
+        A coluna de título é descoberta no schema real, e as de status e prazo,
+        detectadas. Assim, o mesmo comando também cria linhas em databases
+        genéricos (relatórios, livros, finanças…). Campo informado que não cabe
+        no database é recusado **antes** de criar: gravar a linha sem ele e
+        responder sucesso esconderia a perda.
 
         Args:
             nome: Título da tarefa.
@@ -333,43 +332,78 @@ class TaskList:
 
         Returns:
             A tarefa criada.
+
+        Raises:
+            ValueError: O database não tem coluna de título, ou não tem onde gravar
+                um dos campos (coluna que falta, opção que não existe).
         """
+
+        propriedades, campos = self._montar_criacao(nome, status, prazo, duracao, areas)
+        pagina = self._client.criar_pagina(self._database_id, propriedades)
+        tarefa = self._tarefa(pagina, campos)
+        self._enriquecer_areas([tarefa])
+        return tarefa
+
+    def conferir_criacao(
+        self,
+        nome: str,
+        status: str | None = None,
+        prazo: str | None = None,
+        duracao: str | None = None,
+        areas: list[str] | None = None,
+    ) -> None:
+        """Recusa o que :meth:`criar` recusaria, sem criar nada."""
+
+        self._montar_criacao(nome, status, prazo, duracao, areas)
+
+    def _montar_criacao(
+        self,
+        nome: str,
+        status: str | None,
+        prazo: str | None,
+        duracao: str | None,
+        areas: list[str] | None,
+    ) -> tuple[dict[str, Any], CamposTarefa]:
+        """As propriedades da linha nova e as colunas em que cada campo ficou."""
 
         schema = self._client.get_database(self._database_id).get("properties") or {}
         if coluna_de_titulo(schema) is None:
             raise ValueError(
                 f"O database {self._database_id} não possui uma coluna de título."
             )
-
         campos = campos_do_database(schema, self._campos)
-
-        def tipo_da_coluna(coluna: str) -> str | None:
-            info = schema.get(coluna)
-            return str(info.get("type")) if isinstance(info, dict) else None
-
         propriedades: dict[str, Any] = {campos.nome: p.title(nome)}
+        problemas: list[str] = []
 
-        if status is not None:
-            coluna_status = schema.get(campos.status) or {}
-            configurada = campos.status == self._campos.status
-            if status in _extrair_opcoes_status(coluna_status) or (
-                configurada and tipo_da_coluna(campos.status) in {"status", "select"}
-            ):
-                propriedades[campos.status] = _valor_de_opcao(coluna_status, status)
+        def gravar(
+            campo: str, coluna: str, valor: Any, tipos: set[str], montar: Callable[..., Any]
+        ) -> None:
+            if valor is None or valor == []:  # nenhuma área, numa linha nova, é nada a gravar
+                return
+            definicao = schema.get(coluna) or {}
+            if definicao.get("type") not in tipos:
+                problemas.append(f"não há coluna para '{campo}' ({' ou '.join(sorted(tipos))})")
+                return
+            try:
+                propriedades[coluna] = montar(coluna, definicao, valor)
+            except ValueError as erro:
+                problemas.append(str(erro).rstrip("."))
 
-        if prazo is not None and tipo_da_coluna(campos.prazo) == "date":
-            propriedades[campos.prazo] = p.date(prazo)
+        def opcao(coluna: str, definicao: dict[str, Any], valor: str) -> dict[str, Any]:
+            _exigir_opcao(coluna, definicao, valor)
+            return _valor_de_opcao(definicao, valor)
 
-        if duracao is not None and tipo_da_coluna(campos.duracao) in {"status", "select"}:
-            propriedades[campos.duracao] = _valor_de_opcao(schema[campos.duracao], duracao)
-
-        if areas is not None and tipo_da_coluna(campos.areas) == "relation":
-            propriedades[campos.areas] = p.relation(areas)
-
-        pagina = self._client.criar_pagina(self._database_id, propriedades)
-        tarefa = self._tarefa(pagina, campos)
-        self._enriquecer_areas([tarefa])
-        return tarefa
+        opcoes = {"status", "select"}
+        gravar("status", campos.status, status, opcoes | {"checkbox"}, opcao)
+        gravar("prazo", campos.prazo, prazo, {"date"}, lambda _c, _d, valor: p.date(valor))
+        gravar("duracao", campos.duracao, duracao, opcoes, opcao)
+        gravar("areas", campos.areas, areas, {"relation"}, lambda _c, _d, ids: p.relation(ids))
+        if problemas:
+            raise ValueError(
+                f"Nada foi criado. Neste database: {'; '.join(problemas)}. Para outra coluna, "
+                "informe-a pelo nome (na CLI, --set)."
+            )
+        return propriedades, campos
 
     def editar(
         self,

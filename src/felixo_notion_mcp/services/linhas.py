@@ -118,6 +118,28 @@ def editar_linha(
     return gravar_edicao(page_id, valores, acrescentos, preflight, cliente=cliente)
 
 
+def plano_de_criacao(
+    nome: str,
+    database_id: str | None,
+    valores: Mapping[str, str],
+    conteudo: str | None,
+    preflight: svc_preflight.ResultadoPreflight | None,
+) -> dict[str, Any]:
+    """O que a criação gravaria, para quem pediu ``dry_run``."""
+
+    plano: dict[str, Any] = {
+        "nome": nome,
+        "database_id": database_id,
+        "dry_run": True,
+        "escrever": False,
+        "propriedades_planejadas": dict(valores),
+        "conteudo_planejado": bool(conteudo),
+    }
+    if preflight is not None:
+        plano["preflight"] = preflight.para_dict()
+    return plano
+
+
 def escrever_corpo_novo(page_id: str, conteudo: str, *, cliente: NotionClient) -> dict[str, Any]:
     """Escreve o corpo de uma linha recém-criada."""
 

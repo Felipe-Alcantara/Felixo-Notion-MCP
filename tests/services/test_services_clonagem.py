@@ -52,6 +52,7 @@ class FakeClient:
         self.paginas_criadas: list[dict] = []
         self.titulo_criado: str | None = None
         self.pagina_destino: str | None = None
+        self.pai_do_database: dict = {"type": "page_id", "page_id": PAGINA_PAI}
 
     def listar_data_sources(self, database_id):
         if database_id == ORIGEM_DB:
@@ -64,7 +65,8 @@ class FakeClient:
         if data_source_id == ORIGEM_FONTE:
             return {
                 "properties": SCHEMA_ORIGEM,
-                "parent": {"type": "page_id", "page_id": PAGINA_PAI},
+                "parent": {"type": "database_id", "database_id": ORIGEM_DB},
+                "database_parent": self.pai_do_database,
             }
         return {"properties": {}}
 
@@ -200,6 +202,30 @@ def test_pagina_destino_padrao_e_a_pai_da_origem():
     assert cli.pagina_destino == PAGINA_PAI
 
 
+def test_database_dentro_de_coluna_e_clonado_na_pagina_que_a_contem():
+    pais = {
+        "coluna": {"type": "block_id", "block_id": "colunas"},
+        "colunas": {"type": "page_id", "page_id": PAGINA_PAI},
+    }
+
+    class DentroDeColuna(FakeClient):
+        def obter_bloco(self, block_id):
+            return {"id": block_id, "parent": pais[block_id]}
+
+    cli = DentroDeColuna()
+    cli.pai_do_database = {"type": "block_id", "block_id": "coluna"}
+    svc.clonar_database(ORIGEM_DB, cliente=cli)
+    assert cli.pagina_destino == PAGINA_PAI
+
+
+def test_database_na_raiz_do_workspace_pede_a_pagina_de_destino():
+    cli = FakeClient()
+    cli.pai_do_database = {"type": "workspace", "workspace": True}
+    with pytest.raises(ValueError, match="pagina_destino"):
+        svc.clonar_database(ORIGEM_DB, cliente=cli)
+    assert cli.pagina_destino is None
+
+
 def test_origem_sem_data_source_levanta():
     class SemFonte(FakeClient):
         def listar_data_sources(self, database_id):
@@ -329,7 +355,11 @@ class NotionFalso:
 
     def get_data_source(self, data_source_id):
         assert data_source_id == ORIGEM_FONTE
-        return {"properties": self.schema, "parent": {"page_id": PAGINA_PAI}}
+        return {
+            "properties": self.schema,
+            "parent": {"type": "database_id", "database_id": ORIGEM_DB},
+            "database_parent": {"type": "page_id", "page_id": PAGINA_PAI},
+        }
 
     def criar_database(self, pagina_id, titulo, propriedades):
         self.criados += 1

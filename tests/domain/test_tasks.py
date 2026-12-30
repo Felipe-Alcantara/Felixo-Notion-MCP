@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 import responses
 from tests.notion_falso import fonte_de, simular_database, url_das_linhas
 
@@ -154,7 +155,7 @@ def test_criar_envia_propriedades():
 
 
 @responses.activate
-def test_criar_descobre_titulo_e_omite_campos_de_tarefa_ausentes():
+def test_criar_em_database_generico_descobre_o_titulo_e_recusa_o_que_nao_cabe():
     schema_relatorios = {
         "id": DB,
         "title": [{"plain_text": "Relatórios diários"}],
@@ -167,41 +168,29 @@ def test_criar_descobre_titulo_e_omite_campos_de_tarefa_ausentes():
             },
         },
     }
-    pagina = {
-        "id": "relatorio-novo",
-        "url": "https://notion.so/relatorio-novo",
-        "properties": {
-            "Relatório": {
-                "type": "title",
-                "title": [{"plain_text": "Relatório — 25/08/2026"}],
-            }
-        },
-    }
+    titulo = {"type": "title", "title": [{"plain_text": "25/08/2026"}]}
     simular_database(DB, schema_relatorios)
     responses.add(
         responses.POST,
         f"{NOTION_BASE_URL}/pages",
-        json=pagina,
-        status=200,
+        json={"id": "novo", "url": "u", "properties": {"Relatório": titulo}},
     )
+    tasklist = criar_tasklist()
 
-    criado = criar_tasklist().criar(
-        "Relatório — 25/08/2026",
-        status="Entrada",
-        prazo="2026-08-25",
-        duracao="Dias",
-        areas=["area-1"],
-    )
+    with pytest.raises(ValueError) as recusa:
+        tasklist.criar(
+            "25/08/2026", status="Entrada", prazo="2026-08-25", duracao="Dias", areas=["a1"]
+        )
+    # Uma mensagem só, com tudo o que não cabe: quem chama corrige de uma vez.
+    for trecho in ("'Entrada' não é uma opção de 'Status'. Opções: Concluído", "prazo"):
+        assert trecho in str(recusa.value)
+    assert "duracao" in str(recusa.value) and "areas" in str(recusa.value)
+    assert not [c for c in responses.calls if c.request.method == "POST"]
 
-    chamada_criacao = next(
-        chamada for chamada in responses.calls if chamada.request.method == "POST"
-    )
-    corpo = json.loads(chamada_criacao.request.body)
+    # Nenhuma área, numa linha nova, não é um campo a gravar.
+    assert tasklist.criar("25/08/2026", areas=[]).nome == "25/08/2026"
+    corpo = json.loads(responses.calls[-1].request.body)
     assert list(corpo["properties"]) == ["Relatório"]
-    assert corpo["properties"]["Relatório"]["title"][0]["text"]["content"] == (
-        "Relatório — 25/08/2026"
-    )
-    assert criado.nome == "Relatório — 25/08/2026"
 
 
 # -- Atualizar / concluir --------------------------------------------------

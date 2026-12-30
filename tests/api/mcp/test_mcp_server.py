@@ -72,7 +72,7 @@ def _schema_tarefas():
     return {
         "properties": {
             "Tarefa": {"type": "title", "title": {}},
-            "Etapa": {"type": "status", "status": {"options": []}},
+            "Etapa": {"type": "status", "status": {"options": [{"name": "Fazendo"}]}},
             "Prazo": {"type": "date", "date": {}},
         }
     }
@@ -1016,7 +1016,8 @@ class TestDataSources:
                     "Tarefa": {"type": "title", "title": {}},
                     "Etapa": {"type": "status", "status": {"options": [{"name": "Entrada"}]}},
                 },
-                "parent": {"type": "page_id", "page_id": "pagina_pai"},
+                "parent": {"type": "database_id", "database_id": "db1"},
+                "database_parent": {"type": "page_id", "page_id": "pagina_pai"},
             },
             status=200,
         )

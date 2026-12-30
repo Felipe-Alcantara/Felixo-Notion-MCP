@@ -6,31 +6,20 @@ from felixo_notion_mcp.services import schema as svc
 
 
 class ClienteFake:
-    """NotionClient mínimo: um database, com ou sem data source."""
+    """NotionClient mínimo: um database com uma fonte."""
 
-    def __init__(self, propriedades: dict, *, com_data_source: bool = True):
+    def __init__(self, propriedades: dict):
         self._propriedades = dict(propriedades)
-        self._com_data_source = com_data_source
         self.atualizacoes_data_source: list[tuple[str, dict]] = []
-        self.atualizacoes_database: list[tuple[str, dict]] = []
 
-    def listar_data_sources(self, database_id):
-        if not self._com_data_source:
-            return []
-        return [{"id": "ds1", "name": "Principal"}]
+    def resolver_data_source(self, database_id):
+        return "ds1"
 
     def get_data_source(self, data_source_id):
         return {"properties": self._propriedades}
 
     def atualizar_data_source(self, data_source_id, *, propriedades):
         self.atualizacoes_data_source.append((data_source_id, propriedades))
-        self._propriedades.update(propriedades)
-
-    def get_database(self, database_id):
-        return {"properties": self._propriedades}
-
-    def atualizar_database(self, database_id, *, propriedades):
-        self.atualizacoes_database.append((database_id, propriedades))
         self._propriedades.update(propriedades)
 
 
@@ -43,7 +32,6 @@ def test_garantir_coluna_adiciona_quando_falta_via_data_source():
 
     assert criada is True
     assert cliente.atualizacoes_data_source == [("ds1", {"Idioma": {"select": {}}})]
-    assert cliente.atualizacoes_database == []
 
 
 def test_garantir_coluna_nao_mexe_quando_ja_existe():
@@ -56,19 +44,6 @@ def test_garantir_coluna_nao_mexe_quando_ja_existe():
     )
 
     assert criada is False
-    assert cliente.atualizacoes_data_source == []
-    assert cliente.atualizacoes_database == []
-
-
-def test_garantir_coluna_usa_endpoint_classico_sem_data_source():
-    cliente = ClienteFake({"Nome": {"type": "title", "title": {}}}, com_data_source=False)
-
-    criada = svc.garantir_coluna(
-        "db1", "Idioma", {"select": {}}, cliente=cliente
-    )
-
-    assert criada is True
-    assert cliente.atualizacoes_database == [("db1", {"Idioma": {"select": {}}})]
     assert cliente.atualizacoes_data_source == []
 
 
@@ -88,21 +63,6 @@ def test_renomear_coluna_via_data_source():
     assert cliente.atualizacoes_data_source == [
         ("ds1", {"Related to X": {"name": "Bloqueia"}})
     ]
-    assert cliente.atualizacoes_database == []
-
-
-def test_renomear_coluna_usa_endpoint_classico_sem_data_source():
-    cliente = ClienteFake(
-        {"Nome": {"type": "title", "title": {}}, "Related to X": {"type": "relation"}},
-        com_data_source=False,
-    )
-
-    svc.renomear_coluna("db1", "Related to X", "Bloqueia", cliente=cliente)
-
-    assert cliente.atualizacoes_database == [
-        ("db1", {"Related to X": {"name": "Bloqueia"}})
-    ]
-    assert cliente.atualizacoes_data_source == []
 
 
 def test_renomear_coluna_rejeita_coluna_inexistente():
@@ -139,16 +99,6 @@ def test_remover_coluna_manda_null_para_o_data_source():
 
     assert resultado == {"database_id": "db1", "coluna": "Tema/Pilar", "tipo": "multi_select"}
     assert cliente.atualizacoes_data_source == [("ds1", {"Tema/Pilar": None})]
-
-
-def test_remover_coluna_sem_data_source_usa_o_database():
-    cliente = ClienteFake(
-        {"Nome": {"type": "title"}, "Velha": {"type": "rich_text"}}, com_data_source=False
-    )
-
-    svc.remover_coluna("db1", "Velha", cliente=cliente)
-
-    assert cliente.atualizacoes_database == [("db1", {"Velha": None})]
 
 
 @pytest.mark.parametrize(

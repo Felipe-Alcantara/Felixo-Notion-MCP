@@ -1353,3 +1353,34 @@ vazio. O cliente usa a fonte para saber, e o título continua vazio.
 
 **Limitações.** (a) Nenhuma escrita foi feita no Notion real. Criar linha e mexer em coluna já usavam essas rotas em produção; criar
 database, não. (b) Num database com várias fontes, a busca mostra o nome da primeira.
+
+## [2026-12-30] Etapa 2: o que a revisão dos PRs achou, e a prova de escrita na API nova
+
+**Contexto.** Uma revisão independente dos PRs #42 a #46 achou dez defeitos. Todos se confirmaram no código; dois já estavam na main.
+
+**Decisão.**
+
+- **Argumento que a ferramenta não tem é recusado**, com a lista dos que existem. O SDK o descartava calado: `criar` com `dry_run`
+  criava a linha. `criar` ganhou `dry_run` e `estrito`, e um teste cobra `dry_run` de toda ferramenta cujo comando o tenha.
+- **`tests/contrato/test_seguranca_mcp.py` prova a confirmação pelo efeito**: sem `confirmar`, nenhuma escrita sai; com ele, sai.
+  Vale para toda operação `DESTRUTIVA`, inclusive as futuras. Conferido por mutação: tirar a trava de cada uma reprova o teste.
+- **Mudar coluna usa a fonte única** (`resolver_data_source`) e recusa o database com várias. A escolha da primeira também estava no
+  hash do README e no alvo de uma relação nova. O caminho "database sem data source" saiu: a API nova não o tem.
+- **`criar` recusa o campo que não cabe**, na `TaskList`, para toda borda, revendo a decisão de 29/12 de ignorá-lo. Na CLI, isso
+  passa a valer para `--prazo`, `--duracao` e `--area`; no REST, status que não existe é 400 com as opções.
+- **`version` anterior a `2025-09-03` é recusada ao criar o cliente.** Antes, a mensagem mandava compartilhar o database.
+- **`core/avisos.py`**: consulta cortada em 10 mil resultados (`request_status`) chega à resposta do MCP e da CLI, e não só ao log.
+- **Clonar sem destino acha a página pai** em `database_parent`, subindo pelos blocos quando o database está numa coluna. O teste
+  antigo simulava um pai que a API não devolve.
+- **As imagens de um artigo levam o fim do ID da página no nome** (`notion-<página>-01.png`).
+
+**Muda na CLI.** `registro-diario pendencias`, `registro-diario estimar` e `importar-tarefas` devolvem o código próprio da recusa (por
+exemplo `conteudo_invalido`, com `detalhes.problemas`), como `registro-diario garantir` já fazia; era sempre `validacao`. A mensagem e o
+código de saída são os mesmos.
+
+**Prova de escrita (30/12, API real).** Dentro de uma subpágina de teste: criar, renomear e clonar database, criar e editar linha,
+renomear e remover coluna. A fonte herda o título ao criar e ao renomear. A subpágina foi para a lixeira, e a página que a continha ficou
+com o mesmo corpo; só a data de última edição mudou.
+
+**Limitações.** (a) O aviso de consulta cortada foi provado com a rede simulada: nenhum database real passa de 10 mil linhas. (b) Quem
+decide pelo que já existe (`--pular-existentes`, importações, relatório do dia) segue adiante com a lista cortada, só com o aviso.

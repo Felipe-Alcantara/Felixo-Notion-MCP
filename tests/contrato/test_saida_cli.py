@@ -14,6 +14,7 @@ import pytest
 
 from felixo_notion_mcp import NotionClient, Tarefa, TaskList
 from felixo_notion_mcp.api.cli import notion_tasks
+from felixo_notion_mcp.core.avisos import avisar
 from felixo_notion_mcp.services import clonagem
 
 UUID = "3e691f95-497e-816b-b57e-e8ae6be6d500"
@@ -425,3 +426,22 @@ def test_recusa_do_servico_chega_igual(cliente):
         codigo, saida = _executar(["--json", *argv], cliente=cliente)
         assert (codigo, saida["erro"]["mensagem"]) == (2, mensagem)
     assert cliente.mock_calls == []
+
+
+@pytest.mark.parametrize("em_json", [True, False])
+def test_consulta_cortada_vira_aviso_fora_dos_dados(em_json, tasklist, capsys):
+    def listar(**_filtros):
+        avisar("a consulta parou no limite")
+        return []
+
+    tasklist.listar.side_effect = listar
+
+    codigo, saida = _executar([*(["--json"] if em_json else []), "listar"], tasklist=tasklist)
+
+    assert codigo == 0
+    if em_json:
+        assert saida == {"ok": True, "dados": [], "avisos": ["a consulta parou no limite"]}
+    else:
+        # A saída em texto pode ir para outro programa: o aviso vai para o stderr.
+        assert "limite" not in saida
+        assert "Aviso: a consulta parou no limite" in capsys.readouterr().err

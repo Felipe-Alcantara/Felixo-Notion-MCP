@@ -46,9 +46,9 @@ def _schema_tarefas_com_area():
     return {
         "properties": {
             "Tarefa": {"type": "title", "title": {}},
-            "Etapa": {"type": "status", "status": {"options": []}},
+            "Etapa": {"type": "status", "status": {"options": [{"name": "Entrada"}]}},
             "Prazo": {"type": "date", "date": {}},
-            "Esforço": {"type": "status", "status": {"options": []}},
+            "Esforço": {"type": "status", "status": {"options": [{"name": "Dias"}]}},
             "Áreas da vida": {
                 "type": "relation",
                 "relation": {"database_id": "db_areas"},

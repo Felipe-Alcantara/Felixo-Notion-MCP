@@ -101,7 +101,6 @@ class _NotionFixo:
         hashes: dict[str, str] | None = None,
         blocos: dict[str, list] | None = None,
         tem_coluna_hash: bool = True,
-        sem_data_source: bool = False,
         datas: dict[str, str] | None = None,
     ) -> None:
         # existentes: {url -> page_id}. hashes/blocos/datas: por page_id.
@@ -111,7 +110,6 @@ class _NotionFixo:
         self.blocos = blocos or {}
         self.datas = datas or {}
         self.tem_coluna_hash = tem_coluna_hash
-        self.sem_data_source = sem_data_source
         self.colunas_criadas: list[dict] = []
         self.criados: list[tuple[str, dict]] = []
         self.atualizados: list[tuple[str, dict]] = []
@@ -164,8 +162,8 @@ class _NotionFixo:
     def _props_schema(self):
         return {"README hash": {"rich_text": {}}} if self.tem_coluna_hash else {}
 
-    def listar_data_sources(self, database_id):
-        return [] if self.sem_data_source else [{"id": "ds-1", "name": "GITHUB"}]
+    def resolver_data_source(self, database_id):
+        return "ds-1"
 
     def get_data_source(self, data_source_id):
         return {"id": data_source_id, "properties": self._props_schema()}
@@ -174,14 +172,6 @@ class _NotionFixo:
         self.colunas_criadas.append(propriedades)
         self.tem_coluna_hash = True
         return {"id": data_source_id, "properties": self._props_schema()}
-
-    def get_database(self, database_id):
-        return {"id": database_id, "properties": self._props_schema()}
-
-    def atualizar_database(self, database_id, *, titulo=None, propriedades=None):
-        self.colunas_criadas.append(propriedades)
-        self.tem_coluna_hash = True
-        return {"id": database_id, "properties": self._props_schema()}
 
 
 # --------------------------------------------------------------------------- #
@@ -503,13 +493,6 @@ def test_garantir_coluna_hash_idempotente_quando_ja_existe():
     criou = garantir_coluna_hash(DB, cliente=notion)
     assert criou is False
     assert notion.colunas_criadas == []
-
-
-def test_garantir_coluna_hash_usa_database_quando_nao_ha_data_source():
-    notion = _NotionFixo(tem_coluna_hash=False, sem_data_source=True)
-    criou = garantir_coluna_hash(DB, cliente=notion)
-    assert criou is True
-    assert notion.colunas_criadas == [{"README hash": {"rich_text": {}}}]
 
 
 def test_atualizar_garante_coluna_hash_antes_de_gravar():

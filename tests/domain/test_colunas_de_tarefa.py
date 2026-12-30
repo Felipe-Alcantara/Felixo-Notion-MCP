@@ -177,16 +177,16 @@ def test_editar_nao_cria_opcao_nova_num_select():
     assert cliente.chamadas[-1] == "schema"
 
 
-def test_criar_usa_a_coluna_detectada_so_com_opcao_que_existe():
+def test_criar_usa_a_coluna_detectada_e_recusa_opcao_que_nao_existe():
     cliente = ClienteDoDatabase(COM_SELECT)
     tasklist = TaskList(cliente, DB)
 
-    com_status = tasklist.criar("Ler", status="Feito", prazo="2026-07-01")
-    sem_status = tasklist.criar("Ler", status="Entrada")
+    criada = tasklist.criar("Ler", status="Feito", prazo="2026-07-01")
+    assert (criada.status, criada.prazo) == ("Feito", "2026-07-01")
 
-    assert (com_status.status, com_status.prazo) == ("Feito", "2026-07-01")
-    assert sem_status.status is None
-    assert set(cliente.chamadas[-1]) == {"Nome"}
+    with pytest.raises(ValueError, match="'Entrada' não é uma opção de 'Status'. Opções: A fazer"):
+        tasklist.criar("Ler", status="Entrada")
+    assert cliente.chamadas[-1] == "schema"
 
 
 def test_checkbox_de_concluida_vale_como_status():

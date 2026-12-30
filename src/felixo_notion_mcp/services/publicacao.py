@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import quote, urlsplit
 
 from felixo_notion_mcp import NotionClient
+from felixo_notion_mcp.core.utils import chave_de_id
 from felixo_notion_mcp.domain import properties as p
 from felixo_notion_mcp.domain.content import blocos_para_markdown, imagens_dos_blocos
 from felixo_notion_mcp.domain.publicacao import coluna_da_url, e_da_publicacao, status_publicado
@@ -33,7 +34,8 @@ def importar_artigo(
         page_id: Página do artigo.
         cliente: Cliente Notion.
         pasta_imagens: Baixa as imagens para esta pasta e aponta o Markdown para
-            ``./<pasta>/notion-01.png``, relativo a um ``.md`` ao lado dela. Sem ela, o Markdown
+            ``./<pasta>/notion-<página>-01.png``, relativo a um ``.md`` ao lado dela. O fim do ID
+            da página entra no nome para dois artigos caberem na mesma pasta. Sem ela, o Markdown
             fica com as URLs do Notion, que expiram.
 
     Returns:
@@ -51,7 +53,8 @@ def importar_artigo(
     markdown = blocos_para_markdown(blocos, artigo=True)
     imagens = imagens_dos_blocos(blocos)
     if pasta_imagens is not None:
-        markdown = _baixar_imagens(markdown, imagens, Path(pasta_imagens))
+        prefixo = f"notion-{chave_de_id(page_id)[-12:]}"
+        markdown = _baixar_imagens(markdown, imagens, Path(pasta_imagens), prefixo)
     return {
         "id": page_id,
         "titulo": titulo or "(sem título)",
@@ -61,14 +64,16 @@ def importar_artigo(
     }
 
 
-def _baixar_imagens(markdown: str, imagens: list[dict[str, str]], pasta: Path) -> str:
+def _baixar_imagens(
+    markdown: str, imagens: list[dict[str, str]], pasta: Path, prefixo: str
+) -> str:
     """Baixa cada imagem uma vez, anota ``arquivo`` nela e troca a URL no Markdown."""
 
     arquivos: dict[str, str] = {}
     for imagem in imagens:
         url = imagem["url"]
         if url not in arquivos:
-            nome = f"notion-{len(arquivos) + 1:02d}{_extensao(url)}"
+            nome = f"{prefixo}-{len(arquivos) + 1:02d}{_extensao(url)}"
             baixar(url, pasta, nome=nome, usar_cache=False)
             arquivos[url] = f"./{quote(pasta.resolve().name)}/{nome}"
             markdown = markdown.replace(f"]({url})", f"]({arquivos[url]})")
