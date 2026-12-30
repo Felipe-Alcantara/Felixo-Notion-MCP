@@ -1305,3 +1305,25 @@ com o código `id_invalido`, como nos outros comandos (era `validacao`). A mensa
 
 **Limitações.** (a) Provado com duplos, não no Notion real. (b) `criar` e `editar-linha` ainda têm regra na borda (preflight de
 `Projeto`, corpo da linha nova): vai com a parte 9.
+
+## [2026-12-30] Etapa 2, parte 9: todo comando da CLI tem ferramenta MCP, com conjunto essencial e orçamento de contexto
+
+**Contexto.** 37 comandos só existiam na CLI. A spec (3.2) pede paridade, dois conjuntos e um teto medido em teste.
+
+**Decisão.**
+
+- **Os 37 viraram operações**, e a CLI passou a chamá-las. O contrato deles foi preso antes, sobre o código antigo.
+- **`services/linhas.py`** recebeu a regra que morava em `notion_tasks.py`: preflight de `Projeto`, corpo da linha nova e o erro que
+  leva o ID (`CriacaoIncompletaError`). Com isso o `criar` do MCP serve a qualquer database, com colunas e corpo numa chamada.
+- **`importar_artigo` e `registrar_publicacao`** entraram com ferramenta e comando.
+- **`essencial=True`** marca 16 operações. `mcp start --conjunto essencial` anuncia só elas; o padrão é `completo`, como na spec.
+- **O teto é em caracteres** (`tests/contrato/test_orcamento_mcp.py`): 56 mil no completo, 13 mil no essencial. Para caber, o aviso
+  de confirmação saiu das descrições e o servidor o acrescenta pelo efeito, e o `title` que o pydantic repete em cada campo sai do
+  schema.
+- **Arquivo local que não existe** vira erro de validação com o caminho; antes, o modelo só via "Error executing tool".
+
+**Muda para quem usa hoje.** O cliente MCP que carrega tudo passa de 26,6 mil para 53,8 mil caracteres de definições. Quem não quiser,
+`--conjunto essencial`. A CLI ganhou `importar-artigo` e `registrar-publicacao`; nada saiu.
+
+**Limitações.** (a) Provado com duplos, não no Notion real. (b) O tamanho em tokens é estimado. (c) Lote por arquivo segue só na
+CLI. (d) As ferramentas de disco ainda não têm `disponibilidade = local`: é da etapa 3.
