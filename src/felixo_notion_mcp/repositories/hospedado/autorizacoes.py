@@ -2,6 +2,9 @@
 
 Código e refresh token são de uso único. O segundo uso quer dizer que alguém copiou o primeiro, e
 não há como saber quem: a autorização inteira é apagada, e a pessoa consente de novo.
+
+Quem gasta ou apaga trava primeiro a linha da autorização e só depois mexe nos tokens. Com todos na
+mesma ordem, dois pedidos ao mesmo tempo esperam um pelo outro em vez de se travarem.
 """
 
 from __future__ import annotations
@@ -33,6 +36,18 @@ class Par:
 
     acesso: str
     renovacao: str
+
+
+def _travadas(**filtro: object) -> list[Autorizacao]:
+    """As autorizações do filtro, travadas até o fim da transação."""
+
+    return list(Autorizacao.objects.select_for_update(of=("self",)).filter(**filtro))
+
+
+@transaction.atomic
+def _derrubar(**filtro: object) -> None:
+    for autorizacao in _travadas(**filtro):
+        autorizacao.delete()
 
 
 def registrar_cliente(client_id: str, *, nome: str, redirects: list[str]) -> None:
@@ -77,7 +92,7 @@ def do_codigo(client_id: str, codigo: str) -> Autorizacao | None:
         codigo_hash=cifra.resumo(codigo), cliente_id=client_id
     ).first()
     if achada is not None and achada.codigo_usado:
-        achada.delete()
+        _derrubar(pk=achada.pk)
         return None
     return achada
 
@@ -86,13 +101,14 @@ def do_codigo(client_id: str, codigo: str) -> Autorizacao | None:
 def trocar_codigo(codigo: str) -> Par | None:
     """Gasta o código e emite os tokens; ``None`` se venceu ou se outro pedido o gastou antes."""
 
-    achadas = Autorizacao.objects.filter(codigo_hash=cifra.resumo(codigo))
-    if not achadas.filter(codigo_usado=False, codigo_expira_em__gt=timezone.now()).update(
-        codigo_usado=True
-    ):
-        achadas.filter(codigo_usado=True).delete()
-        return None
-    return _emitir(achadas.get().pk)
+    for autorizacao in _travadas(codigo_hash=cifra.resumo(codigo)):
+        if autorizacao.codigo_usado:
+            autorizacao.delete()
+        elif autorizacao.codigo_expira_em > timezone.now():
+            autorizacao.codigo_usado = True
+            autorizacao.save(update_fields=["codigo_usado"])
+            return _emitir(autorizacao.pk)
+    return None
 
 
 def da_renovacao(client_id: str, token: str) -> TokenOAuth | None:
@@ -108,7 +124,7 @@ def da_renovacao(client_id: str, token: str) -> TokenOAuth | None:
         .first()
     )
     if achado is not None and achado.usado:
-        achado.autorizacao.delete()
+        _derrubar(pk=achado.autorizacao_id)
         return None
     return achado
 
@@ -117,13 +133,17 @@ def da_renovacao(client_id: str, token: str) -> TokenOAuth | None:
 def renovar(token: str) -> Par | None:
     """Troca o refresh token por um par novo; ``None`` se venceu ou se já foi trocado."""
 
-    achados = TokenOAuth.objects.filter(
-        hash=cifra.resumo(token), tipo=TokenOAuth.Tipo.RENOVACAO
-    )
-    if not achados.filter(usado=False, expira_em__gt=timezone.now()).update(usado=True):
-        Autorizacao.objects.filter(tokens__in=achados.filter(usado=True)).delete()
-        return None
-    return _emitir(achados.get().autorizacao_id)
+    resumo = cifra.resumo(token)
+    for autorizacao in _travadas(tokens__hash=resumo, tokens__tipo=TokenOAuth.Tipo.RENOVACAO):
+        # Lido depois da trava: quem esperou vê o que o outro pedido fez.
+        achado = autorizacao.tokens.get(hash=resumo)
+        if achado.usado:
+            autorizacao.delete()
+        elif achado.expira_em > timezone.now():
+            achado.usado = True
+            achado.save(update_fields=["usado"])
+            return _emitir(autorizacao.pk)
+    return None
 
 
 def _emitir(autorizacao_id: UUID) -> Par:
@@ -163,9 +183,7 @@ def do_acesso(token: str) -> TokenOAuth | None:
 def revogar(client_id: str, token: str) -> None:
     """Apaga a autorização deste token, com todos os outros dela, se é deste cliente."""
 
-    Autorizacao.objects.filter(
-        tokens__hash=cifra.resumo(token), cliente_id=client_id
-    ).delete()
+    _derrubar(tokens__hash=cifra.resumo(token), cliente_id=client_id)
 
 
 def da_conexao(conexao: Conexao) -> list[Autorizacao]:
