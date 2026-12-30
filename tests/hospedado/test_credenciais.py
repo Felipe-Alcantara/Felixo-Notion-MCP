@@ -7,7 +7,7 @@ import threading
 import pytest
 from django.db import connection, connections
 
-from felixo_notion_mcp import NotionConfigurationError, NotionConnectionError
+from felixo_notion_mcp import NotionConnectionError
 from felixo_notion_mcp.api.hospedado import credenciais
 from felixo_notion_mcp.integrations.notion_oauth import OAuthRecusadoError
 from felixo_notion_mcp.repositories.hospedado import cifra, contas
@@ -109,7 +109,7 @@ def test_banco_nao_tem_token_nem_chave_legivel(ana, chave_da_ana):
 
 def test_credencial_copiada_para_outra_linha_nao_abre(ana, bia):
     # Quem escreve no banco não troca a conexão de um pela do outro.
-    with pytest.raises(NotionConfigurationError):
+    with pytest.raises(cifra.CredencialIlegivelError):
         cifra.decifrar(bia[1].pk, ana[1].credencial)
 
 
@@ -121,8 +121,28 @@ def test_trocar_a_chave_de_cifragem_ainda_abre_o_antigo(ana, settings_do_django)
     assert cifra.decifrar(ana[1].pk, ana[1].credencial)["access_token"] == "ntn_acesso_ana"
 
     settings_do_django.CHAVES_DE_CIFRAGEM = (nova,)
-    with pytest.raises(NotionConfigurationError):
+    with pytest.raises(cifra.CredencialIlegivelError):
         cifra.decifrar(ana[1].pk, ana[1].credencial)
+
+
+def test_chave_de_cifragem_perdida_pede_para_reconectar_e_deixa_apagar(
+    ana, config, settings_do_django
+):
+    settings_do_django.CHAVES_DE_CIFRAGEM = ("ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=",)
+
+    with pytest.raises(credenciais.ReconectarError):
+        credenciais.cliente_da_conexao(config, ana[1])
+    assert Conexao.objects.get().valida  # desfazer o engano na variável basta
+    credenciais.apagar_conta(config, ana[0])
+    assert Conta.objects.count() == 0
+
+
+def test_token_do_oauth_vale_em_qualquer_formato(notion, config, ana):
+    # A documentação não promete ntn_ no token de OAuth.
+    dados = {**notion.pessoa("ana"), "access_token": "outro-formato"}
+    ana[1].credencial = cifra.cifrar(ana[1].pk, credenciais._par(dados))
+
+    assert credenciais.cliente_da_conexao(config, ana[1])._token == "outro-formato"
 
 
 @pytest.fixture
@@ -206,7 +226,9 @@ def test_reconectar_revalida(ana, notion, config):
 # -- Chave de integração e saída -------------------------------------------------------
 
 
-@pytest.mark.parametrize("ruim", ["", "secret_x", "ntn_çã", "ntn_" + "a" * 300])
+@pytest.mark.parametrize(
+    "ruim", ["", "secret_x", "ntn_çã", "ntn_com espaço no meio", "ntn_" + "a" * 300]
+)
 def test_chave_fora_do_formato_nem_vai_ao_notion(ana, ruim):
     with pytest.raises(ValueError, match="ntn_"):
         credenciais.conectar_com_chave(ana[0], ruim)

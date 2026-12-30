@@ -7,6 +7,7 @@ OAuth do Notion. Quem chama informa a conta, que vem da sessão ou do token da r
 from __future__ import annotations
 
 import json
+import re
 import time
 from typing import Any
 from uuid import UUID
@@ -20,6 +21,9 @@ from felixo_notion_mcp.repositories.hospedado.models import Conexao, Conta
 
 #: Tempo que uma chamada tem para falar com o Notion. O Railway fecha a resposta sem dados em 5 min.
 PRAZO_S = 270
+
+#: O formato da chave de integração, conferido onde ela chega de fora.
+CHAVE_DO_NOTION = re.compile(r"ntn_[A-Za-z0-9_-]{10,200}")
 
 
 class NaoConvidadoError(Exception):
@@ -48,6 +52,14 @@ class ClienteHospedado(NotionClient):
     def __init__(self, token: str, **opcoes: Any) -> None:
         super().__init__(token, **opcoes)
         self._ate = time.monotonic() + PRAZO_S
+
+    @staticmethod
+    def _resolver_token(token: str | None) -> str:
+        """Nunca cai no ambiente, e não exige ``ntn_``: o formato do OAuth é o Notion que define."""
+
+        if not token:
+            raise ReconectarError
+        return token
 
     def _tentar_json(self, **requisicao: Any) -> dict[str, Any]:
         if time.monotonic() > self._ate:
@@ -109,8 +121,8 @@ def conectar_com_chave(conta: Conta, chave: str) -> Conexao:
     """
 
     chave = chave.strip()
-    if not chave.startswith("ntn_") or not chave.isascii() or len(chave) > 200:
-        raise ValueError("A chave de integração do Notion começa com ntn_.")
+    if not CHAVE_DO_NOTION.fullmatch(chave):
+        raise ValueError("A chave de integração do Notion começa com ntn_ e não tem espaço.")
     try:
         bot = ClienteHospedado(chave, max_retries=1).quem_sou()
     except NotionHTTPError as erro:
@@ -130,14 +142,20 @@ def cliente_da_conexao(config: Config, conexao: Conexao) -> NotionClient:
     """O cliente do Notion desta conexão, que se renova sozinho quando ela é de OAuth.
 
     Raises:
-        ReconectarError: A conexão já foi recusada pelo Notion.
+        ReconectarError: A conexão já foi recusada pelo Notion, ou não abre com a chave de hoje.
     """
 
     if not conexao.valida:
         raise ReconectarError
     conta_id, conexao_id = conexao.conta_id, conexao.pk
+    try:
+        token = cifra.decifrar(conexao_id, conexao.credencial)["access_token"]
+    except cifra.CredencialIlegivelError:
+        # Sem marcar como inválida: se foi engano na variável, desfazê-lo basta.
+        log.error("credencial_ilegivel conexao=%s", conexao_id)
+        raise ReconectarError from None
     return ClienteHospedado(
-        cifra.decifrar(conexao_id, conexao.credencial)["access_token"],
+        token,
         renovar_token=lambda recusado: _renovar(config, conta_id, conexao_id, recusado),
     )
 
@@ -185,9 +203,12 @@ def desconectar(config: Config, conta: Conta, conexao_id: str | UUID) -> bool:
     if conexao is None:
         return False
     if conexao.tipo == Conexao.Tipo.OAUTH:
-        _revogar(
-            app_do_notion(config), cifra.decifrar(conexao.pk, conexao.credencial)["access_token"]
-        )
+        try:
+            token = cifra.decifrar(conexao.pk, conexao.credencial)["access_token"]
+        except cifra.CredencialIlegivelError:
+            log.error("credencial_ilegivel conexao=%s", conexao.pk)
+        else:
+            _revogar(app_do_notion(config), token)
     conexao.delete()
     return True
 
